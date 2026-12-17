@@ -1,0 +1,1035 @@
+import * as XLSX from 'xlsx';
+
+export interface LoadPlanRow {
+  id?: string;
+  swed_month: string | null;
+  invoice_number: string | null;
+  invoice_date: string | null;
+  nexus_invoice_status: string | null;
+  pp_number: string | null;
+  sscc_scanning: string | null;
+  deadline_booking: string | null;
+  vb_status_warning: string | null;
+  vendor_booking_no: string | null;
+  pts_status: string | null;
+  pts_created_date: string | null;
+  nexus_booking_tp: string | null;
+  forwarder_name: string | null;
+  forwarder_booking_no: string | null;
+  fwd_booking_received_date: string | null;
+  forwarder_bl_no: string | null;
+  cutoff_time: string | null;
+  shipment_status: string | null;
+  nexus_pl_no: string | null;
+  nexus_docs_upload: string | null;
+  fty_remark: string | null;
+  po_number: string | null;
+  factory_po_number: string;
+  buyer_item_number: string | null;
+  color_description: string | null;
+  destination_country: string | null;
+  warehouse_code: string | null;
+  style_description: string | null;
+  gender: string | null;
+  order_type: string | null;
+  shipment_method: string | null;
+  equip_type: string | null;
+  fty_equip_remark: string | null;
+  new_swed: string | null;
+  late_vb_reason: string | null;
+  quantity_prs: number;
+  ctns: number | null;
+  nw_kgs: number | null;
+  gw_kgs: number | null;
+  cbm: number | null;
+  rtd: string | null;
+  swed: string | null;
+  est_crd_in_vb: string | null;
+  actual_ship_date: string | null;
+  unit_price_usd: number;
+  total_fob_amount: number;
+  extra_cost_usd: number;
+  nexus_invoice_amount: number;
+  hts_code: string | null;
+  po_category: string | null;
+  season: string | null;
+  vendor_name: string | null;
+  buyer_name: string | null;
+  final_destination_nxs: string | null;
+  vessel_flight_no: string | null;
+  vessel_etd: string | null;
+  vessel_atd: string | null;
+  container_no: string | null;
+  seal_no: string | null;
+  place_of_delivery: string | null;
+  final_destination: string | null;
+  si_vgm_cutoff: string | null;
+  place_of_cfs_cy: string | null;
+  cfs_cy_cutoff: string | null;
+  exit_factory_datetime: string | null;
+  fi_di_schedule: string | null;
+  actual_fi_date: string | null;
+  inspection_status: string | null;
+  no_of_micro_pak: number | null;
+}
+
+const normKey = (v: unknown): string =>
+  String(v ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\n/g, ' ')
+    .replace(/\s+/g, ' ');
+
+const toNum = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const cleaned = String(v).replace(/,/g, '').replace(/[^\d.\-]/g, '').trim();
+  if (!cleaned || cleaned === '-') return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+};
+
+const roundTo = (v: number | null | undefined, dec: number): number | null => {
+  if (v === null || v === undefined || !Number.isFinite(v)) return null;
+  const f = Math.pow(10, dec);
+  return Math.round(v * f) / f;
+};
+
+const toStr = (v: unknown): string | null => {
+  if (v === null || v === undefined) return null;
+  const s = String(v).trim();
+  return s === '' ? null : s;
+};
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const toDateStr = (v: unknown): string | null => {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    const p = XLSX.SSF.parse_date_code(Math.floor(v));
+    if (p && p.y && p.m && p.d) {
+      return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+    }
+    return null;
+  }
+  const s = String(v).trim();
+  const ymd = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (ymd) {
+    return `${ymd[1]}-${ymd[2].padStart(2, '0')}-${ymd[3].padStart(2, '0')}`;
+  }
+  const dt = new Date(s);
+  if (!isNaN(dt.getTime())) {
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+  return null;
+};
+
+/**
+ * Chuẩn hóa giá trị ngày + giờ sang dạng "YYYY-MM-DD HH:mm" (giữ cả phần giờ lẻ của số serial Excel)
+ */
+export const toDateTimeStr = (v: unknown): string | null => {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    const p = XLSX.SSF.parse_date_code(v);
+    if (p && p.y && p.m && p.d) {
+      const hh = String(p.H ?? 0).padStart(2, '0');
+      const mm = String(p.M ?? 0).padStart(2, '0');
+      return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')} ${hh}:${mm}`;
+    }
+    return null;
+  }
+  const s = String(v).trim();
+  const fullMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[T\s]+(\d{1,2}):(\d{2})/);
+  if (fullMatch) {
+    return `${fullMatch[1]}-${fullMatch[2].padStart(2, '0')}-${fullMatch[3].padStart(2, '0')} ${fullMatch[4].padStart(2, '0')}:${fullMatch[5]}`;
+  }
+  const dmyTimeMatch = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})[\s/]+(\d{1,2}):(\d{2})/);
+  if (dmyTimeMatch) {
+    return `${dmyTimeMatch[3]}-${dmyTimeMatch[2].padStart(2, '0')}-${dmyTimeMatch[1].padStart(2, '0')} ${dmyTimeMatch[4].padStart(2, '0')}:${dmyTimeMatch[5]}`;
+  }
+  const dt = new Date(s);
+  if (!isNaN(dt.getTime())) {
+    const hh = String(dt.getHours()).padStart(2, '0');
+    const mm = String(dt.getMinutes()).padStart(2, '0');
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')} ${hh}:${mm}`;
+  }
+  return toDateStr(v);
+};
+
+export function calcSwedMonth(swed: string | null | undefined): string | null {
+  if (!swed || !/^\d{4}-\d{2}-\d{2}$/.test(swed)) return null;
+  const [y, m] = swed.split('-');
+  return `${m}.${y}`;
+}
+
+export function calcDeadlineBooking(swed: string | null | undefined): string | null {
+  if (!swed || !/^\d{4}-\d{2}-\d{2}$/.test(swed)) return null;
+  const [y, m, d] = swed.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() - 15);
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
+export function calcVbWarning(deadline: string | null | undefined, ptsNo: string | null | undefined): string {
+  if (!deadline) return '';
+  if (ptsNo && String(ptsNo).trim() !== '') return 'BOOKED';
+  const today = new Date();
+  const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  const [y, m, d] = deadline.split('-').map(Number);
+  const diffDays = Math.floor((Date.UTC(y, m - 1, d) - todayUtc) / 86400000);
+  if (diffDays < 0) return 'OVERDUE';
+  if (diffDays <= 2) return 'URGENT';
+  if (diffDays <= 5) return 'WARNING';
+  return 'ON TRACK';
+}
+
+export function formatDateDisplay(dateStr: string | null | undefined): string {
+  if (!dateStr) return '';
+  const mFull = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (mFull) {
+    const [, y, m, d] = mFull;
+    return `${d}-${MONTHS_SHORT[Number(m) - 1]}-${y}`;
+  }
+  return dateStr;
+}
+
+/**
+ * Định dạng thời gian theo chuẩn "hh:mm / dd-mmm-yyyy"
+ */
+export function formatDateTimeDisplay(dtStr: string | null | undefined): string {
+  if (!dtStr) return '';
+  const mDt = dtStr.match(/^(\d{4})-(\d{2})-(\d{2})[T\s]+(\d{2}):(\d{2})/);
+  if (mDt) {
+    const [, y, m, d, hh, mm] = mDt;
+    return `${hh}:${mm} / ${d}-${MONTHS_SHORT[Number(m) - 1]}-${y}`;
+  }
+  const dOnly = formatDateDisplay(dtStr);
+  return dOnly ? `00:00 / ${dOnly}` : '';
+}
+
+export function formatDateSlash(dateStr: string | null | undefined): string {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr ?? '';
+  return dateStr.replace(/-/g, '/');
+}
+
+/**
+ * CHÍNH 2: Đọc file Final Load Plan (.xlsx) từ bên ngoài
+ * - Bỏ qua các dòng Subtotal ("Total AIR", "Total LCL", ...)
+ * - Tự tính lại SWED month, Deadline booking (SWED - 15), VB status warning, Total FOB, Nexus invoice amount
+ */
+
+export interface ImportedHeaderInfo {
+  colIndex: number;
+  rawHeader: string;
+  normHeader: string;
+  mappedField: keyof LoadPlanRow | null;
+}
+
+export interface LoadPlanSchemaCheck {
+  hasChanges: boolean;
+  reordered: boolean;
+  addedHeaders: string[];
+  removedHeaders: string[];
+  renamedHeaders: { from: string; to: string; field: keyof LoadPlanRow }[];
+  importedHeaders: ImportedHeaderInfo[];
+  summaryLines: string[];
+}
+
+export interface ParseLoadPlanResult {
+  rows: LoadPlanRow[];
+  schemaCheck: LoadPlanSchemaCheck;
+  sheetName: string;
+  importedHeaders: ImportedHeaderInfo[];
+}
+
+const KNOWN_FIELD_ALIASES: { field: keyof LoadPlanRow; aliases: string[] }[] = [
+  { field: 'swed_month', aliases: ['swed month'] },
+  { field: 'invoice_number', aliases: ['invoice number'] },
+  { field: 'invoice_date', aliases: ['invoice date'] },
+  { field: 'nexus_invoice_status', aliases: ['nexus invoice status'] },
+  { field: 'pp_number', aliases: ['packing plan number (pp#)', 'packing plan'] },
+  { field: 'sscc_scanning', aliases: ['sscc scanning'] },
+  { field: 'deadline_booking', aliases: ['deadline booking'] },
+  { field: 'vb_status_warning', aliases: ['vb status warning'] },
+  { field: 'vendor_booking_no', aliases: ['vendor booking no. (pts#)', 'vendor booking'] },
+  { field: 'pts_status', aliases: ['pts status'] },
+  { field: 'pts_created_date', aliases: ['pts created date'] },
+  { field: 'nexus_booking_tp', aliases: ['nexus booking (tp#)', 'tp#'] },
+  { field: 'forwarder_name', aliases: ['forwarder name (lsp)', 'forwarder name'] },
+  { field: 'forwarder_booking_no', aliases: ['forwarder booking#'] },
+  { field: 'fwd_booking_received_date', aliases: ['fwd booking received date', 'forwarder booking received date'] },
+  { field: 'forwarder_bl_no', aliases: ['forwarder b/l#', 'b/l#'] },
+  { field: 'cutoff_time', aliases: ["cut off time (lsp's booking)", 'cut off time'] },
+  { field: 'shipment_status', aliases: ['shipment status'] },
+  { field: 'nexus_pl_no', aliases: ['nexus packing list no.'] },
+  { field: 'nexus_docs_upload', aliases: ['nexus docs upload'] },
+  { field: 'fty_remark', aliases: ['fty remark', 'factory remark'] },
+  { field: 'po_number', aliases: ['po number'] },
+  { field: 'factory_po_number', aliases: ['factory po number', 'wsv po number', 'fty po#'] },
+  { field: 'buyer_item_number', aliases: ['buyer item number'] },
+  { field: 'color_description', aliases: ['color description'] },
+  { field: 'destination_country', aliases: ['destination country'] },
+  { field: 'warehouse_code', aliases: ['warehouse code'] },
+  { field: 'style_description', aliases: ['style description'] },
+  { field: 'gender', aliases: ['gender'] },
+  { field: 'order_type', aliases: ['order type'] },
+  { field: 'shipment_method', aliases: ['shipment method'] },
+  { field: 'equip_type', aliases: ['equip type', 'equipment type'] },
+  { field: 'fty_equip_remark', aliases: ['fty equipment remark'] },
+  { field: 'new_swed', aliases: ['new swed (exgo)', 'new swed'] },
+  { field: 'late_vb_reason', aliases: ['late vb reason'] },
+  { field: 'quantity_prs', aliases: ['quantity (prs)', 'prs'] },
+  { field: 'ctns', aliases: ['ctns'] },
+  { field: 'nw_kgs', aliases: ['n.w (kgs)', 'n.w'] },
+  { field: 'gw_kgs', aliases: ['g.w (kgs)', 'g.w'] },
+  { field: 'cbm', aliases: ['cbm'] },
+  { field: 'rtd', aliases: ['requested ready date (rtd)', 'rtd'] },
+  { field: 'swed', aliases: ['ship window end date', 'swed'] },
+  { field: 'est_crd_in_vb', aliases: ['est cargo ready date in vb'] },
+  { field: 'actual_ship_date', aliases: ['actual ship date'] },
+  { field: 'unit_price_usd', aliases: ['unit price (usd)', 'unit price'] },
+  { field: 'total_fob_amount', aliases: ['total fob amount'] },
+  { field: 'extra_cost_usd', aliases: ['extra cost (usd)', 'extra cost'] },
+  { field: 'nexus_invoice_amount', aliases: ['nexus invoice amount (usd)'] },
+  { field: 'hts_code', aliases: ['hts code'] },
+  { field: 'po_category', aliases: ['po category'] },
+  { field: 'season', aliases: ['season'] },
+  { field: 'vendor_name', aliases: ['vendor name'] },
+  { field: 'buyer_name', aliases: ['buyer name'] },
+  { field: 'final_destination_nxs', aliases: ['final destination_nxs'] },
+  { field: 'vessel_flight_no', aliases: ['vessel or flight no.'] },
+  { field: 'vessel_etd', aliases: ['vessel or flight etd', 'etd'] },
+  { field: 'vessel_atd', aliases: ['vessel or flight atd', 'atd'] },
+  { field: 'container_no', aliases: ['container no.'] },
+  { field: 'seal_no', aliases: ['seal no.'] },
+  { field: 'place_of_delivery', aliases: ['place of delivery'] },
+  { field: 'final_destination', aliases: ['final destination'] },
+  { field: 'si_vgm_cutoff', aliases: ['si/vgm cut-off date/time'] },
+  { field: 'place_of_cfs_cy', aliases: ['place of cfs/cy drop off'] },
+  { field: 'cfs_cy_cutoff', aliases: ['cfs/cy cut-off date/time'] },
+  { field: 'exit_factory_datetime', aliases: ['exit factory date/time'] },
+  { field: 'fi_di_schedule', aliases: ['fi/di schedule'] },
+  { field: 'actual_fi_date', aliases: ['actual fi date'] },
+  { field: 'inspection_status', aliases: ['inspection status'] },
+  { field: 'no_of_micro_pak', aliases: ['no. of micro pak (strip)', 'micro pak'] },
+];
+
+function matchFieldByHeader(norm: string): keyof LoadPlanRow | null {
+  if (!norm) return null;
+  for (const item of KNOWN_FIELD_ALIASES) {
+    if (item.aliases.includes(norm)) return item.field;
+  }
+  for (const item of KNOWN_FIELD_ALIASES) {
+    if (item.aliases.some((a) => norm.includes(a))) return item.field;
+  }
+  return null;
+}
+
+export function compareLoadPlanSchema(
+  importedHeaders: ImportedHeaderInfo[],
+  baselineHeaders: ImportedHeaderInfo[] | null
+): LoadPlanSchemaCheck {
+  const cleanImp = importedHeaders.filter((h) => h.rawHeader !== '');
+  const addedHeaders: string[] = [];
+  const removedHeaders: string[] = [];
+  const renamedHeaders: { from: string; to: string; field: keyof LoadPlanRow }[] = [];
+  let reordered = false;
+
+  if (!baselineHeaders || baselineHeaders.length === 0) {
+    for (const h of cleanImp) {
+      if (!h.mappedField) addedHeaders.push(h.rawHeader);
+    }
+    const summaryLines: string[] = [];
+    if (addedHeaders.length > 0) {
+      summaryLines.push(`Cột mới / chưa khớp tên chuẩn (${addedHeaders.length}): ${addedHeaders.join(', ')}`);
+    }
+    return {
+      hasChanges: addedHeaders.length > 0,
+      reordered: false,
+      addedHeaders,
+      removedHeaders,
+      renamedHeaders,
+      importedHeaders: cleanImp,
+      summaryLines,
+    };
+  }
+
+  const cleanBase = baselineHeaders.filter((h) => h.rawHeader !== '');
+  const baseNormSet = new Set(cleanBase.map((h) => h.normHeader));
+  const impNormSet = new Set(cleanImp.map((h) => h.normHeader));
+  const baseByField = new Map<keyof LoadPlanRow, ImportedHeaderInfo>();
+  for (const b of cleanBase) {
+    if (b.mappedField && !baseByField.has(b.mappedField)) {
+      baseByField.set(b.mappedField, b);
+    }
+  }
+
+  for (const h of cleanImp) {
+    if (!baseNormSet.has(h.normHeader)) {
+      if (h.mappedField && baseByField.has(h.mappedField)) {
+        const prev = baseByField.get(h.mappedField)!;
+        if (prev.normHeader !== h.normHeader) {
+          renamedHeaders.push({ from: prev.rawHeader, to: h.rawHeader, field: h.mappedField });
+        } else {
+          addedHeaders.push(h.rawHeader);
+        }
+      } else {
+        addedHeaders.push(h.rawHeader);
+      }
+    }
+  }
+
+  for (const b of cleanBase) {
+    if (!impNormSet.has(b.normHeader)) {
+      const stillExistsByField = b.mappedField && cleanImp.some((i) => i.mappedField === b.mappedField);
+      if (!stillExistsByField) {
+        removedHeaders.push(b.rawHeader);
+      }
+    }
+  }
+
+  const commonBase = cleanBase.filter((b) => impNormSet.has(b.normHeader)).map((b) => b.normHeader);
+  const commonImp = cleanImp.filter((i) => baseNormSet.has(i.normHeader)).map((i) => i.normHeader);
+  if (commonBase.length === commonImp.length && commonBase.some((n, idx) => n !== commonImp[idx])) {
+    reordered = true;
+  }
+
+  const summaryLines: string[] = [];
+  if (reordered) summaryLines.push('Thứ tự các cột đã thay đổi so với lần trước.');
+  if (addedHeaders.length > 0) summaryLines.push(`Cột thêm mới (${addedHeaders.length}): ${addedHeaders.join(', ')}`);
+  if (removedHeaders.length > 0) summaryLines.push(`Cột bị bớt/ẩn đi (${removedHeaders.length}): ${removedHeaders.join(', ')}`);
+  if (renamedHeaders.length > 0) {
+    summaryLines.push(
+      `Đổi tên header (${renamedHeaders.length}): ${renamedHeaders.map((r) => `"${r.from}" -> "${r.to}"`).join(', ')}`
+    );
+  }
+
+  return {
+    hasChanges: reordered || addedHeaders.length > 0 || removedHeaders.length > 0 || renamedHeaders.length > 0,
+    reordered,
+    addedHeaders,
+    removedHeaders,
+    renamedHeaders,
+    importedHeaders: cleanImp,
+    summaryLines,
+  };
+}
+
+export async function parseFinalLoadPlanWithSchema(
+  file: File,
+  baselineHeaders: ImportedHeaderInfo[] | null
+): Promise<ParseLoadPlanResult> {
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+  const sheetName =
+    wb.SheetNames.find((n) => n.trim().toLowerCase() === 'final load plan') ||
+    wb.SheetNames.find((n) => n.toLowerCase().includes('load plan')) ||
+    wb.SheetNames[0];
+  const ws = wb.Sheets[sheetName];
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
+  if (rows.length < 4) {
+    throw new Error('File Load Plan không có đủ dòng tiêu đề hoặc dữ liệu.');
+  }
+
+  let headerIdx = -1;
+  for (let r = 0; r < Math.min(rows.length, 15); r++) {
+    const joined = (rows[r] || []).map((c) => normKey(c)).join(' | ');
+    if (joined.includes('factory po number') || joined.includes('wsv po number') || joined.includes('po number')) {
+      headerIdx = r;
+      break;
+    }
+  }
+  if (headerIdx === -1) {
+    throw new Error('Không tìm thấy dòng tiêu đề hợp lệ trong sheet ' + sheetName);
+  }
+
+  const rawHeaderRow = rows[headerIdx] || [];
+  const importedHeaders: ImportedHeaderInfo[] = rawHeaderRow.map((h, idx) => {
+    const rawStr = String(h ?? '').replace(/\n/g, ' ').trim();
+    const norm = normKey(h);
+    return {
+      colIndex: idx,
+      rawHeader: rawStr,
+      normHeader: norm,
+      mappedField: matchFieldByHeader(norm),
+    };
+  });
+
+  const schemaCheck = compareLoadPlanSchema(importedHeaders, baselineHeaders);
+
+  const headers = importedHeaders.map((h) => h.normHeader);
+  const findCol = (aliases: string[]): number => {
+    for (const a of aliases) {
+      const i = headers.findIndex((h) => h === a);
+      if (i !== -1) return i;
+    }
+    for (const a of aliases) {
+      const i = headers.findIndex((h) => h !== '' && h.includes(a));
+      if (i !== -1) return i;
+    }
+    return -1;
+  };
+
+  const cInv = findCol(['invoice number']);
+  const cInvDate = findCol(['invoice date']);
+  const cNexInvStat = findCol(['nexus invoice status']);
+  const cPp = findCol(['packing plan number (pp#)', 'packing plan']);
+  const cSscc = findCol(['sscc scanning']);
+  const cPts = findCol(['vendor booking no. (pts#)', 'vendor booking']);
+  const cPtsStat = findCol(['pts status']);
+  const cPtsDate = findCol(['pts created date']);
+  const cTp = findCol(['nexus booking (tp#)', 'tp#']);
+  const cLsp = findCol(['forwarder name (lsp)', 'forwarder name']);
+  const cFwdBk = findCol(['forwarder booking#']);
+  const cFwdBkDate = findCol(['fwd booking received date', 'forwarder booking received date']);
+  const cBl = findCol(['forwarder b/l#', 'b/l#']);
+  const cCutoff = findCol(["cut off time (lsp's booking)", 'cut off time']);
+  const cShipStat = findCol(['shipment status']);
+  const cNexPl = findCol(['nexus packing list no.']);
+  const cDocs = findCol(['nexus docs upload']);
+  const cFtyRem = findCol(['fty remark', 'factory remark']);
+  const cPo = findCol(['po number']);
+  const cFpo = findCol(['factory po number', 'wsv po number', 'fty po#']);
+  const cItem = findCol(['buyer item number']);
+  const cColor = findCol(['color description']);
+  const cDest = findCol(['destination country']);
+  const cWh = findCol(['warehouse code']);
+  const cStyle = findCol(['style description']);
+  const cGender = findCol(['gender']);
+  const cOrderType = findCol(['order type']);
+  const cShipMethod = findCol(['shipment method']);
+  const cEquip = findCol(['equip type', 'equipment type']);
+  const cFtyEquip = findCol(['fty equipment remark']);
+  const cNewSwed = findCol(['new swed (exgo)', 'new swed']);
+  const cLateVb = findCol(['late vb reason']);
+  const cQty = findCol(['quantity (prs)', 'prs']);
+  const cCtns = findCol(['ctns']);
+  const cNw = findCol(['n.w (kgs)', 'n.w']);
+  const cGw = findCol(['g.w (kgs)', 'g.w']);
+  const cCbm = findCol(['cbm']);
+  const cRtd = findCol(['requested ready date (rtd)', 'rtd']);
+  const cSwed = findCol(['ship window end date', 'swed']);
+  const cEstCrd = findCol(['est cargo ready date in vb']);
+  const cActShip = findCol(['actual ship date']);
+  const cPrice = findCol(['unit price (usd)', 'unit price']);
+  const cExtra = findCol(['extra cost (usd)', 'extra cost']);
+  const cHts = findCol(['hts code']);
+  const cPoCat = findCol(['po category']);
+  const cSeason = findCol(['season']);
+  const cVendor = findCol(['vendor name']);
+  const cBuyer = findCol(['buyer name']);
+  const cFinalNxs = findCol(['final destination_nxs']);
+  const cVessel = findCol(['vessel or flight no.']);
+  const cEtd = findCol(['vessel or flight etd', 'etd']);
+  const cAtd = findCol(['vessel or flight atd', 'atd']);
+  const cCont = findCol(['container no.']);
+  const cSeal = findCol(['seal no.']);
+  const cPod = findCol(['place of delivery']);
+  const cFinalDest = findCol(['final destination']);
+  const cSiVgm = findCol(['si/vgm cut-off date/time']);
+  const cCfsPlace = findCol(['place of cfs/cy drop off']);
+  const cCfsCut = findCol(['cfs/cy cut-off date/time']);
+  const cExitFty = findCol(['exit factory date/time']);
+  const cFiSched = findCol(['fi/di schedule']);
+  const cActFi = findCol(['actual fi date']);
+  const cInspStat = findCol(['inspection status']);
+  const cMicroPak = findCol(['no. of micro pak (strip)', 'micro pak']);
+
+  const g = (row: unknown[], col: number) => (col >= 0 ? row[col] : null);
+  const out: LoadPlanRow[] = [];
+
+  for (let r = headerIdx + 1; r < rows.length; r++) {
+    const row = rows[r] || [];
+    const fpo = toStr(g(row, cFpo));
+    const equipRaw = toStr(g(row, cEquip));
+    if (!fpo) continue;
+    if (equipRaw && equipRaw.toLowerCase().startsWith('total ')) continue;
+
+    const swed = toDateStr(g(row, cSwed));
+    const ptsNo = toStr(g(row, cPts));
+    const deadline = calcDeadlineBooking(swed);
+    const qty = toNum(g(row, cQty)) ?? 0;
+    const price = toNum(g(row, cPrice)) ?? 0;
+    const extra = toNum(g(row, cExtra)) ?? 0;
+    const fob = Math.round(qty * price * 100) / 100;
+    const nxsAmt = Math.round((fob + extra) * 100) / 100;
+
+    out.push({
+      swed_month: calcSwedMonth(swed),
+      invoice_number: toStr(g(row, cInv)),
+      invoice_date: toDateStr(g(row, cInvDate)),
+      nexus_invoice_status: toStr(g(row, cNexInvStat)),
+      pp_number: toStr(g(row, cPp)),
+      sscc_scanning: toStr(g(row, cSscc)),
+      deadline_booking: deadline,
+      vb_status_warning: calcVbWarning(deadline, ptsNo),
+      vendor_booking_no: ptsNo,
+      pts_status: toStr(g(row, cPtsStat)),
+      pts_created_date: toDateStr(g(row, cPtsDate)),
+      nexus_booking_tp: toStr(g(row, cTp)),
+      forwarder_name: toStr(g(row, cLsp)),
+      forwarder_booking_no: toStr(g(row, cFwdBk)),
+      fwd_booking_received_date: toDateStr(g(row, cFwdBkDate)),
+      forwarder_bl_no: toStr(g(row, cBl)),
+      cutoff_time: toDateTimeStr(g(row, cCutoff)),
+      shipment_status: toStr(g(row, cShipStat)),
+      nexus_pl_no: toStr(g(row, cNexPl)),
+      nexus_docs_upload: toStr(g(row, cDocs)),
+      fty_remark: toStr(g(row, cFtyRem)),
+      po_number: toStr(g(row, cPo)),
+      factory_po_number: fpo,
+      buyer_item_number: toStr(g(row, cItem)),
+      color_description: toStr(g(row, cColor)),
+      destination_country: toStr(g(row, cDest)),
+      warehouse_code: toStr(g(row, cWh)),
+      style_description: toStr(g(row, cStyle)),
+      gender: toStr(g(row, cGender)),
+      order_type: toStr(g(row, cOrderType)),
+      shipment_method: toStr(g(row, cShipMethod)),
+      equip_type: equipRaw,
+      fty_equip_remark: toStr(g(row, cFtyEquip)),
+      new_swed: toDateStr(g(row, cNewSwed)),
+      late_vb_reason: toStr(g(row, cLateVb)),
+      quantity_prs: qty,
+      ctns: toNum(g(row, cCtns)),
+      nw_kgs: roundTo(toNum(g(row, cNw)), 2),
+      gw_kgs: roundTo(toNum(g(row, cGw)), 2),
+      cbm: roundTo(toNum(g(row, cCbm)), 3),
+      rtd: toDateStr(g(row, cRtd)),
+      swed,
+      est_crd_in_vb: toDateStr(g(row, cEstCrd)),
+      actual_ship_date: toDateStr(g(row, cActShip)),
+      unit_price_usd: price,
+      total_fob_amount: fob,
+      extra_cost_usd: extra,
+      nexus_invoice_amount: nxsAmt,
+      hts_code: toStr(g(row, cHts)),
+      po_category: toStr(g(row, cPoCat)),
+      season: toStr(g(row, cSeason)),
+      vendor_name: toStr(g(row, cVendor)) ?? 'WSV',
+      buyer_name: toStr(g(row, cBuyer)),
+      final_destination_nxs: toStr(g(row, cFinalNxs)),
+      vessel_flight_no: toStr(g(row, cVessel)),
+      vessel_etd: toDateStr(g(row, cEtd)),
+      vessel_atd: toDateStr(g(row, cAtd)),
+      container_no: toStr(g(row, cCont)),
+      seal_no: toStr(g(row, cSeal)),
+      place_of_delivery: toStr(g(row, cPod)),
+      final_destination: toStr(g(row, cFinalDest)),
+      si_vgm_cutoff: toDateTimeStr(g(row, cSiVgm)),
+      place_of_cfs_cy: toStr(g(row, cCfsPlace)),
+      cfs_cy_cutoff: toDateTimeStr(g(row, cCfsCut)),
+      exit_factory_datetime: toDateTimeStr(g(row, cExitFty)),
+      fi_di_schedule: toStr(g(row, cFiSched)),
+      actual_fi_date: toDateStr(g(row, cActFi)),
+      inspection_status: toStr(g(row, cInspStat)),
+      no_of_micro_pak: toNum(g(row, cMicroPak)),
+    });
+  }
+
+  return { rows: out, schemaCheck, sheetName, importedHeaders };
+}
+
+export async function parseFinalLoadPlan(file: File): Promise<LoadPlanRow[]> {
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+  const sheetName =
+    wb.SheetNames.find((n) => n.trim().toLowerCase() === 'final load plan') ||
+    wb.SheetNames.find((n) => n.toLowerCase().includes('load plan')) ||
+    wb.SheetNames[0];
+  const ws = wb.Sheets[sheetName];
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
+  if (rows.length < 4) return [];
+
+  // Dò dòng tiêu đề (mặc định dòng 3 = index 2)
+  let headerIdx = -1;
+  for (let r = 0; r < Math.min(rows.length, 15); r++) {
+    const joined = (rows[r] || []).map((c) => normKey(c)).join(' | ');
+    if (joined.includes('factory po number') || joined.includes('wsv po number')) {
+      headerIdx = r;
+      break;
+    }
+  }
+  if (headerIdx === -1) {
+    throw new Error('Không tìm thấy dòng tiêu đề "Factory PO Number" trong sheet ' + sheetName);
+  }
+
+  const headers = (rows[headerIdx] || []).map((h) => normKey(h));
+  const findCol = (aliases: string[]): number => {
+    for (const a of aliases) {
+      const i = headers.findIndex((h) => h === a);
+      if (i !== -1) return i;
+    }
+    for (const a of aliases) {
+      const i = headers.findIndex((h) => h !== '' && h.includes(a));
+      if (i !== -1) return i;
+    }
+    return -1;
+  };
+
+  const cInv = findCol(['invoice number']);
+  const cInvDate = findCol(['invoice date']);
+  const cNexInvStat = findCol(['nexus invoice status']);
+  const cPp = findCol(['packing plan number (pp#)', 'packing plan']);
+  const cSscc = findCol(['sscc scanning']);
+  const cPts = findCol(['vendor booking no. (pts#)', 'vendor booking']);
+  const cPtsStat = findCol(['pts status']);
+  const cPtsDate = findCol(['pts created date']);
+  const cTp = findCol(['nexus booking (tp#)', 'tp#']);
+  const cLsp = findCol(['forwarder name (lsp)', 'forwarder name']);
+  const cFwdBk = findCol(['forwarder booking#']);
+  const cFwdBkDate = findCol(['fwd booking received date', 'forwarder booking received date']);
+  const cBl = findCol(['forwarder b/l#', 'b/l#']);
+  const cCutoff = findCol(["cut off time (lsp's booking)", 'cut off time']);
+  const cShipStat = findCol(['shipment status']);
+  const cNexPl = findCol(['nexus packing list no.']);
+  const cDocs = findCol(['nexus docs upload']);
+  const cFtyRem = findCol(['fty remark', 'factory remark']);
+  const cPo = findCol(['po number']);
+  const cFpo = findCol(['factory po number', 'wsv po number', 'fty po#']);
+  const cItem = findCol(['buyer item number']);
+  const cColor = findCol(['color description']);
+  const cDest = findCol(['destination country']);
+  const cWh = findCol(['warehouse code']);
+  const cStyle = findCol(['style description']);
+  const cGender = findCol(['gender']);
+  const cOrderType = findCol(['order type']);
+  const cShipMethod = findCol(['shipment method']);
+  const cEquip = findCol(['equip type', 'equipment type']);
+  const cFtyEquip = findCol(['fty equipment remark']);
+  const cNewSwed = findCol(['new swed (exgo)', 'new swed']);
+  const cLateVb = findCol(['late vb reason']);
+  const cQty = findCol(['quantity (prs)', 'prs']);
+  const cCtns = findCol(['ctns']);
+  const cNw = findCol(['n.w (kgs)', 'n.w']);
+  const cGw = findCol(['g.w (kgs)', 'g.w']);
+  const cCbm = findCol(['cbm']);
+  const cRtd = findCol(['requested ready date (rtd)', 'rtd']);
+  const cSwed = findCol(['ship window end date', 'swed']);
+  const cEstCrd = findCol(['est cargo ready date in vb']);
+  const cActShip = findCol(['actual ship date']);
+  const cPrice = findCol(['unit price (usd)', 'unit price']);
+  const cExtra = findCol(['extra cost (usd)', 'extra cost']);
+  const cHts = findCol(['hts code']);
+  const cPoCat = findCol(['po category']);
+  const cSeason = findCol(['season']);
+  const cVendor = findCol(['vendor name']);
+  const cBuyer = findCol(['buyer name']);
+  const cFinalNxs = findCol(['final destination_nxs']);
+  const cVessel = findCol(['vessel or flight no.']);
+  const cEtd = findCol(['vessel or flight etd', 'etd']);
+  const cAtd = findCol(['vessel or flight atd', 'atd']);
+  const cCont = findCol(['container no.']);
+  const cSeal = findCol(['seal no.']);
+  const cPod = findCol(['place of delivery']);
+  const cFinalDest = findCol(['final destination']);
+  const cSiVgm = findCol(['si/vgm cut-off date/time']);
+  const cCfsPlace = findCol(['place of cfs/cy drop off']);
+  const cCfsCut = findCol(['cfs/cy cut-off date/time']);
+  const cExitFty = findCol(['exit factory date/time']);
+  const cFiSched = findCol(['fi/di schedule']);
+  const cActFi = findCol(['actual fi date']);
+  const cInspStat = findCol(['inspection status']);
+  const cMicroPak = findCol(['no. of micro pak (strip)', 'micro pak']);
+
+  const g = (row: unknown[], col: number) => (col >= 0 ? row[col] : null);
+  const out: LoadPlanRow[] = [];
+
+  for (let r = headerIdx + 1; r < rows.length; r++) {
+    const row = rows[r] || [];
+    const fpo = toStr(g(row, cFpo));
+    const equipRaw = toStr(g(row, cEquip));
+    // Bỏ qua dòng trống hoặc dòng Subtotal ("Total AIR", "Total LCL", ...)
+    if (!fpo) continue;
+    if (equipRaw && equipRaw.toLowerCase().startsWith('total ')) continue;
+
+    const swed = toDateStr(g(row, cSwed));
+    const ptsNo = toStr(g(row, cPts));
+    const deadline = calcDeadlineBooking(swed);
+    const qty = toNum(g(row, cQty)) ?? 0;
+    const price = toNum(g(row, cPrice)) ?? 0;
+    const extra = toNum(g(row, cExtra)) ?? 0;
+    const fob = Math.round(qty * price * 100) / 100;
+    const nxsAmt = Math.round((fob + extra) * 100) / 100;
+
+    out.push({
+      swed_month: calcSwedMonth(swed),
+      invoice_number: toStr(g(row, cInv)),
+      invoice_date: toDateStr(g(row, cInvDate)),
+      nexus_invoice_status: toStr(g(row, cNexInvStat)),
+      pp_number: toStr(g(row, cPp)),
+      sscc_scanning: toStr(g(row, cSscc)),
+      deadline_booking: deadline,
+      vb_status_warning: calcVbWarning(deadline, ptsNo),
+      vendor_booking_no: ptsNo,
+      pts_status: toStr(g(row, cPtsStat)),
+      pts_created_date: toDateStr(g(row, cPtsDate)),
+      nexus_booking_tp: toStr(g(row, cTp)),
+      forwarder_name: toStr(g(row, cLsp)),
+      forwarder_booking_no: toStr(g(row, cFwdBk)),
+      fwd_booking_received_date: toDateStr(g(row, cFwdBkDate)),
+      forwarder_bl_no: toStr(g(row, cBl)),
+      cutoff_time: toDateTimeStr(g(row, cCutoff)),
+      shipment_status: toStr(g(row, cShipStat)),
+      nexus_pl_no: toStr(g(row, cNexPl)),
+      nexus_docs_upload: toStr(g(row, cDocs)),
+      fty_remark: toStr(g(row, cFtyRem)),
+      po_number: toStr(g(row, cPo)),
+      factory_po_number: fpo,
+      buyer_item_number: toStr(g(row, cItem)),
+      color_description: toStr(g(row, cColor)),
+      destination_country: toStr(g(row, cDest)),
+      warehouse_code: toStr(g(row, cWh)),
+      style_description: toStr(g(row, cStyle)),
+      gender: toStr(g(row, cGender)),
+      order_type: toStr(g(row, cOrderType)),
+      shipment_method: toStr(g(row, cShipMethod)),
+      equip_type: equipRaw,
+      fty_equip_remark: toStr(g(row, cFtyEquip)),
+      new_swed: toDateStr(g(row, cNewSwed)),
+      late_vb_reason: toStr(g(row, cLateVb)),
+      quantity_prs: qty,
+      ctns: toNum(g(row, cCtns)),
+      nw_kgs: roundTo(toNum(g(row, cNw)), 2),
+      gw_kgs: roundTo(toNum(g(row, cGw)), 2),
+      cbm: roundTo(toNum(g(row, cCbm)), 3),
+      rtd: toDateStr(g(row, cRtd)),
+      swed,
+      est_crd_in_vb: toDateStr(g(row, cEstCrd)),
+      actual_ship_date: toDateStr(g(row, cActShip)),
+      unit_price_usd: price,
+      total_fob_amount: fob,
+      extra_cost_usd: extra,
+      nexus_invoice_amount: nxsAmt,
+      hts_code: toStr(g(row, cHts)),
+      po_category: toStr(g(row, cPoCat)),
+      season: toStr(g(row, cSeason)),
+      vendor_name: toStr(g(row, cVendor)) ?? 'WSV',
+      buyer_name: toStr(g(row, cBuyer)),
+      final_destination_nxs: toStr(g(row, cFinalNxs)),
+      vessel_flight_no: toStr(g(row, cVessel)),
+      vessel_etd: toDateStr(g(row, cEtd)),
+      vessel_atd: toDateStr(g(row, cAtd)),
+      container_no: toStr(g(row, cCont)),
+      seal_no: toStr(g(row, cSeal)),
+      place_of_delivery: toStr(g(row, cPod)),
+      final_destination: toStr(g(row, cFinalDest)),
+      si_vgm_cutoff: toDateTimeStr(g(row, cSiVgm)),
+      place_of_cfs_cy: toStr(g(row, cCfsPlace)),
+      cfs_cy_cutoff: toDateTimeStr(g(row, cCfsCut)),
+      exit_factory_datetime: toDateTimeStr(g(row, cExitFty)),
+      fi_di_schedule: toStr(g(row, cFiSched)),
+      actual_fi_date: toDateStr(g(row, cActFi)),
+      inspection_status: toStr(g(row, cInspStat)),
+      no_of_micro_pak: toNum(g(row, cMicroPak)),
+    });
+  }
+  return out;
+}
+
+const todayTag = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * PHỤ 1: Xuất Final Load Plan (.xlsx) 69 cột A -> BQ, có dòng Total <Equip type> theo từng nhóm Invoice + Equip type
+ */
+export function exportFinalLoadPlan(rows: LoadPlanRow[]) {
+  const headers = [
+    'SWED month', 'Invoice number', 'Invoice date', 'Nexus Invoice status', 'Packing Plan Number (PP#)',
+    'SSCC scanning', 'Deadline booking', 'VB status warning', 'Vendor Booking No. (PTS#)', 'PTS status',
+    'PTS Created date', 'Nexus booking (TP#)', 'Forwarder name (LSP)', 'Forwarder booking#', 'FWD booking received date',
+    'Forwarder B/L#', "Cut off time (LSP's booking)", 'Shipment status', 'Nexus packing list no.', 'Nexus docs upload',
+    'FTY remark', 'PO Number', 'Factory PO Number', 'Buyer Item Number', 'Color Description',
+    'Destination Country', 'Warehouse Code', 'Style Description', 'Gender', 'Order Type',
+    'Shipment method', 'Equip type', 'FTY Equipment remark', 'New SWED (Exgo)', 'Late VB Reason',
+    'Quantity (prs)', 'CTNS', 'N.W (kgs)', 'G.W (kgs)', 'CBM',
+    'Requested ready date (RTD)', 'Ship Window End Date', 'Est Cargo Ready date in VB', 'Actual Ship Date',
+    'Unit price (usd)', 'Total FOB amount', 'Extra cost (usd)', 'Nexus invoice amount (usd)', 'HTS Code',
+    'PO Category', 'Season', 'Vendor name', 'Buyer Name', 'Final Destination_Nxs',
+    'Vessel or Flight no.', 'Vessel or Flight ETD', 'Vessel or Flight ATD (Departed)', 'Container No.', 'Seal No.',
+    'Place of Delivery', 'Final Destination', 'SI/VGM cut-off date/time', ' Place of CFS/CY drop off', 'CFS/CY Cut-off date/time',
+    'Exit Factory date/time', 'FI/DI schedule', 'Actual FI Date', 'Inspection Status', 'No. of Micro pak (strip)',
+  ];
+
+  // Gom nhóm giữ nguyên thứ tự Invoice + Equip type
+  const groups = new Map<string, LoadPlanRow[]>();
+  for (const r of rows) {
+    const key = `${r.invoice_number ?? ''}||${r.equip_type ?? ''}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(r);
+  }
+
+  const aoa: unknown[][] = [headers];
+  for (const grp of groups.values()) {
+    let sumQty = 0, sumCtns = 0, sumNw = 0, sumGw = 0, sumCbm = 0, sumFob = 0;
+    for (const r of grp) {
+      sumQty += r.quantity_prs ?? 0;
+      sumCtns += r.ctns ?? 0;
+      sumNw += r.nw_kgs ?? 0;
+      sumGw += r.gw_kgs ?? 0;
+      sumCbm += r.cbm ?? 0;
+      sumFob += r.total_fob_amount ?? 0;
+
+      aoa.push([
+        r.swed_month ?? '', r.invoice_number ?? '', formatDateDisplay(r.invoice_date), r.nexus_invoice_status ?? '', r.pp_number ?? '',
+        r.sscc_scanning ?? '', formatDateDisplay(r.deadline_booking), r.vb_status_warning ?? '', r.vendor_booking_no ?? '', r.pts_status ?? '',
+        formatDateDisplay(r.pts_created_date), r.nexus_booking_tp ?? '', r.forwarder_name ?? '', r.forwarder_booking_no ?? '', formatDateDisplay(r.fwd_booking_received_date),
+        r.forwarder_bl_no ?? '', formatDateTimeDisplay(r.cutoff_time), r.shipment_status ?? '', r.nexus_pl_no ?? '', r.nexus_docs_upload ?? '',
+        r.fty_remark ?? '', r.po_number ?? '', r.factory_po_number, r.buyer_item_number ?? '', r.color_description ?? '',
+        r.destination_country ?? '', r.warehouse_code ?? '', r.style_description ?? '', r.gender ?? '', r.order_type ?? '',
+        r.shipment_method ?? '', r.equip_type ?? '', r.fty_equip_remark ?? '', formatDateDisplay(r.new_swed), r.late_vb_reason ?? '',
+        r.quantity_prs, r.ctns ?? '', r.nw_kgs !== null ? r.nw_kgs.toFixed(2) : '', r.gw_kgs !== null ? r.gw_kgs.toFixed(2) : '', r.cbm !== null ? r.cbm.toFixed(3) : '',
+        formatDateDisplay(r.rtd), formatDateDisplay(r.swed), formatDateDisplay(r.est_crd_in_vb), formatDateDisplay(r.actual_ship_date),
+        r.unit_price_usd, r.total_fob_amount.toFixed(2), r.extra_cost_usd.toFixed(2), r.nexus_invoice_amount.toFixed(2), r.hts_code ?? '',
+        r.po_category ?? '', r.season ?? '', r.vendor_name ?? 'WSV', r.buyer_name ?? '', r.final_destination_nxs ?? '',
+        r.vessel_flight_no ?? '', formatDateDisplay(r.vessel_etd), formatDateDisplay(r.vessel_atd), r.container_no ?? '', r.seal_no ?? '',
+        r.place_of_delivery ?? '', r.final_destination ?? '', formatDateTimeDisplay(r.si_vgm_cutoff), r.place_of_cfs_cy ?? '', formatDateTimeDisplay(r.cfs_cy_cutoff),
+        formatDateTimeDisplay(r.exit_factory_datetime), r.fi_di_schedule ?? '', formatDateDisplay(r.actual_fi_date), r.inspection_status ?? '', r.no_of_micro_pak ?? '',
+      ]);
+    }
+    // Dòng Total <Equip type>
+    const subRow = new Array(headers.length).fill('');
+    const equip = grp[0]?.equip_type ?? '';
+    subRow[17] = grp[0]?.shipment_status ?? '';
+    subRow[31] = equip ? `Total ${equip}` : 'Total';
+    subRow[35] = sumQty;
+    subRow[36] = sumCtns;
+    subRow[37] = sumNw.toFixed(2);
+    subRow[38] = sumGw.toFixed(2);
+    subRow[39] = sumCbm.toFixed(3);
+    subRow[45] = sumFob.toFixed(2);
+    aoa.push(subRow);
+  }
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Final Load Plan');
+  XLSX.writeFile(wb, `Final_Load_Plan_${todayTag()}.xlsx`);
+}
+
+/**
+ * PHỤ 2: Xuất 01.Shipment report.xlsx (Sheet 'Report', 15 cột A -> O)
+ */
+export function exportShipmentReport(rows: LoadPlanRow[]) {
+  const aoa: unknown[][] = [
+    ['WHISTLING SCIF (VIETNAM) CO.,LTD'],
+    ['Lot B-5B5-CN, My Phuoc 3 Industrial Park, Thoi Hoa ward, Ho Chi Minh City, Vietnam'],
+    ['Customer:', 'ON AG'],
+    ['', '', '', '', '', '', 'SHIPMENT REPORT'],
+    ['', '', '', '', '', '', 'BÁO CÁO XUẤT HÀNG'],
+    ['Last updated:', formatDateDisplay(todayTag())],
+    [
+      'Ex/Ft date', 'Onboard date', 'Invoice Number', 'PO Number', 'WSV PO Number',
+      'Buyer Item Number', 'Color Description', 'Destination Country', 'Warehouse Code', 'Shipment Method',
+      'Style Description', 'Gender', 'Order type', 'Quantity (prs)', 'Shipment status',
+    ],
+  ];
+
+  let totalQty = 0;
+  for (const r of rows) {
+    totalQty += r.quantity_prs ?? 0;
+    aoa.push([
+      formatDateDisplay(r.actual_ship_date || r.swed),
+      formatDateDisplay(r.vessel_atd || r.vessel_etd),
+      r.invoice_number ?? '',
+      r.po_number ?? '',
+      r.factory_po_number,
+      r.buyer_item_number ?? '',
+      r.color_description ?? '',
+      r.destination_country ?? '',
+      r.warehouse_code ?? '',
+      r.shipment_method ?? '',
+      r.style_description ?? '',
+      r.gender ?? '',
+      r.order_type ?? '',
+      r.quantity_prs,
+      r.shipment_status ?? '',
+    ]);
+  }
+  const totalRow = new Array(15).fill('');
+  totalRow[10] = 'TOTAL';
+  totalRow[13] = totalQty;
+  aoa.push(totalRow);
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Report');
+  XLSX.writeFile(wb, `01.Shipment_report_${todayTag()}.xlsx`);
+}
+
+/**
+ * PHỤ 3: Xuất 02.Shipment schedule.xlsx (Sheet 'Schedule', 33 cột A -> AG)
+ */
+export function exportShipmentSchedule(rows: LoadPlanRow[]) {
+  const aoa: unknown[][] = [
+    ['SHIPMENT SCHEDULE'],
+    ['Updated:', formatDateDisplay(todayTag())],
+    [
+      'SWED month', 'SI/VGM cut-off date/time', 'CFS/CY Cut-off date/time', 'Exit Factory date/time',
+      'Invoice Number', 'Invoice date', 'Packing Plan Number (PP#)', 'Forwarder booking#', 'Shipment status',
+      'PO Number', 'WSV PO Number', 'Buyer Item Number', 'Color Description', 'Destination Country',
+      'Warehouse Code', 'Shipment Method', 'Style Description', 'Gender', 'Order Type', 'Equip type',
+      'Quantity (prs)', 'CTNS', 'N.W (kgs)', 'G.W (kgs)', 'CBM', 'RTD', 'SWED',
+      ' Place of CFS/CY drop off', 'Shortage QTy', 'FI/DI schedule', 'Actual FI Date', 'Inspection Status', 'No. of Micro pak (strip)',
+    ],
+  ];
+
+  for (const r of rows) {
+    aoa.push([
+      r.swed_month ?? '', formatDateTimeDisplay(r.si_vgm_cutoff), formatDateTimeDisplay(r.cfs_cy_cutoff), formatDateTimeDisplay(r.exit_factory_datetime),
+      r.invoice_number ?? '', formatDateDisplay(r.invoice_date), r.pp_number ?? '', r.forwarder_booking_no ?? '', r.shipment_status ?? '',
+      r.po_number ?? '', r.factory_po_number, r.buyer_item_number ?? '', r.color_description ?? '', r.destination_country ?? '',
+      r.warehouse_code ?? '', r.shipment_method ?? '', r.style_description ?? '', r.gender ?? '', r.order_type ?? '', r.equip_type ?? '',
+      r.quantity_prs, r.ctns ?? '', r.nw_kgs !== null ? r.nw_kgs.toFixed(2) : '', r.gw_kgs !== null ? r.gw_kgs.toFixed(2) : '', r.cbm !== null ? r.cbm.toFixed(3) : '',
+      formatDateDisplay(r.rtd), formatDateDisplay(r.swed),
+      r.place_of_cfs_cy ?? '', '', r.fi_di_schedule ?? '', formatDateDisplay(r.actual_fi_date), r.inspection_status ?? '', r.no_of_micro_pak ?? '',
+    ]);
+  }
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Schedule');
+  XLSX.writeFile(wb, `02.Shipment_schedule_${todayTag()}.xlsx`);
+}
+
+/**
+ * PHỤ 4: Xuất 03.Weekly loading plan_YYYY.MM.DD.xlsx (Sheet 'Loading plan', 44 cột A -> AR)
+ */
+export function exportWeeklyLoadingPlan(rows: LoadPlanRow[]) {
+  const aoa: unknown[][] = [
+    [
+      '', '', '', 'Formular', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'FTY', 'FTY', 'FTY', 'FTY',
+      'Nexus', 'FTY', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus _ Not must fill', 'Nexus (YYYY/MM/DD)', 'Nexus (YYYY/MM/DD)',
+      'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'FTY', 'FTY', 'FTY', 'FTY',
+      'Nexus (YYYY/MM/DD)', 'FTY', 'FTY (YYYY/MM/DD)', 'FTY (YYYY/MM/DD)', 'FTY', 'FTY', 'FTY', 'Nexus', 'Nexus', 'Nexus',
+    ],
+    [
+      'B1', 'B2', 'B3', 'SWED MONTH', 'Final Destination', 'Country', 'VB#', 'VB Status', 'Latest VB modify date', 'TP#',
+      'Forwarder booking#', 'Forwarder booking received date', 'Forwarder name (LSP)', 'Shipment status',
+      'Nexus PO#', 'FTY PO#', 'Model name', 'Buyer Item #', 'Color', 'Gender', 'Packing Plan#',
+      'SWED (Exgo)', 'Est Cargo Ready date in VB', 'Ship mode', 'PRS', 'CTNS', 'N.W', 'G.W', 'CBM',
+      'Equipment Type', 'FTY remark', 'FTY Equipment remark', 'New SWED (Exgo)', 'Late VB Reason',
+      'Actual Ship Date', 'SI/Cargo cut off time (LSP request)', 'ETD', 'ATD', 'Container#', 'Seal#', 'Invoice#',
+      'Order Type', 'Season', 'Vendor name',
+    ],
+  ];
+
+  for (const r of rows) {
+    aoa.push([
+      '', '', '', r.swed_month ?? '', r.final_destination_nxs || r.final_destination || '', r.destination_country ?? '',
+      r.vendor_booking_no ?? '', r.pts_status ?? '', formatDateSlash(r.pts_created_date), r.nexus_booking_tp ?? '',
+      r.forwarder_booking_no ?? '', formatDateSlash(r.fwd_booking_received_date), r.forwarder_name ?? '', r.shipment_status ?? '',
+      r.po_number ?? '', r.factory_po_number, r.style_description ?? '', r.buyer_item_number ?? '', r.color_description ?? '', r.gender ?? '',
+      r.pp_number ?? '', formatDateSlash(r.swed), formatDateSlash(r.est_crd_in_vb), r.shipment_method ?? '',
+      r.quantity_prs, r.ctns ?? '', r.nw_kgs !== null ? r.nw_kgs.toFixed(2) : '', r.gw_kgs !== null ? r.gw_kgs.toFixed(2) : '', r.cbm !== null ? r.cbm.toFixed(3) : '',
+      r.equip_type ?? '', r.fty_remark ?? '', r.fty_equip_remark ?? '', formatDateSlash(r.new_swed), r.late_vb_reason ?? '',
+      formatDateSlash(r.actual_ship_date), formatDateTimeDisplay(r.cutoff_time), formatDateSlash(r.vessel_etd), formatDateSlash(r.vessel_atd),
+      r.container_no ?? '', r.seal_no ?? '', r.invoice_number ?? '', r.order_type ?? '', r.season ?? '', r.vendor_name ?? 'WSV',
+    ]);
+  }
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Loading plan');
+  const tag = todayTag().replace(/-/g, '.');
+  XLSX.writeFile(wb, `03.Weekly loading plan_${tag}.xlsx`);
+}

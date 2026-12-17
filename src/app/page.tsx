@@ -19,6 +19,7 @@ import {
   ClipboardPaste,
   Ban,
   Trash2,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { supabase, ShippingRecord, SIZE_COLUMNS, calcTotalFob, calcNexusInvoice } from '@/lib/supabase';
 import {
@@ -28,6 +29,7 @@ import {
   parsePackingListWithSizes,
   exportShippingSummary,
   formatSwedMonth,
+  formatDateDisplay,
   subtractWorkingDays,
 } from '@/lib/excelParsers';
 
@@ -47,6 +49,50 @@ const SZ_START = 13;
 const SZ_END = 13 + SIZE_COLUMNS.length;
 const REMARK_COL_IDX = SZ_END + 20;
 const BLANK_KEY = '__BLANK__';
+const CHECK_COL_WIDTH = 46;
+const FREEZE_END_COL = 6;
+
+const COL_WIDTH_PX: Record<number, number> = {
+  0: 84,
+  1: 115,
+  2: 110,
+  3: 115,
+  4: 115,
+  5: 115,
+  6: 140,
+  7: 105,
+  8: 90,
+  9: 86,
+  10: 175,
+  11: 70,
+  12: 74,
+  [SZ_END]: 78,
+  [SZ_END + 1]: 62,
+  [SZ_END + 2]: 76,
+  [SZ_END + 3]: 76,
+  [SZ_END + 4]: 68,
+  [SZ_END + 5]: 110,
+  [SZ_END + 6]: 110,
+  [SZ_END + 7]: 110,
+  [SZ_END + 8]: 80,
+  [SZ_END + 9]: 88,
+  [SZ_END + 10]: 78,
+  [SZ_END + 11]: 94,
+  [SZ_END + 12]: 88,
+  [SZ_END + 13]: 105,
+  [SZ_END + 14]: 95,
+  [SZ_END + 15]: 68,
+  [SZ_END + 16]: 82,
+  [SZ_END + 17]: 76,
+  [SZ_END + 18]: 82,
+  [SZ_END + 19]: 240,
+  [REMARK_COL_IDX]: 180,
+};
+
+function getColWidthPx(origIdx: number): number {
+  if (origIdx >= SZ_START && origIdx < SZ_END) return 48;
+  return COL_WIDTH_PX[origIdx] ?? 105;
+}
 
 const EDITABLE_FIELD_MAP: Record<number, { field: keyof ShippingRecord; type: 'text' | 'number' | 'date'; label: string }> = {
   1: { field: 'invoice_number', type: 'text', label: 'Invoice number' },
@@ -80,49 +126,6 @@ const EDITABLE_FIELD_MAP: Record<number, { field: keyof ShippingRecord; type: 't
   [REMARK_COL_IDX]: { field: 'remark', type: 'text', label: 'Remark' },
 };
 
-function getColWidthClass(origIdx: number): string {
-  if (origIdx >= SZ_START && origIdx < SZ_END) {
-    return 'w-[48px] min-w-[48px] max-w-[48px]';
-  }
-  switch (origIdx) {
-    case 0: return 'w-[84px]';
-    case 1: return 'w-[115px]';
-    case 2: return 'w-[115px]';
-    case 3:
-    case 4: return 'w-[115px]';
-    case 5: return 'w-[115px]';
-    case 6: return 'w-[140px]';
-    case 7: return 'w-[105px]';
-    case 8: return 'w-[90px]';
-    case 9: return 'w-[86px]';
-    case 10: return 'w-[175px]';
-    case 11: return 'w-[70px]';
-    case 12: return 'w-[74px]';
-    case SZ_END: return 'w-[78px]';
-    case SZ_END + 1: return 'w-[62px]';
-    case SZ_END + 2:
-    case SZ_END + 3: return 'w-[76px]';
-    case SZ_END + 4: return 'w-[68px]';
-    case SZ_END + 5:
-    case SZ_END + 6:
-    case SZ_END + 7: return 'w-[110px]';
-    case SZ_END + 8: return 'w-[80px]';
-    case SZ_END + 9: return 'w-[88px]';
-    case SZ_END + 10: return 'w-[78px]';
-    case SZ_END + 11: return 'w-[94px]';
-    case SZ_END + 12: return 'w-[88px]';
-    case SZ_END + 13: return 'w-[105px]';
-    case SZ_END + 14: return 'w-[95px]';
-    case SZ_END + 15: return 'w-[68px]';
-    case SZ_END + 16: return 'w-[82px]';
-    case SZ_END + 17: return 'w-[76px]';
-    case SZ_END + 18: return 'w-[82px]';
-    case SZ_END + 19: return 'w-[240px]';
-    case REMARK_COL_IDX: return 'w-[180px]';
-    default: return 'w-[105px]';
-  }
-}
-
 function getEffectiveInvoiceDate(r: ShippingRecord): string {
   return r.invoice_date || subtractWorkingDays(r.ship_window_end_date, 4) || '';
 }
@@ -135,7 +138,7 @@ function getCellText(r: ShippingRecord, colIdx: number): string {
   const map: Record<number, string> = {
     0: formatSwedMonth(r.ship_window_end_date) ?? r.swed_month ?? '',
     1: r.invoice_number ?? '',
-    2: getEffectiveInvoiceDate(r),
+    2: formatDateDisplay(getEffectiveInvoiceDate(r)),
     3: r.customer_po_number ?? '',
     4: r.factory_po_number ?? '',
     5: r.buyer_item_number ?? '',
@@ -148,12 +151,12 @@ function getCellText(r: ShippingRecord, colIdx: number): string {
     12: r.order_type ?? '',
     [SZ_END]: String(r.quantity_prs ?? 0),
     [SZ_END + 1]: r.ctns !== null && r.ctns !== undefined ? String(r.ctns) : '',
-    [SZ_END + 2]: r.nw_kgs !== null && r.nw_kgs !== undefined ? String(r.nw_kgs) : '',
-    [SZ_END + 3]: r.gw_kgs !== null && r.gw_kgs !== undefined ? String(r.gw_kgs) : '',
-    [SZ_END + 4]: r.cbm !== null && r.cbm !== undefined ? String(r.cbm) : '',
-    [SZ_END + 5]: r.crd ?? '',
-    [SZ_END + 6]: r.ship_window_end_date ?? '',
-    [SZ_END + 7]: r.actual_ship_date ?? '',
+    [SZ_END + 2]: r.nw_kgs !== null && r.nw_kgs !== undefined ? Number(r.nw_kgs).toFixed(2) : '',
+    [SZ_END + 3]: r.gw_kgs !== null && r.gw_kgs !== undefined ? Number(r.gw_kgs).toFixed(2) : '',
+    [SZ_END + 4]: r.cbm !== null && r.cbm !== undefined ? Number(r.cbm).toFixed(3) : '',
+    [SZ_END + 5]: formatDateDisplay(r.crd),
+    [SZ_END + 6]: formatDateDisplay(r.ship_window_end_date),
+    [SZ_END + 7]: formatDateDisplay(r.actual_ship_date),
     [SZ_END + 8]: String(r.unit_price_usd ?? 0),
     [SZ_END + 9]: String(calcTotalFob(r)),
     [SZ_END + 10]: String(r.extra_cost_usd ?? 0),
@@ -177,6 +180,7 @@ interface ShippingRowProps {
   isChecked: boolean;
   editingColIdx: number | null;
   visibleColIndices: number[];
+  stickyLeftMap: Record<number, number>;
   onToggle: (fpo: string, rowIdx: number, shiftKey: boolean) => void;
   onStartEdit: (fpo: string, origIdx: number) => void;
   onCancelEdit: () => void;
@@ -191,6 +195,7 @@ const ShippingRow = memo(function ShippingRow({
   isChecked,
   editingColIdx,
   visibleColIndices,
+  stickyLeftMap,
   onToggle,
   onStartEdit,
   onCancelEdit,
@@ -198,16 +203,17 @@ const ShippingRow = memo(function ShippingRow({
   onCellMouseDown,
   onCellMouseEnter,
 }: ShippingRowProps) {
+  const rowBg = isChecked ? 'bg-blue-50' : 'bg-white';
+
   return (
-    <tr className={`hover:bg-slate-50 ${isChecked ? 'bg-blue-50/70' : ''}`}>
+    <tr className={`group hover:bg-slate-50 ${isChecked ? 'bg-blue-50/70' : ''}`}>
       <td
         onMouseDown={(e) => {
           e.preventDefault();
           onToggle(r.factory_po_number, rIdx, e.shiftKey);
         }}
-        className={`p-1 border text-center sticky left-0 z-10 cursor-pointer ${
-          isChecked ? 'bg-blue-50' : 'bg-white'
-        }`}
+        style={{ width: CHECK_COL_WIDTH, minWidth: CHECK_COL_WIDTH, left: 0 }}
+        className={`p-1 border-b border-r border-slate-200 text-center sticky z-10 cursor-pointer ${rowBg} group-hover:bg-slate-50`}
       >
         <input
           type="checkbox"
@@ -219,8 +225,20 @@ const ShippingRow = memo(function ShippingRow({
 
       {visibleColIndices.map((origIdx, visualIdx) => {
         const isSize = origIdx >= SZ_START && origIdx < SZ_END;
+        const isFrozen = origIdx <= FREEZE_END_COL;
+        const w = getColWidthPx(origIdx);
         const editMeta = EDITABLE_FIELD_MAP[origIdx];
         const isEditing = editingColIdx === origIdx && Boolean(editMeta);
+
+        const frozenStyle: React.CSSProperties = isFrozen
+          ? { left: stickyLeftMap[origIdx], width: w, minWidth: w, maxWidth: w }
+          : { width: w, minWidth: w, maxWidth: w };
+
+        const frozenClass = isFrozen
+          ? `sticky z-10 ${rowBg} group-hover:bg-slate-50 ${
+              origIdx === FREEZE_END_COL ? 'shadow-[2px_0_4px_-2px_rgba(0,0,0,0.18)]' : ''
+            }`
+          : '';
 
         if (isEditing && editMeta) {
           const defaultVal =
@@ -230,7 +248,11 @@ const ShippingRow = memo(function ShippingRow({
               ? String(r[editMeta.field])
               : '';
           return (
-            <td key={origIdx} className="p-0 border bg-white">
+            <td
+              key={origIdx}
+              style={frozenStyle}
+              className={`p-0 border-b border-r border-slate-200 bg-white ${frozenClass}`}
+            >
               <input
                 type={editMeta.type}
                 autoFocus
@@ -269,13 +291,14 @@ const ShippingRow = memo(function ShippingRow({
         return (
           <td
             key={origIdx}
+            style={frozenStyle}
             onMouseDown={(e) => onCellMouseDown(rIdx, visualIdx, e)}
             onMouseEnter={() => onCellMouseEnter(rIdx, visualIdx)}
             onDoubleClick={() => {
               if (editMeta) onStartEdit(r.factory_po_number, origIdx);
             }}
             title={editMeta ? `${val} (Double-click to edit)` : val}
-            className={`p-1.5 border whitespace-nowrap truncate ${
+            className={`p-1.5 border-b border-r border-slate-200 whitespace-nowrap truncate ${frozenClass} ${
               editMeta ? 'cursor-text' : 'cursor-cell'
             } ${origIdx === 0 ? 'font-mono' : ''} ${
               isCentered ? 'text-center' : isNumeric ? 'text-right' : ''
@@ -294,8 +317,10 @@ const ShippingRow = memo(function ShippingRow({
 export default function ShippingSummaryPage() {
   const [records, setRecords] = useState<ShippingRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingLoadPlan, setLoadingLoadPlan] = useState(false);
   const [activeTab, setActiveTab] = useState<'summary' | 'shipped' | 'cancelled'>('summary');
   const [search, setSearch] = useState('');
+  const [hideInvoice, setHideInvoice] = useState(false);
   const [hideSizes, setHideSizes] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -333,11 +358,24 @@ export default function ShippingSummaryPage() {
   const visibleColIndices = useMemo(() => {
     const arr: number[] = [];
     for (let i = 0; i < ALL_HEADERS.length; i++) {
+      if (hideInvoice && (i === 1 || i === 2)) continue;
       if (hideSizes && i >= SZ_START && i < SZ_END) continue;
       arr.push(i);
     }
     return arr;
-  }, [hideSizes]);
+  }, [hideInvoice, hideSizes]);
+
+  const stickyLeftMap = useMemo(() => {
+    const map: Record<number, number> = {};
+    let acc = CHECK_COL_WIDTH;
+    for (const origIdx of visibleColIndices) {
+      if (origIdx <= FREEZE_END_COL) {
+        map[origIdx] = acc;
+        acc += getColWidthPx(origIdx);
+      }
+    }
+    return map;
+  }, [visibleColIndices]);
 
   const tableRef = useRef<HTMLTableElement>(null);
   const selRef = useRef<{ start: { r: number; c: number } | null; end: { r: number; c: number } | null }>({
@@ -380,7 +418,7 @@ export default function ShippingSummaryPage() {
   useEffect(() => {
     selRef.current = { start: null, end: null };
     setHasSelection(false);
-  }, [hideSizes, activeTab]);
+  }, [hideInvoice, hideSizes, activeTab]);
 
   useEffect(() => {
     setCheckedPOs(new Set());
@@ -717,6 +755,84 @@ export default function ShippingSummaryPage() {
     }
   };
 
+  const handleLoadInvoiceFromLoadPlan = async () => {
+    setLoadingLoadPlan(true);
+    try {
+      const { data: lpRows, error } = await supabase
+        .from('load_plans')
+        .select('factory_po_number, quantity_prs, invoice_number, invoice_date');
+
+      if (error) {
+        showToast(
+          'err',
+          `Chưa đọc được bảng load_plans (${error.message}). Khi nào anh tạo bảng load_plans, nút này sẽ tự khớp theo khóa Factory PO + Quantity.`
+        );
+        return;
+      }
+
+      if (!lpRows || lpRows.length === 0) {
+        showToast('err', 'Bảng load_plans hiện chưa có dữ liệu');
+        return;
+      }
+
+      const lpMap = new Map<string, { invoice_number: string; invoice_date?: string | null }>();
+      for (const row of lpRows as Array<{
+        factory_po_number?: string | null;
+        quantity_prs?: number | null;
+        invoice_number?: string | null;
+        invoice_date?: string | null;
+      }>) {
+        const fpo = String(row.factory_po_number ?? '').trim().toLowerCase();
+        const qty = Number(row.quantity_prs ?? 0);
+        const inv = String(row.invoice_number ?? '').trim();
+        if (!fpo || !inv) continue;
+        lpMap.set(`${fpo}::${qty}`, {
+          invoice_number: inv,
+          invoice_date: row.invoice_date ?? null,
+        });
+      }
+
+      let updated = 0;
+      const updates: PromiseLike<unknown>[] = [];
+
+      for (const r of records) {
+        const key = `${r.factory_po_number.trim().toLowerCase()}::${Number(r.quantity_prs ?? 0)}`;
+        const match = lpMap.get(key);
+        if (!match) continue;
+
+        const needUpdateInv = (r.invoice_number ?? '').trim() !== match.invoice_number;
+        const needUpdateDate = match.invoice_date && (r.invoice_date ?? '') !== match.invoice_date;
+        if (!needUpdateInv && !needUpdateDate) continue;
+
+        const payload: Partial<ShippingRecord> = {
+          invoice_number: match.invoice_number,
+          updated_at: new Date().toISOString(),
+        };
+        if (match.invoice_date) payload.invoice_date = match.invoice_date;
+
+        updates.push(
+          supabase
+            .from('shipping_summary')
+            .update(payload)
+            .eq('factory_po_number', r.factory_po_number)
+        );
+        updated++;
+      }
+
+      if (updates.length > 0) {
+        await Promise.all(updates);
+        await loadData();
+        showToast('ok', `Đã load số invoice cho ${updated} PO (khớp Factory PO + SL)!`);
+      } else {
+        showToast('ok', 'Không có số invoice mới nào cần cập nhật');
+      }
+    } catch (err: unknown) {
+      showToast('err', err instanceof Error ? err.message : 'Load plan error');
+    } finally {
+      setLoadingLoadPlan(false);
+    }
+  };
+
   const paintSelection = useCallback(() => {
     const table = tableRef.current;
     if (!table) return;
@@ -899,7 +1015,6 @@ export default function ShippingSummaryPage() {
 
   const handlePackingListUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const allFiles = Array.from(e.target.files || []);
-    // Chỉ quét các file Excel bắt đầu bằng PP_ (không phân biệt hoa/thường)
     const files = allFiles.filter(
       (f) =>
         /^PP_/i.test(f.name) &&
@@ -908,7 +1023,7 @@ export default function ShippingSummaryPage() {
     );
 
     if (files.length === 0) {
-      showToast('err', 'Không tìm thấy file Excel nào bắt đầu bằng PP_ trong thư mục đã chọn');
+      showToast('err', 'Không tìm thấy file Excel nào bắt đầu bằng PP_');
       e.target.value = '';
       return;
     }
@@ -930,7 +1045,6 @@ export default function ShippingSummaryPage() {
         continue;
       }
 
-      // 1. So sánh tổng số lượng
       const dbQty = Number(target.quantity_prs ?? 0);
       const plQty = Number(pl.total_qty ?? 0);
       if (pl.total_qty === null || dbQty !== plQty) {
@@ -938,7 +1052,6 @@ export default function ShippingSummaryPage() {
         continue;
       }
 
-      // 2. Nếu PL quét được size -> so sánh chi tiết từng size
       const plSizeKeys = Object.keys(pl.sizes);
       if (plSizeKeys.length > 0) {
         const dbSizes = target.sizes || {};
@@ -962,7 +1075,6 @@ export default function ShippingSummaryPage() {
         }
       }
 
-      // 3. Khớp 100% -> cập nhật CTNS, NW, GW, CBM
       const { error } = await supabase
         .from('shipping_summary')
         .update({
@@ -985,7 +1097,7 @@ export default function ShippingSummaryPage() {
     if (warnings.length > 0) {
       showToast('err', `Đã cập nhật ${updated}/${files.length} file PP_. Bỏ qua -> ${warnings.join(' | ')}`);
     } else {
-      showToast('ok', `Đã cập nhật ${updated}/${files.length} file PP_ (khớp SL & size)!`);
+      showToast('ok', `Đã cập nhật ${updated}/${files.length} file PP_ (khớp SL)!`);
     }
 
     await loadData();
@@ -997,7 +1109,7 @@ export default function ShippingSummaryPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 p-4 md:p-6">
-      <div className="max-w-full mx-auto space-y-4">
+      <div className="max-w-full mx-auto space-y-3">
         {/* Header & Toolbar */}
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -1008,18 +1120,6 @@ export default function ShippingSummaryPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setHideSizes((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition ${
-                hideSizes
-                  ? 'bg-slate-800 text-white border-slate-800 hover:bg-slate-700'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              {hideSizes ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-              {hideSizes ? 'Ungroup Sizes' : 'Group Sizes'}
-            </button>
-
             {hasSelection && (
               <button
                 onClick={copySelectedRange}
@@ -1028,6 +1128,16 @@ export default function ShippingSummaryPage() {
                 <Copy className="w-4 h-4" /> Copy
               </button>
             )}
+
+            <button
+              disabled={loadingLoadPlan}
+              onClick={handleLoadInvoiceFromLoadPlan}
+              title="Tự động lấy số Invoice từ Load Plan khớp theo khóa Factory PO + Quantity"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-700 disabled:opacity-50"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              {loadingLoadPlan ? 'Loading...' : 'Load Invoice'}
+            </button>
 
             <input ref={tbInputRef} type="file" accept=".xlsx,.xlsm,.xls" onChange={handleTotalBalanceUpload} className="hidden" />
             <button
@@ -1042,9 +1152,6 @@ export default function ShippingSummaryPage() {
               type="file"
               accept=".xlsx,.xls,.xlsm"
               multiple
-              // @ts-expect-error webkitdirectory is supported by Chromium/Edge/Firefox
-              webkitdirectory=""
-              directory=""
               onChange={handlePackingListUpload}
               className="hidden"
             />
@@ -1178,55 +1285,87 @@ export default function ShippingSummaryPage() {
           </div>
         )}
 
-        {/* Search + Paste PO List + Clear filters */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative max-w-md flex-1 min-w-[260px]">
-            <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search Factory PO, Customer PO, Invoice, Country..."
-              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+        {/* Search + Paste PO List + Clear filters + Show/Hide Group Buttons */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+            <div className="relative max-w-md flex-1 min-w-[240px]">
+              <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search Factory PO, Customer PO, Invoice, Country..."
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
 
-          <button
-            onClick={() => {
-              setPasteText(pastedPoList.join('\n'));
-              setShowPasteModal(true);
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-sm font-medium transition ${
-              pastedPoList.length > 0
-                ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            <ClipboardPaste className="w-4 h-4" />
-            {pastedPoList.length > 0 ? `Filtered: ${pastedPoList.length} POs` : 'Paste PO list'}
-          </button>
-
-          {(activeFilterCount > 0 || search.trim() !== '') && (
             <button
               onClick={() => {
-                setColFilters({});
-                setSearch('');
-                setPastedPoList([]);
+                setPasteText(pastedPoList.join('\n'));
+                setShowPasteModal(true);
               }}
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-medium hover:bg-red-100"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-sm font-medium transition ${
+                pastedPoList.length > 0
+                  ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
             >
-              <X className="w-3.5 h-3.5" /> Clear filters ({activeFilterCount})
+              <ClipboardPaste className="w-4 h-4" />
+              {pastedPoList.length > 0 ? `Filtered: ${pastedPoList.length} POs` : 'Paste PO list'}
             </button>
-          )}
+
+            {(activeFilterCount > 0 || search.trim() !== '') && (
+              <button
+                onClick={() => {
+                  setColFilters({});
+                  setSearch('');
+                  setPastedPoList([]);
+                }}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-medium hover:bg-red-100"
+              >
+                <X className="w-3.5 h-3.5" /> Clear filters ({activeFilterCount})
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setHideInvoice((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition ${
+                hideInvoice
+                  ? 'bg-slate-800 text-white border-slate-800 hover:bg-slate-700'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {hideInvoice ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+              {hideInvoice ? 'Show Invoice' : 'Hide Invoice'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHideSizes((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition ${
+                hideSizes
+                  ? 'bg-slate-800 text-white border-slate-800 hover:bg-slate-700'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {hideSizes ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+              {hideSizes ? 'Show Sizes' : 'Hide Sizes'}
+            </button>
+          </div>
         </div>
 
         {/* Data Grid */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto max-h-[72vh] select-none">
-          <table ref={tableRef} className="w-max min-w-full text-xs border-collapse table-fixed">
-            <thead className="bg-slate-100 text-slate-700 sticky top-0 z-10">
+        <div className="bg-white rounded-xl shadow-sm border border-slate-300 overflow-auto max-h-[72vh] select-none">
+          <table ref={tableRef} className="w-max min-w-full text-xs border-separate border-spacing-0 table-fixed">
+            <thead className="bg-slate-100 text-slate-700 sticky top-0 z-20">
               <tr>
-                {/* Tiêu đề cột tick: hiện nút Clear ngay khi có ô được tick */}
-                <th className="w-[46px] p-1 border bg-slate-200/80 text-center align-middle sticky left-0 z-20">
+                <th
+                  style={{ width: CHECK_COL_WIDTH, minWidth: CHECK_COL_WIDTH, left: 0 }}
+                  className="p-1 border-b border-r border-slate-300 bg-slate-200 text-center align-middle sticky top-0 z-30"
+                >
                   {checkedPOs.size > 0 ? (
                     <button
                       type="button"
@@ -1255,15 +1394,29 @@ export default function ShippingSummaryPage() {
                 {visibleColIndices.map((origIdx, visualIdx) => {
                   const h = ALL_HEADERS[origIdx];
                   const isSize = origIdx >= SZ_START && origIdx < SZ_END;
+                  const isFrozen = origIdx <= FREEZE_END_COL;
+                  const w = getColWidthPx(origIdx);
                   const isFiltered = colFilters[origIdx] !== undefined;
+
+                  const thStyle: React.CSSProperties = isFrozen
+                    ? { left: stickyLeftMap[origIdx], width: w, minWidth: w, maxWidth: w }
+                    : { width: w, minWidth: w, maxWidth: w };
+
                   return (
                     <th
                       key={h}
+                      style={thStyle}
                       onMouseDown={(e) => handleCellMouseDown(-1, visualIdx, e)}
                       onMouseEnter={() => handleCellMouseEnter(-1, visualIdx)}
-                      className={`p-1.5 border align-middle cursor-cell ${
-                        isSize ? 'bg-slate-200/70' : ''
-                      } ${getColWidthClass(origIdx)}`}
+                      className={`p-1.5 border-b border-r border-slate-300 align-middle cursor-cell ${
+                        isSize ? 'bg-slate-200/80' : 'bg-slate-100'
+                      } ${
+                        isFrozen
+                          ? `sticky top-0 z-30 ${
+                              origIdx === FREEZE_END_COL ? 'shadow-[2px_0_4px_-2px_rgba(0,0,0,0.18)]' : ''
+                            }`
+                          : ''
+                      }`}
                     >
                       <div className="flex items-center justify-between gap-0.5">
                         <span className="flex-1 text-center whitespace-normal break-words leading-tight" title={h}>
@@ -1290,13 +1443,13 @@ export default function ShippingSummaryPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={visibleColIndices.length + 1} className="p-8 text-center text-slate-400">
+                  <td colSpan={visibleColIndices.length + 1} className="p-8 text-center text-slate-400 border-b border-slate-200">
                     Loading...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={visibleColIndices.length + 1} className="p-8 text-center text-slate-400">
+                  <td colSpan={visibleColIndices.length + 1} className="p-8 text-center text-slate-400 border-b border-slate-200">
                     No data
                   </td>
                 </tr>
@@ -1309,6 +1462,7 @@ export default function ShippingSummaryPage() {
                     isChecked={checkedPOs.has(r.factory_po_number)}
                     editingColIdx={editingCell?.fpo === r.factory_po_number ? editingCell.colIdx : null}
                     visibleColIndices={visibleColIndices}
+                    stickyLeftMap={stickyLeftMap}
                     onToggle={toggleCheckOne}
                     onStartEdit={handleStartEdit}
                     onCancelEdit={handleCancelEdit}
@@ -1332,7 +1486,7 @@ export default function ShippingSummaryPage() {
               PO: <b>{editConfirm.fpo}</b><br />
               Field: <b>{editConfirm.label}</b>
             </p>
-            <div className="p-3 rounded-lg bg-slate-50 border text-sm break-words">
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm break-words">
               <span className="line-through text-slate-400">{editConfirm.oldVal}</span>
               <span className="mx-2 text-slate-500">→</span>
               <span className="font-semibold text-blue-700">{editConfirm.newValRaw}</span>
@@ -1340,7 +1494,7 @@ export default function ShippingSummaryPage() {
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setEditConfirm(null)}
-                className="px-4 py-1.5 rounded-lg border text-sm hover:bg-slate-50"
+                className="px-4 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-slate-50"
               >
                 Cancel
               </button>
@@ -1380,7 +1534,7 @@ export default function ShippingSummaryPage() {
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setReasonModal(null)}
-                className="px-4 py-1.5 rounded-lg border text-sm hover:bg-slate-50"
+                className="px-4 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-slate-50"
               >
                 Close
               </button>
@@ -1404,7 +1558,7 @@ export default function ShippingSummaryPage() {
       {showPasteModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-xl shadow-xl max-w-md w-full flex flex-col">
-            <div className="p-4 border-b flex items-center justify-between">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
               <h2 className="font-bold text-base">Paste PO list</h2>
               <button onClick={() => setShowPasteModal(false)} className="text-slate-400 hover:text-slate-700">✕</button>
             </div>
@@ -1418,7 +1572,7 @@ export default function ShippingSummaryPage() {
                 className="w-full p-2.5 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
-            <div className="p-4 border-t flex items-center justify-between">
+            <div className="p-4 border-t border-slate-200 flex items-center justify-between">
               <button
                 onClick={() => {
                   setPasteText('');
@@ -1432,7 +1586,7 @@ export default function ShippingSummaryPage() {
               <div className="flex gap-2">
                 <button
                   onClick={() => setShowPasteModal(false)}
-                  className="px-4 py-1.5 rounded-lg border text-sm hover:bg-slate-50"
+                  className="px-4 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-slate-50"
                 >
                   Close
                 </button>
@@ -1456,7 +1610,7 @@ export default function ShippingSummaryPage() {
             style={{ top: filterPopup.top, left: filterPopup.left }}
             className="fixed z-50 w-[250px] bg-white rounded-lg shadow-xl border border-slate-300 text-xs flex flex-col max-h-[340px]"
           >
-            <div className="p-2 border-b bg-slate-50 flex items-center justify-between gap-2 rounded-t-lg">
+            <div className="p-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2 rounded-t-lg">
               <div className="flex items-center gap-1 font-semibold text-slate-700 truncate">
                 <Filter className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                 <span className="truncate">{ALL_HEADERS[filterPopup.colIdx]}</span>
@@ -1466,7 +1620,7 @@ export default function ShippingSummaryPage() {
               </button>
             </div>
 
-            <div className="p-2 border-b">
+            <div className="p-2 border-b border-slate-200">
               <input
                 type="text"
                 autoFocus
@@ -1543,7 +1697,7 @@ export default function ShippingSummaryPage() {
               )}
             </div>
 
-            <div className="p-2 border-t bg-slate-50 flex items-center justify-between gap-1 rounded-b-lg">
+            <div className="p-2 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-1 rounded-b-lg">
               <button
                 onClick={() => clearColumnFilter(filterPopup.colIdx)}
                 className="px-2 py-1 text-red-600 hover:bg-red-50 rounded"
@@ -1573,7 +1727,7 @@ export default function ShippingSummaryPage() {
       {diffItems && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full max-h-[85vh] flex flex-col">
-            <div className="p-4 border-b flex items-center justify-between">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h2 className="font-bold text-lg">Total Balance Diff</h2>
                 <p className="text-xs text-slate-500">
@@ -1639,8 +1793,8 @@ export default function ShippingSummaryPage() {
               ))}
             </div>
 
-            <div className="p-4 border-t flex justify-end gap-2">
-              <button onClick={() => setDiffItems(null)} className="px-4 py-2 rounded-lg border text-sm hover:bg-slate-50">
+            <div className="p-4 border-t border-slate-200 flex justify-end gap-2">
+              <button onClick={() => setDiffItems(null)} className="px-4 py-2 rounded-lg border border-slate-300 text-sm hover:bg-slate-50">
                 Close
               </button>
               <button

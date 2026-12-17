@@ -1,187 +1,7 @@
 import * as XLSX from 'xlsx';
 import { ShippingRecord, SIZE_COLUMNS, calcTotalFob, calcNexusInvoice } from './supabase';
 
-const norm = (val: unknown): string =>
-  String(val ?? '')
-    .toLowerCase()
-    .replace(/\r?\n/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-const toDateStr = (val: unknown): string | null => {
-  if (val === null || val === undefined || val === '') return null;
-  if (val instanceof Date && !isNaN(val.getTime())) {
-    return val.toISOString().slice(0, 10);
-  }
-  if (typeof val === 'number') {
-    const parsed = XLSX.SSF.parse_date_code(val);
-    if (parsed) {
-      const m = String(parsed.m).padStart(2, '0');
-      const d = String(parsed.d).padStart(2, '0');
-      return `${parsed.y}-${m}-${d}`;
-    }
-  }
-  const s = String(val).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-  const dt = new Date(s);
-  return isNaN(dt.getTime()) ? null : dt.toISOString().slice(0, 10);
-};
-
-// Tự động tính SWED month từ Ship Window End Date -> định dạng text "mm.yyyy"
-export const formatSwedMonth = (dateStr: string | null | undefined): string | null => {
-  if (!dateStr) return null;
-  const s = String(dateStr).trim();
-  const match = s.match(/^(\d{4})-(\d{2})-\d{2}/);
-  if (match) return `${match[2]}.${match[1]}`;
-  const dt = new Date(s);
-  if (isNaN(dt.getTime())) return null;
-  const mm = String(dt.getMonth() + 1).padStart(2, '0');
-  const yyyy = dt.getFullYear();
-  return `${mm}.${yyyy}`;
-};
-
-// Tính Invoice date = Ship Window End Date - 4 working days (bỏ Thứ 7 & Chủ Nhật)
-export const subtractWorkingDays = (dateStr: string | null | undefined, days = 4): string | null => {
-  if (!dateStr) return null;
-  const s = String(dateStr).trim();
-  const match = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  const dt = match
-    ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
-    : new Date(s);
-  if (isNaN(dt.getTime())) return null;
-
-  let remaining = days;
-  while (remaining > 0) {
-    dt.setUTCDate(dt.getUTCDate() - 1);
-    const day = dt.getUTCDay(); // 0 = Chủ Nhật, 6 = Thứ 7
-    if (day !== 0 && day !== 6) {
-      remaining--;
-    }
-  }
-  return dt.toISOString().slice(0, 10);
-};
-
-// 1. Đọc Total Balance (sheet CMH3-Tango)
-export async function parseTotalBalance(file: File): Promise<Partial<ShippingRecord>[]> {
-  const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type: 'array', cellDates: true });
-  const sheetName =
-    wb.SheetNames.find((n) => norm(n).includes('cmh3-tango')) || wb.SheetNames[0];
-  const ws = wb.Sheets[sheetName];
-  const rows: unknown[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-
-  let headerRowIdx = -1;
-  for (let i = 0; i < Math.min(rows.length, 20); i++) {
-    const line = rows[i].map(norm);
-    if (line.some((c) => c.includes("wsv's po") || c === 'factory po number')) {
-      headerRowIdx = i;
-      break;
-    }
-  }
-  if (headerRowIdx === -1) {
-    throw new Error('Không tìm thấy dòng tiêu đề chứa cột "WSV\'S PO" trong sheet CMH3-Tango.');
-  }
-
-  const headers = rows[headerRowIdx].map(norm);
-  const findCol = (candidates: string[]) =>
-    headers.findIndex((h) => candidates.some((c) => h === c || h.includes(c)));
-
-  const colMap = {
-    buyer: findCol(['buyer']),
-    season: findCol(['season']),
-    price: findCol(['price']),
-    orderType: findCol(['order type']),
-    poCategory: findCol(['po category']),
-    htsCode: findCol(['hts code', 'hts']),
-    factoryPo: findCol(["wsv's po", 'factory po']),
-    customerPo: findCol(['customer po']),
-    buyerItem: findCol(['buyer item']),
-    color: findCol(['color way', 'color description']),
-    country: findCol(['country']),
-    warehouse: findCol(['warehouse']),
-    mos: findCol(['mos', 'shipment method']),
-    model: findCol(['model', 'style description']),
-    gender: findCol(['gender']),
-    total: findCol(['total', 'quantity']),
-    crd: findCol(['requested date', 'exgo date', 'crd']),
-    shipWindow: findCol(['ship window end date']),
-    finalDest: findCol(['final destination']),
-    remark: findCol(['remark']),
-  };
-
-  // Dò các cột size UK (từ 3 đến 14) - quét trực tiếp giữa "Size UK" và "TOTAL"
-  const sizeCols: Record<string, number> = {};
-  const sizeUkIdx = headers.findIndex((h) => h.includes('size uk'));
-  const totalIdx = headers.findIndex((h) => h === 'total' || h.includes('quantity'));
-  const startSearch = sizeUkIdx >= 0 ? sizeUkIdx + 1 : 0;
-  const endSearch = totalIdx > startSearch ? totalIdx : headers.length;
-
-  for (let idx = startSearch; idx < endSearch; idx++) {
-    const rawH = String(rows[headerRowIdx][idx] ?? '').trim();
-    const cleaned = rawH.replace(/,/g, '.').replace(/[^\d.]/g, '');
-    const num = Number(cleaned);
-    if (cleaned !== '' && Number.isFinite(num)) {
-      const key = String(num);
-      if (SIZE_COLUMNS.includes(key)) {
-        sizeCols[key] = idx;
-      }
-    }
-  }
-
-  const results: Partial<ShippingRecord>[] = [];
-  for (let r = headerRowIdx + 1; r < rows.length; r++) {
-    const row = rows[r];
-    const fpo = String(row[colMap.factoryPo] ?? '').trim();
-    if (!fpo || norm(fpo).includes('size us')) continue;
-
-    const sizes: Record<string, number> = {};
-    let sumSize = 0;
-    for (const sz of SIZE_COLUMNS) {
-      const idx = sizeCols[sz];
-      const q = idx !== undefined ? toNum(row[idx]) : null;
-      if (q && q > 0) {
-        sizes[sz] = q;
-        sumSize += q;
-      }
-    }
-
-    const totalFromCol = colMap.total >= 0 ? toNum(row[colMap.total]) : null;
-    const qty = totalFromCol !== null && totalFromCol > 0 ? totalFromCol : sumSize;
-    const shipWindowDate = colMap.shipWindow >= 0 ? toDateStr(row[colMap.shipWindow]) : null;
-
-    results.push({
-      factory_po_number: fpo,
-      customer_po_number: colMap.customerPo >= 0 ? String(row[colMap.customerPo] ?? '').trim() || null : null,
-      swed_month: formatSwedMonth(shipWindowDate),
-      invoice_date: subtractWorkingDays(shipWindowDate, 4),
-      buyer_item_number: colMap.buyerItem >= 0 ? String(row[colMap.buyerItem] ?? '').trim() || null : null,
-      color_description: colMap.color >= 0 ? String(row[colMap.color] ?? '').trim() || null : null,
-      destination_country: colMap.country >= 0 ? String(row[colMap.country] ?? '').trim() || null : null,
-      warehouse_code: colMap.warehouse >= 0 ? String(row[colMap.warehouse] ?? '').trim() || null : null,
-      shipment_method: colMap.mos >= 0 ? String(row[colMap.mos] ?? '').trim() || null : null,
-      style_description: colMap.model >= 0 ? String(row[colMap.model] ?? '').trim() || null : null,
-      gender: colMap.gender >= 0 ? String(row[colMap.gender] ?? '').trim() || null : null,
-      order_type: colMap.orderType >= 0 ? String(row[colMap.orderType] ?? '').trim() || null : null,
-      sizes,
-      quantity_prs: qty,
-      crd: colMap.crd >= 0 ? toDateStr(row[colMap.crd]) : null,
-      ship_window_end_date: shipWindowDate,
-      unit_price_usd: colMap.price >= 0 ? toNum(row[colMap.price]) ?? 0 : 0,
-      hts_code: colMap.htsCode >= 0 ? String(row[colMap.htsCode] ?? '').trim() || null : null,
-      season: colMap.season >= 0 ? String(row[colMap.season] ?? '').trim() || null : null,
-      po_category: colMap.poCategory >= 0 ? String(row[colMap.poCategory] ?? '').trim() || null : null,
-      vendor_name: 'WSV',
-      buyer_name: colMap.buyer >= 0 ? String(row[colMap.buyer] ?? '').trim() || null : null,
-      final_destination_nxs: colMap.finalDest >= 0 ? String(row[colMap.finalDest] ?? '').trim() || null : null,
-      remark: colMap.remark >= 0 ? String(row[colMap.remark] ?? '').trim() || null : null,
-    });
-  }
-
-  return results;
-}
-
-// 2. So sánh Diff giữa file Total Balance mới và dữ liệu trên Supabase
-export interface DiffField {
+export interface DiffChange {
   label: string;
   oldVal: string;
   newVal: string;
@@ -191,221 +11,9 @@ export interface DiffItem {
   factory_po_number: string;
   status: 'new' | 'changed' | 'same';
   incoming: Partial<ShippingRecord>;
-  changes: DiffField[];
+  changes: DiffChange[];
 }
 
-const COMPARE_FIELDS: { key: keyof ShippingRecord; label: string }[] = [
-  { key: 'customer_po_number', label: 'Customer PO' },
-  { key: 'swed_month', label: 'SWED Month' },
-  { key: 'quantity_prs', label: 'Quantity (prs)' },
-  { key: 'unit_price_usd', label: 'Unit Price' },
-  { key: 'crd', label: 'CRD' },
-  { key: 'ship_window_end_date', label: 'Ship Window' },
-  { key: 'destination_country', label: 'Country' },
-  { key: 'warehouse_code', label: 'Warehouse' },
-  { key: 'shipment_method', label: 'MOS' },
-  { key: 'hts_code', label: 'HTS Code' },
-  { key: 'color_description', label: 'Color' },
-  { key: 'final_destination_nxs', label: 'Final Destination' },
-  { key: 'remark', label: 'Remark' },
-];
-
-export function diffTotalBalance(
-  incomingList: Partial<ShippingRecord>[],
-  existingList: ShippingRecord[]
-): DiffItem[] {
-  const existingMap = new Map(existingList.map((r) => [r.factory_po_number, r]));
-
-  return incomingList.map((inc) => {
-    const fpo = inc.factory_po_number!;
-    const old = existingMap.get(fpo);
-    if (!old) {
-      return { factory_po_number: fpo, status: 'new', incoming: inc, changes: [] };
-    }
-    const changes: DiffField[] = [];
-    for (const f of COMPARE_FIELDS) {
-      const ov = String(old[f.key] ?? '').trim();
-      const nv = String(inc[f.key] ?? '').trim();
-      if (ov !== nv) {
-        changes.push({ label: f.label, oldVal: ov || '(trống)', newVal: nv || '(trống)' });
-      }
-    }
-
-    const oldSizes = JSON.stringify(old.sizes || {});
-    const newSizes = JSON.stringify(inc.sizes || {});
-    if (oldSizes !== newSizes) {
-      changes.push({
-        label: 'Dải size',
-        oldVal: Object.keys(old.sizes || {}).length ? `${Object.keys(old.sizes || {}).length} size` : '(trống)',
-        newVal: Object.keys(inc.sizes || {}).length ? `${Object.keys(inc.sizes || {}).length} size` : '(trống)',
-      });
-    }
-
-    return {
-      factory_po_number: fpo,
-      status: changes.length > 0 ? 'changed' : 'same',
-      incoming: inc,
-      changes,
-    };
-  });
-}
-
-// 3. Đọc Packing List (sheet Template) lấy Factory PO, CTNS, N.W, G.W, CBM
-export interface PackingListSummary {
-  factory_po_number: string;
-  ctns: number | null;
-  nw_kgs: number | null;
-  gw_kgs: number | null;
-  cbm: number | null;
-  fileName: string;
-}
-
-export async function parsePackingListFile(file: File): Promise<PackingListSummary | null> {
-  const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type: 'array' });
-  const sheetName =
-    wb.SheetNames.find((n) => norm(n) === 'template') || wb.SheetNames[0];
-  const ws = wb.Sheets[sheetName];
-  const rows: unknown[][] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-
-  let factoryPo = '';
-  let totalCol = -1;
-  let ctns: number | null = null;
-  let nw: number | null = null;
-  let gw: number | null = null;
-  let cbm: number | null = null;
-
-  for (let r = 0; r < rows.length; r++) {
-    const line = rows[r].map(norm);
-    if (!factoryPo) {
-      const poIdx = line.findIndex((c) => c.includes('factory po'));
-      if (poIdx >= 0 && r + 1 < rows.length) {
-        factoryPo = String(rows[r + 1][poIdx] ?? '').trim();
-        const tIdx = line.findIndex((c) => c === 'total');
-        if (tIdx >= 0) totalCol = tIdx;
-      }
-    }
-    if (line.some((c) => c.includes('no. of cartons')) && totalCol >= 0) {
-      ctns = toNum(rows[r][totalCol]);
-    }
-    if (line.some((c) => c.includes('net weight')) && totalCol >= 0) {
-      nw = toNum(rows[r][totalCol]);
-    }
-    if (line.some((c) => c.includes('gross weight')) && totalCol >= 0) {
-      gw = toNum(rows[r][totalCol]);
-    }
-    if (line.some((c) => c.includes('volume (cbm)')) && totalCol >= 0 && cbm === null) {
-      cbm = toNum(rows[r][totalCol]);
-    }
-  }
-
-  if (!factoryPo) return null;
-  return {
-    factory_po_number: factoryPo,
-    ctns,
-    nw_kgs: nw,
-    gw_kgs: gw,
-    cbm,
-    fileName: file.name,
-  };
-}
-
-// 4. Xuất file Excel / CSV đúng 57 cột chuẩn của Summary template.xlsx
-export function exportShippingSummary(rows: ShippingRecord[], format: 'xlsx' | 'csv') {
-  const headers: string[] = [
-    'SWED month', 'Invoice number', 'Invoice date', 'Customer PO Number', 'Factory PO Number',
-    'Buyer Item Number', 'Color Description', 'Destination Country', 'Warehouse Code', 'Shipment method',
-    'Style Description', 'Gender', 'Order Type',
-    ...SIZE_COLUMNS,
-    'Quantity (prs)', 'CTNS', 'N.W (kgs)', 'G.W (kgs)', 'CBM',
-    'Cargo ready date (CRD)', 'Ship Window End Date', 'Actual Ship Date',
-    'Unit price (usd)', 'Total FOB amount', 'Extra cost (usd)', 'Nexus invoice amount (usd)',
-    'Received amount (usd)', 'Payment status', 'HTS Code', 'Season', 'PO Category',
-    'Vendor name', 'Buyer Name', 'Final destination_Nxs', 'Shipped', 'Remark',
-  ];
-
-  const dataRows: unknown[][] = rows.map((r) => {
-    const swedMonth = r.ship_window_end_date
-      ? formatSwedMonth(r.ship_window_end_date) ?? ''
-      : r.swed_month ?? '';
-    const invDate = r.invoice_date || subtractWorkingDays(r.ship_window_end_date, 4) || '';
-
-    return [
-      swedMonth,
-      r.invoice_number ?? '',
-      invDate,
-      r.customer_po_number ?? '',
-      r.factory_po_number ?? '',
-      r.buyer_item_number ?? '',
-      r.color_description ?? '',
-      r.destination_country ?? '',
-      r.warehouse_code ?? '',
-      r.shipment_method ?? '',
-      r.style_description ?? '',
-      r.gender ?? '',
-      r.order_type ?? '',
-      ...SIZE_COLUMNS.map((sz) => r.sizes?.[sz] ?? ''),
-      r.quantity_prs ?? 0,
-      r.ctns ?? '',
-      r.nw_kgs ?? '',
-      r.gw_kgs ?? '',
-      r.cbm ?? '',
-      r.crd ?? '',
-      r.ship_window_end_date ?? '',
-      r.actual_ship_date ?? '',
-      r.unit_price_usd ?? 0,
-      calcTotalFob(r),
-      r.extra_cost_usd ?? 0,
-      calcNexusInvoice(r),
-      r.received_amount_usd ?? 0,
-      r.payment_status ?? '',
-      r.hts_code ?? '',
-      r.season ?? '',
-      r.po_category ?? '',
-      r.vendor_name ?? 'WSV',
-      r.buyer_name ?? '',
-      r.final_destination_nxs ?? '',
-      r.old_swed === 'Shipped' ? 'Shipped' : '',
-      r.remark ?? '',
-    ];
-  });
-
-  // Dùng aoa_to_sheet để giữ NGUYÊN 100% thứ tự 57 cột (không bị JS đẩy các cột số 3,4,5... lên đầu)
-  const ws = XLSX.utils.aoa_to_sheet([headers, ...dataRows]);
-
-  // Ép cột SWED month (cột A, index 0) luôn là định dạng Text thuần (@)
-  for (let r = 1; r <= dataRows.length; r++) {
-    const cellAddr = XLSX.utils.encode_cell({ r, c: 0 });
-    if (ws[cellAddr] && ws[cellAddr].v !== '') {
-      ws[cellAddr].t = 's';
-      ws[cellAddr].z = '@';
-    }
-  }
-
-  // Bật AutoFilter trên dòng tiêu đề
-  const lastColLetter = XLSX.utils.encode_col(headers.length - 1);
-  ws['!autofilter'] = { ref: `A1:${lastColLetter}${dataRows.length + 1}` };
-
-  // Đặt độ rộng cột gọn gàng giống template mẫu
-  ws['!cols'] = headers.map((h, i) => {
-    if (i >= 13 && i < 13 + SIZE_COLUMNS.length) return { wch: 5 };
-    if (h === 'Final destination_Nxs') return { wch: 34 };
-    if (h === 'Style Description' || h === 'Remark') return { wch: 24 };
-    if (h === 'Color Description') return { wch: 18 };
-    if (h === 'SWED month' || h === 'Gender' || h === 'Order Type' || h === 'CTNS' || h === 'CBM' || h === 'Season') return { wch: 11 };
-    return { wch: 14 };
-  });
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-
-  const today = new Date().toISOString().slice(0, 10);
-  if (format === 'csv') {
-    XLSX.writeFile(wb, `Shipping_Summary_${today}.csv`, { bookType: 'csv' });
-  } else {
-    XLSX.writeFile(wb, `Shipping_Summary_${today}.xlsx`);
-  }
-}
 export interface PackingListCheckResult {
   fileName: string;
   factory_po_number: string;
@@ -421,29 +29,426 @@ const normKey = (val: unknown): string =>
   String(val ?? '')
     .trim()
     .toLowerCase()
+    .replace(/['’`]/g, '') // bỏ dấu nháy đơn để "WSV'S PO" == "wsvs po"
     .replace(/\s+/g, ' ');
+
+// CHỈ chứa alias của Factory PO (KHÔNG chứa 'po no', 'po number', 'po#' để tránh nhầm với Customer PO)
+const FACTORY_PO_ALIASES = [
+  'factory po number',
+  'factory po#',
+  'factory po',
+  'factory p/o',
+  'f.po#',
+  'f.po',
+  'fpo',
+  'wsvs po#',
+  'wsvs po',
+  'wsv po#',
+  'wsv po',
+];
 
 const toNum = (val: unknown): number | null => {
   if (val === null || val === undefined || val === '') return null;
-  const cleaned = String(val).replace(/,/g, '').trim();
-  if (!cleaned) return null;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  const cleaned = String(val).replace(/,/g, '').replace(/[^\d.\-]/g, '').trim();
+  if (!cleaned || cleaned === '-') return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
 };
 
 /**
+ * Chuyển đổi ngày an toàn tuyệt đối (không lệch múi giờ, không lệch DST tháng 3-10):
+ * - Ưu tiên số serial gốc của Excel qua XLSX.SSF.parse_date_code
+ * - Các chữ như "TBA", "TBD", "N/A" trả về null để không lỗi Supabase
+ */
+const toDateStr = (val: unknown): string | null => {
+  if (val === null || val === undefined || val === '') return null;
+
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    const parsed = XLSX.SSF.parse_date_code(Math.floor(val));
+    if (parsed && parsed.y && parsed.m && parsed.d) {
+      const y = String(parsed.y);
+      const m = String(parsed.m).padStart(2, '0');
+      const d = String(parsed.d).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+    return null;
+  }
+
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    const d = new Date(val.getTime() + 12 * 60 * 60 * 1000);
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  const str = String(val).trim();
+  if (!str) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+
+  const parsed = new Date(str);
+  if (!isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const day = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  return null;
+};
+
+/**
+ * Định dạng SWED Month: lấy tháng/năm từ Ship Window End Date -> mm.yyyy (dạng text)
+ * Ví dụ: "2026-11-26" -> "11.2026"
+ */
+export function formatSwedMonth(dateStr: string | null | undefined): string | null {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const [y, m] = dateStr.split('-');
+  return `${m}.${y}`;
+}
+
+/**
+ * Định dạng hiển thị ngày tháng: dd-mmm-yyyy
+ * Ví dụ: "2026-11-26" -> "26-Nov-2026"
+ */
+export function formatDateDisplay(dateStr: string | null | undefined): string {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr ?? '';
+  const [y, m, d] = dateStr.split('-');
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const idx = Number(m) - 1;
+  if (idx < 0 || idx > 11) return dateStr;
+  return `${d}-${months[idx]}-${y}`;
+}
+
+export function subtractWorkingDays(dateStr: string | null | undefined, days: number): string | null {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  let remaining = days;
+  while (remaining > 0) {
+    dt.setUTCDate(dt.getUTCDate() - 1);
+    const dow = dt.getUTCDay();
+    if (dow !== 0 && dow !== 6) remaining--;
+  }
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+/**
+ * Đọc file Total Balance (ưu tiên sheet CMH3-Tango), dùng cellDates: false
+ * để lấy số serial gốc của Excel -> không bao giờ bị trừ 1 ngày.
+ */
+export async function parseTotalBalance(file: File): Promise<Partial<ShippingRecord>[]> {
+  const buffer = await file.arrayBuffer();
+  const wb = XLSX.read(buffer, { type: 'array', cellDates: false });
+  const targetSheetName =
+    wb.SheetNames.find((n) => n.trim().toLowerCase() === 'cmh3-tango') ||
+    wb.SheetNames.find((n) => n.toLowerCase().includes('cmh3')) ||
+    wb.SheetNames[0];
+
+  const ws = wb.Sheets[targetSheetName];
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
+  if (rows.length === 0) return [];
+
+  let headerRowIdx = -1;
+  for (let r = 0; r < Math.min(rows.length, 30); r++) {
+    const row = rows[r] || [];
+    const normalizedCells = row.map((v) => normKey(v));
+    const joined = normalizedCells.join(' | ');
+    const hasFactoryPo = normalizedCells.some((cell) =>
+      FACTORY_PO_ALIASES.some((alias) => cell === alias || cell.includes(alias))
+    );
+    const hasCustomerPo = joined.includes('customer po') || joined.includes('customer p/o');
+    const hasOtherCol =
+      joined.includes('qty') ||
+      joined.includes('quantity') ||
+      joined.includes('total') ||
+      joined.includes('model') ||
+      joined.includes('color') ||
+      joined.includes('crd') ||
+      joined.includes('swed') ||
+      joined.includes('ship window') ||
+      joined.includes('exgo');
+
+    if ((hasFactoryPo || hasCustomerPo) && hasOtherCol) {
+      headerRowIdx = r;
+      break;
+    }
+  }
+  if (headerRowIdx === -1) {
+    throw new Error("Không tìm thấy dòng tiêu đề (Factory PO / WSV'S PO) trong sheet " + targetSheetName);
+  }
+
+  const headerRow = rows[headerRowIdx] || [];
+  const normHeaders = headerRow.map((h) => normKey(h));
+
+  const colIndex = (candidates: string[]): number => {
+    for (const cand of candidates) {
+      const idx = normHeaders.findIndex((h) => h === cand);
+      if (idx !== -1) return idx;
+    }
+    for (const cand of candidates) {
+      const idx = normHeaders.findIndex((h) => h !== '' && h.includes(cand));
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  };
+
+  const cBuyer = colIndex(['buyer name', 'buyer']);
+  const cSeason = colIndex(['season']);
+  const cUnitPrice = colIndex(['unit price (usd)', 'unit price', 'fob price', 'price']);
+  const cOrderType = colIndex(['order type']);
+  const cPoCat = colIndex(['po category']);
+  const cHts = colIndex(['hts code', 'hts']);
+  const cFactoryPo = colIndex(FACTORY_PO_ALIASES);
+  const cCustomerPo = colIndex(['customer po no.', 'customer po number', 'customer po', 'customer p/o']);
+  const cBuyerItem = colIndex(['buyer item number', 'buyer item']);
+  const cColor = colIndex(['color description', 'color way', 'color']);
+  const cDest = colIndex(['destination country', 'destination', 'country']);
+  const cWh = colIndex(['warehouse code', 'warehouse']);
+  const cShipMethod = colIndex([
+    'mos',
+    'shipment method',
+    'shipping method',
+    'ship method',
+    'ship mode',
+    'shipping mode',
+    'ship via',
+    'freight mode',
+    'delivery mode',
+    'transport mode',
+  ]);
+  const cStyle = colIndex(['style description', 'style name', 'model', 'style']);
+  const cGender = colIndex(['gender']);
+  const cQty = colIndex([
+    'total',
+    'quantity (prs)',
+    'total quantity',
+    'total qty',
+    'order qty',
+    'po qty',
+    'ttl qty',
+    'quantity',
+    'qty',
+    'pairs',
+    'prs',
+  ]);
+  const cCrd = colIndex([
+    'requested date (exgo date -rtd)',
+    'requested date',
+    'exgo date',
+    'cargo ready date',
+    'revised crd',
+    'crd',
+    'ex-fty',
+    'ex fty',
+    'ex-factory',
+    'ex factory',
+    'xfd',
+    'ready date',
+  ]);
+  const cSwed = colIndex([
+    'ship window end date (wsv cfmed)',
+    'ship window end date',
+    'swed',
+    'ship window',
+  ]);
+  const cVendor = colIndex(['vendor name', 'vendor']);
+  const cFinalDest = colIndex(['final destination_nxs', 'final destination']);
+  const cRemark = colIndex(['remark', 'notes']);
+
+  const sizeLookup = new Map<string, string>();
+  for (const sz of SIZE_COLUMNS) {
+    sizeLookup.set(normKey(sz), sz);
+    sizeLookup.set(normKey(sz).replace(/\s+/g, ''), sz);
+  }
+  const sizeCols: Array<{ col: number; sizeKey: string }> = [];
+  for (let c = 0; c < headerRow.length; c++) {
+    const k = normKey(headerRow[c]);
+    const matched = sizeLookup.get(k) || sizeLookup.get(k.replace(/\s+/g, ''));
+    if (matched) sizeCols.push({ col: c, sizeKey: matched });
+  }
+
+  const results: Partial<ShippingRecord>[] = [];
+  for (let r = headerRowIdx + 1; r < rows.length; r++) {
+    const row = rows[r] || [];
+    const fpo = cFactoryPo !== -1 ? String(row[cFactoryPo] ?? '').trim() : '';
+    if (!fpo) continue;
+
+    const sizes: Record<string, number> = {};
+    let sizeSum = 0;
+    for (const { col, sizeKey } of sizeCols) {
+      const n = toNum(row[col]);
+      if (n !== null && n !== 0) {
+        sizes[sizeKey] = n;
+        sizeSum += n;
+      }
+    }
+
+    const swedDate = cSwed !== -1 ? toDateStr(row[cSwed]) : undefined;
+    const rawQty = cQty !== -1 ? toNum(row[cQty]) : null;
+    const finalQty = rawQty !== null ? rawQty : sizeSum > 0 ? sizeSum : undefined;
+
+    const rec: Partial<ShippingRecord> = {
+      factory_po_number: fpo,
+    };
+
+    if (cCustomerPo !== -1) rec.customer_po_number = String(row[cCustomerPo] ?? '').trim() || null;
+    if (cBuyerItem !== -1) rec.buyer_item_number = String(row[cBuyerItem] ?? '').trim() || null;
+    if (cColor !== -1) rec.color_description = String(row[cColor] ?? '').trim() || null;
+    if (cDest !== -1) rec.destination_country = String(row[cDest] ?? '').trim() || null;
+    if (cWh !== -1) rec.warehouse_code = String(row[cWh] ?? '').trim() || null;
+    if (cShipMethod !== -1) {
+      const val = String(row[cShipMethod] ?? '').trim();
+      if (val) rec.shipment_method = val;
+    }
+    if (cStyle !== -1) rec.style_description = String(row[cStyle] ?? '').trim() || null;
+    if (cGender !== -1) rec.gender = String(row[cGender] ?? '').trim() || null;
+    if (cOrderType !== -1) rec.order_type = String(row[cOrderType] ?? '').trim() || null;
+    if (Object.keys(sizes).length > 0) rec.sizes = sizes;
+    if (finalQty !== undefined) rec.quantity_prs = finalQty;
+    if (cCrd !== -1) {
+      const crdVal = toDateStr(row[cCrd]);
+      if (crdVal !== null) rec.crd = crdVal;
+    }
+    if (swedDate !== undefined && swedDate !== null) {
+      rec.ship_window_end_date = swedDate;
+      rec.swed_month = formatSwedMonth(swedDate);
+    }
+    if (cUnitPrice !== -1) {
+      const p = toNum(row[cUnitPrice]);
+      if (p !== null) rec.unit_price_usd = p;
+    }
+    if (cHts !== -1) rec.hts_code = String(row[cHts] ?? '').trim() || null;
+    if (cSeason !== -1) rec.season = String(row[cSeason] ?? '').trim() || null;
+    if (cPoCat !== -1) rec.po_category = String(row[cPoCat] ?? '').trim() || null;
+    if (cVendor !== -1) rec.vendor_name = String(row[cVendor] ?? '').trim() || 'WSV';
+    if (cBuyer !== -1) rec.buyer_name = String(row[cBuyer] ?? '').trim() || null;
+    if (cFinalDest !== -1) rec.final_destination_nxs = String(row[cFinalDest] ?? '').trim() || null;
+    if (cRemark !== -1) rec.remark = String(row[cRemark] ?? '').trim() || null;
+
+    results.push(rec);
+  }
+
+  return results;
+}
+
+export function diffTotalBalance(
+  incomingList: Partial<ShippingRecord>[],
+  existingList: ShippingRecord[]
+): DiffItem[] {
+  const existingMap = new Map<string, ShippingRecord>();
+  for (const r of existingList) {
+    existingMap.set(r.factory_po_number.trim().toLowerCase(), r);
+  }
+
+  const compareFields: Array<{ key: keyof ShippingRecord; label: string }> = [
+    { key: 'customer_po_number', label: 'Customer PO' },
+    { key: 'buyer_item_number', label: 'Buyer Item' },
+    { key: 'color_description', label: 'Color' },
+    { key: 'destination_country', label: 'Destination' },
+    { key: 'warehouse_code', label: 'Warehouse' },
+    { key: 'shipment_method', label: 'Ship Method' },
+    { key: 'quantity_prs', label: 'Quantity' },
+    { key: 'crd', label: 'CRD' },
+    { key: 'ship_window_end_date', label: 'SWED' },
+    { key: 'unit_price_usd', label: 'Unit Price' },
+  ];
+
+  const items: DiffItem[] = [];
+  for (const inc of incomingList) {
+    const fpo = String(inc.factory_po_number ?? '').trim();
+    if (!fpo) continue;
+    const old = existingMap.get(fpo.toLowerCase());
+
+    if (!old) {
+      items.push({
+        factory_po_number: fpo,
+        status: 'new',
+        incoming: inc,
+        changes: [],
+      });
+      continue;
+    }
+
+    const changes: DiffChange[] = [];
+    for (const { key, label } of compareFields) {
+      if (inc[key] === undefined) continue;
+      const oVal = String(old[key] ?? '').trim();
+      const nVal = String(inc[key] ?? '').trim();
+      if (oVal !== nVal) {
+        changes.push({ label, oldVal: oVal || '(empty)', newVal: nVal || '(empty)' });
+      }
+    }
+
+    items.push({
+      factory_po_number: fpo,
+      status: changes.length > 0 ? 'changed' : 'same',
+      incoming: {
+        ...old,
+        ...inc,
+        invoice_number: old.invoice_number,
+        invoice_date: old.invoice_date,
+        ctns: old.ctns,
+        nw_kgs: old.nw_kgs,
+        gw_kgs: old.gw_kgs,
+        cbm: old.cbm,
+        actual_ship_date: old.actual_ship_date,
+        extra_cost_usd: old.extra_cost_usd,
+        received_amount_usd: old.received_amount_usd,
+        payment_status: old.payment_status,
+        old_swed: old.old_swed,
+      },
+      changes,
+    });
+  }
+
+  return items;
+}
+
+/**
  * Quét động file Packing List (PP_*.xlsx):
- * - Lấy Factory PO (từ nội dung file hoặc fallback từ tên file PP_<PO>_...)
- * - Lấy CTNS, N.W, G.W, CBM, Total Qty
- * - Quét toàn bộ cột size khớp với SIZE_COLUMNS (hỗ trợ cả size số UK và M/W của US)
+ * - Duyệt TẤT CẢ các sheet, tìm sheet có chứa dòng Summary ("Quantity (pair)" / "No. of cartons"...)
+ * - Tìm cột TOTAL (trên 1-3 dòng tiêu đề ngay phía trên dòng Quantity)
+ * - Đọc thẳng 5 dòng Summary (fallback ô số hợp lệ cuối cùng bên phải nếu ô TOTAL bị trống/lệch)
+ * - Dừng ngay trước dòng "Details packing list"
+ * - Lấy Factory PO ưu tiên từ cột Factory PO Number (KHÔNG nhầm với PO Number) hoặc từ tên file PP_<WSV...>
  */
 export async function parsePackingListWithSizes(file: File): Promise<PackingListCheckResult | null> {
   try {
     const buffer = await file.arrayBuffer();
-    const wb = XLSX.read(buffer, { type: 'array' });
-    const sheetName = wb.SheetNames[0];
-    const ws = wb.Sheets[sheetName];
-    const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
+    const wb = XLSX.read(buffer, { type: 'array', cellDates: false });
+
+    // Ưu tiên tuyệt đối sheet 'Template' (tránh đọc nhầm sheet 'General' khi 'General' đứng đầu)
+    let rows: unknown[][] = [];
+    const templateName = wb.SheetNames.find((n) => n.trim().toLowerCase() === 'template');
+    if (templateName) {
+      rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[templateName], { header: 1, defval: '' });
+    } else {
+      for (const sName of wb.SheetNames) {
+        if (sName.trim().toLowerCase() === 'general') continue;
+        const candidateWs = wb.Sheets[sName];
+        const candidateRows = XLSX.utils.sheet_to_json<unknown[]>(candidateWs, { header: 1, defval: '' });
+        const hasTotal = candidateRows.slice(0, 20).some((row) =>
+          (row || []).some((v) => normKey(v) === 'total' || normKey(v) === 'ttl')
+        );
+        const hasQty = candidateRows.slice(0, 40).some((row) => {
+          const txt = (row || []).map((v) => normKey(v)).join(' ');
+          return txt.includes('quantity') && (txt.includes('pair') || txt.includes('qty'));
+        });
+        if (hasTotal && hasQty) {
+          rows = candidateRows;
+          break;
+        }
+      }
+    }
+    if (rows.length === 0) {
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
+    }
 
     let factoryPo = '';
     let ctns: number | null = null;
@@ -453,176 +458,158 @@ export async function parsePackingListWithSizes(file: File): Promise<PackingList
     let totalQty: number | null = null;
     const sizes: Record<string, number> = {};
 
-    // Chuẩn hóa danh sách size chuẩn để dò header không phân biệt hoa/thường
-    const sizeLookup = new Map<string, string>();
-    for (const sz of SIZE_COLUMNS) {
-      sizeLookup.set(normKey(sz), sz);
-      // Hỗ trợ bỏ số 0/khoảng trắng thừa hoặc dạng M3.5 -> m3.5
-      sizeLookup.set(normKey(sz).replace(/\s+/g, ''), sz);
-    }
+    const getRowTotal = (row: unknown[], totalCol: number): number | null => {
+      if (totalCol !== -1 && totalCol < row.length) {
+        const v = toNum(row[totalCol]);
+        if (v !== null) return v;
+      }
+      for (let c = row.length - 1; c >= 4; c--) {
+        const v = toNum(row[c]);
+        if (v !== null) return v;
+      }
+      return null;
+    };
 
-    let headerRowIdx = -1;
-    const colMap: Record<string, number> = {};
-    const sizeColMap: Array<{ col: number; sizeKey: string }> = [];
+    let qtyRowIdx = -1;
+    let totalCol = -1;
+    let fpoCol = -1;
 
-    // 1. Dò dòng PO & dòng header động trong 40 dòng đầu
     for (let r = 0; r < Math.min(rows.length, 40); r++) {
       const row = rows[r] || [];
-      let matchedSizeInRow = 0;
-      const tempSizeCols: Array<{ col: number; sizeKey: string }> = [];
-
-      for (let c = 0; c < row.length; c++) {
-        const raw = String(row[c] ?? '').trim();
-        const k = normKey(raw);
-        if (!k) continue;
-
-        // Dò Factory PO dạng "PO# : 123456" hoặc ô kế bên
-        if (!factoryPo && (k.includes('factory po') || k === 'po#' || k === 'po no' || k === 'po no.' || k === 'po:')) {
-          const inlineMatch = raw.match(/[:#]\s*([A-Za-z0-9\-_]+)/);
-          if (inlineMatch && inlineMatch[1]) {
-            factoryPo = inlineMatch[1].trim();
-          } else {
-            for (let nextC = c + 1; nextC < Math.min(row.length, c + 4); nextC++) {
-              const cand = String(row[nextC] ?? '').trim();
-              if (cand) {
-                factoryPo = cand;
-                break;
-              }
+      const rowText = row.slice(0, 10).map((v) => normKey(v)).join(' ');
+      if (rowText.includes('quantity') || rowText.includes('qty')) {
+        qtyRowIdx = r;
+        for (let hr = Math.max(0, r - 3); hr < r; hr++) {
+          const hRow = rows[hr] || [];
+          for (let c = 0; c < hRow.length; c++) {
+            const k = normKey(hRow[c]);
+            if (k === 'total' || k === 'ttl') totalCol = c;
+            if (fpoCol === -1 && FACTORY_PO_ALIASES.some((alias) => k === alias || k.includes(alias))) {
+              fpoCol = c;
             }
           }
         }
+        break;
+      }
+    }
 
-        // Dò cột size
-        const matchedSz = sizeLookup.get(k) || sizeLookup.get(k.replace(/\s+/g, ''));
-        if (matchedSz) {
-          matchedSizeInRow++;
-          tempSizeCols.push({ col: c, sizeKey: matchedSz });
+    if (qtyRowIdx !== -1) {
+      if (fpoCol !== -1) {
+        const cand = String(rows[qtyRowIdx]?.[fpoCol] ?? '').trim();
+        const candNorm = normKey(cand);
+        if (cand && candNorm !== 'factory po number' && candNorm !== 'factory po') {
+          factoryPo = cand;
         }
       }
 
-      // Nếu dòng này có >= 2 cột size hoặc chứa các header tổng hợp -> xác định là dòng header bảng PL
-      const rowText = row.map((v) => normKey(v)).join(' | ');
-      const hasSummaryHeaders =
-        (rowText.includes('ctns') || rowText.includes('carton') || rowText.includes('ctn')) &&
-        (rowText.includes('n.w') || rowText.includes('nw') || rowText.includes('g.w') || rowText.includes('gw'));
+      for (let r = qtyRowIdx; r < Math.min(rows.length, qtyRowIdx + 12); r++) {
+        const row = rows[r] || [];
+        const rowText = row.slice(0, 10).map((v) => normKey(v)).join(' ');
+        if (rowText.includes('details packing list') || rowText.includes('detail packing list')) {
+          break;
+        }
 
-      if (headerRowIdx === -1 && (matchedSizeInRow >= 2 || hasSummaryHeaders)) {
-        headerRowIdx = r;
-        sizeColMap.push(...tempSizeCols);
-        for (let c = 0; c < row.length; c++) {
-          const k = normKey(row[c]);
-          if (!k) continue;
-          if (colMap.ctns === undefined && (k === 'ctns' || k === 'ctn' || k.includes('carton') || k === 'pkgs')) colMap.ctns = c;
-          if (colMap.nw === undefined && (k.includes('n.w') || k === 'nw' || k.includes('net weight'))) colMap.nw = c;
-          if (colMap.gw === undefined && (k.includes('g.w') || k === 'gw' || k.includes('gross weight'))) colMap.gw = c;
-          if (colMap.cbm === undefined && (k.includes('cbm') || k.includes('meas') || k.includes('cube'))) colMap.cbm = c;
-          if (colMap.qty === undefined && (k.includes('qty') || k.includes('quantity') || k.includes('total prs') || k === 'prs' || k === 'pairs')) {
-            colMap.qty = c;
-          }
+        const val = getRowTotal(row, totalCol);
+        if (totalQty === null && (rowText.includes('quantity') || rowText.includes('qty'))) {
+          totalQty = val;
+        } else if (ctns === null && (rowText.includes('no. of carton') || rowText.includes('carton') || rowText.includes('ctns'))) {
+          ctns = val;
+        } else if (nw === null && (rowText.includes('net weight') || rowText.includes('n.w'))) {
+          nw = val;
+        } else if (gw === null && (rowText.includes('gross weight') || rowText.includes('g.w'))) {
+          gw = val;
+        } else if (cbm === null && (rowText.includes('volume') || rowText.includes('cbm'))) {
+          cbm = val;
         }
       }
     }
 
-    // 2. Fallback: nếu không tìm thấy PO trong sheet, lấy từ tên file (VD: PP_4500123456_xxx.xlsx)
     if (!factoryPo) {
       const m = file.name.match(/^PP[_\-\s]+([A-Za-z0-9\-]+)/i);
       if (m && m[1]) factoryPo = m[1].trim();
     }
     if (!factoryPo) return null;
 
-    // 3. Đọc dòng TOTAL (hoặc cộng dồn các dòng dữ liệu bên dưới header)
-    if (headerRowIdx !== -1) {
-      let totalRowIdx = -1;
-      for (let r = headerRowIdx + 1; r < rows.length; r++) {
-        const row = rows[r] || [];
-        const firstCells = row.slice(0, 6).map((v) => normKey(v)).join(' ');
-        if (firstCells.includes('total')) {
-          totalRowIdx = r;
-          break;
-        }
-      }
-
-      if (totalRowIdx !== -1) {
-        const tr = rows[totalRowIdx] || [];
-        if (colMap.ctns !== undefined) ctns = toNum(tr[colMap.ctns]);
-        if (colMap.nw !== undefined) nw = toNum(tr[colMap.nw]);
-        if (colMap.gw !== undefined) gw = toNum(tr[colMap.gw]);
-        if (colMap.cbm !== undefined) cbm = toNum(tr[colMap.cbm]);
-        if (colMap.qty !== undefined) totalQty = toNum(tr[colMap.qty]);
-
-        for (const { col, sizeKey } of sizeColMap) {
-          const val = toNum(tr[col]);
-          if (val !== null && val !== 0) {
-            sizes[sizeKey] = (sizes[sizeKey] || 0) + val;
-          }
-        }
-      } else {
-        // Không có dòng TOTAL rõ ràng -> cộng dồn các dòng dữ liệu
-        let sumCtns = 0, hasCtns = false;
-        let sumNw = 0, hasNw = false;
-        let sumGw = 0, hasGw = false;
-        let sumCbm = 0, hasCbm = false;
-        let sumQty = 0, hasQty = false;
-
-        for (let r = headerRowIdx + 1; r < rows.length; r++) {
-          const row = rows[r] || [];
-          const hasAnyData = row.some((v) => String(v ?? '').trim() !== '');
-          if (!hasAnyData) continue;
-
-          if (colMap.ctns !== undefined) {
-            const v = toNum(row[colMap.ctns]);
-            if (v !== null) { sumCtns += v; hasCtns = true; }
-          }
-          if (colMap.nw !== undefined) {
-            const v = toNum(row[colMap.nw]);
-            if (v !== null) { sumNw += v; hasNw = true; }
-          }
-          if (colMap.gw !== undefined) {
-            const v = toNum(row[colMap.gw]);
-            if (v !== null) { sumGw += v; hasGw = true; }
-          }
-          if (colMap.cbm !== undefined) {
-            const v = toNum(row[colMap.cbm]);
-            if (v !== null) { sumCbm += v; hasCbm = true; }
-          }
-          if (colMap.qty !== undefined) {
-            const v = toNum(row[colMap.qty]);
-            if (v !== null) { sumQty += v; hasQty = true; }
-          }
-          for (const { col, sizeKey } of sizeColMap) {
-            const v = toNum(row[col]);
-            if (v !== null && v !== 0) {
-              sizes[sizeKey] = (sizes[sizeKey] || 0) + v;
-            }
-          }
-        }
-
-        if (hasCtns) ctns = Math.round(sumCtns * 100) / 100;
-        if (hasNw) nw = Math.round(sumNw * 100) / 100;
-        if (hasGw) gw = Math.round(sumGw * 100) / 100;
-        if (hasCbm) cbm = Math.round(sumCbm * 1000) / 1000;
-        if (hasQty) totalQty = sumQty;
-      }
-
-      // Nếu không có cột QTY nhưng có quét được size -> tự tính tổng từ size
-      const sizeSum = Object.values(sizes).reduce((a, b) => a + b, 0);
-      if (totalQty === null && sizeSum > 0) {
-        totalQty = sizeSum;
-      }
-    }
+    const roundTo = (v: number | null, dec: number): number | null => {
+      if (v === null || !Number.isFinite(v)) return null;
+      const factor = Math.pow(10, dec);
+      return Math.round(v * factor) / factor;
+    };
 
     return {
       fileName: file.name,
       factory_po_number: factoryPo,
       ctns,
-      nw_kgs: nw,
-      gw_kgs: gw,
-      cbm,
+      nw_kgs: roundTo(nw, 2),
+      gw_kgs: roundTo(gw, 2),
+      cbm: roundTo(cbm, 3),
       total_qty: totalQty,
       sizes,
     };
   } catch (err) {
     console.error('parsePackingListWithSizes error:', file.name, err);
     return null;
+  }
+}
+
+export function exportShippingSummary(records: ShippingRecord[], format: 'xlsx' | 'csv' = 'xlsx') {
+  const headers = [
+    'SWED month', 'Invoice number', 'Invoice date', 'Customer PO Number', 'Factory PO Number',
+    'Buyer Item Number', 'Color Description', 'Destination Country', 'Warehouse Code', 'Shipment method',
+    'Style Description', 'Gender', 'Order Type',
+    ...SIZE_COLUMNS,
+    'Quantity (prs)', 'CTNS', 'N.W (kgs)', 'G.W (kgs)', 'CBM',
+    'Cargo ready date (CRD)', 'Ship Window End Date', 'Actual Ship Date',
+    'Unit price (usd)', 'Total FOB amount', 'Extra cost (usd)', 'Nexus invoice amount (usd)',
+    'Received amount (usd)', 'Payment status', 'HTS Code', 'Season', 'PO Category',
+    'Vendor name', 'Buyer Name', 'Final destination_Nxs', 'Remark',
+  ];
+
+  const dataRows = records.map((r) => [
+    formatSwedMonth(r.ship_window_end_date) ?? r.swed_month ?? '',
+    r.invoice_number ?? '',
+    formatDateDisplay(r.invoice_date || subtractWorkingDays(r.ship_window_end_date, 4) || ''),
+    r.customer_po_number ?? '',
+    r.factory_po_number ?? '',
+    r.buyer_item_number ?? '',
+    r.color_description ?? '',
+    r.destination_country ?? '',
+    r.warehouse_code ?? '',
+    r.shipment_method ?? '',
+    r.style_description ?? '',
+    r.gender ?? '',
+    r.order_type ?? '',
+    ...SIZE_COLUMNS.map((sz) => r.sizes?.[sz] ?? ''),
+    r.quantity_prs ?? 0,
+    r.ctns ?? '',
+    r.nw_kgs !== null && r.nw_kgs !== undefined ? Number(r.nw_kgs).toFixed(2) : '',
+    r.gw_kgs !== null && r.gw_kgs !== undefined ? Number(r.gw_kgs).toFixed(2) : '',
+    r.cbm !== null && r.cbm !== undefined ? Number(r.cbm).toFixed(3) : '',
+    formatDateDisplay(r.crd),
+    formatDateDisplay(r.ship_window_end_date),
+    formatDateDisplay(r.actual_ship_date),
+    r.unit_price_usd ?? 0,
+    calcTotalFob(r),
+    r.extra_cost_usd ?? 0,
+    calcNexusInvoice(r),
+    r.received_amount_usd ?? 0,
+    r.payment_status ?? '',
+    r.hts_code ?? '',
+    r.season ?? '',
+    r.po_category ?? '',
+    r.vendor_name ?? 'WSV',
+    r.buyer_name ?? '',
+    r.final_destination_nxs ?? '',
+    r.remark ?? '',
+  ]);
+
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...dataRows]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Shipping Summary');
+  const today = new Date().toISOString().slice(0, 10);
+  if (format === 'csv') {
+    XLSX.writeFile(wb, `Shipping_Summary_${today}.csv`, { bookType: 'csv' });
+  } else {
+    XLSX.writeFile(wb, `Shipping_Summary_${today}.xlsx`);
   }
 }
