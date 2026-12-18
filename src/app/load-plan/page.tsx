@@ -175,15 +175,17 @@ export default function LoadPlanPage() {
   const [showInvoiceCols, setShowInvoiceCols] = useState(true);
   const [hiddenCols, setHiddenCols] = useState<string[]>([]);
   const [showColumnMenu, setShowColumnMenu] = useState(false);
+
   const [poPasteText, setPoPasteText] = useState('');
   const [poFilterList, setPoFilterList] = useState<string[] | null>(null);
   const [showPasteModal, setShowPasteModal] = useState(false);
+
   const [editingCell, setEditingCell] = useState<{ rowIdx: number; key: keyof LoadPlanRow } | null>(null);
   const [editValue, setEditValue] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
-  // Highlight dòng & cột khi click chuột vào bất kỳ ô nào (dòng ngang đậm hơn cột dọc)
+  // Highlight dòng & cột khi click chuột (dòng ngang đậm hơn cột dọc)
   const [activeCell, setActiveCell] = useState<{ rowIdx: number; colKey: keyof LoadPlanRow } | null>(null);
 
   // Bôi đen chọn vùng ô kiểu Excel (hỗ trợ cả header rowIdx = -1)
@@ -195,7 +197,7 @@ export default function LoadPlanPage() {
   const isDraggingRef = useRef(false);
   const [hasSelection, setHasSelection] = useState(false);
 
-  // Modal chi tiết Invoice (mở rộng +30%, cho phép sửa trừ Invoice number, Zoom 50%–500% + nút Default)
+  // Modal chi tiết Invoice (mở rộng +30%, sửa trực tiếp trừ Invoice number, Zoom 50%–500% + Default)
   const [selectedInvoiceModalNo, setSelectedInvoiceModalNo] = useState<string | null>(null);
   const [modalZoom, setModalZoom] = useState<number>(100);
 
@@ -264,9 +266,10 @@ export default function LoadPlanPage() {
     });
   }, [showInvoiceCols, hiddenCols]);
 
+  // Cố định các cột bên trái đến hết cột Nexus booking (TP#)
   const frozenLeftCols = useMemo(() => {
-    const idx = visibleColumns.findIndex((c) => c.key === 'color_description');
-    if (idx === -1) return visibleColumns.slice(0, 4);
+    const idx = visibleColumns.findIndex((c) => c.key === 'nexus_booking_tp');
+    if (idx === -1) return visibleColumns.slice(0, 12);
     return visibleColumns.slice(0, idx + 1);
   }, [visibleColumns]);
 
@@ -297,16 +300,29 @@ export default function LoadPlanPage() {
     return map;
   }, [rows]);
 
+  // Tọa độ left (px) cộng dồn cho từng cột cố định
+  const frozenLeftOffsets = useMemo(() => {
+    const map: Record<string, number> = {};
+    let acc = 0;
+    for (const c of frozenLeftCols) {
+      map[c.key] = acc;
+      acc += colWidths[c.key] || 0;
+    }
+    return map;
+  }, [frozenLeftCols, colWidths]);
+
   const getUniqueTokensForCol = (targetKey: keyof LoadPlanRow): { token: string; label: string; count: number }[] => {
     const colDef = COLUMNS.find((c) => c.key === targetKey);
     if (!colDef) return [];
 
     const baseFiltered = rows.filter((r) => {
       if (poFilterList && poFilterList.length > 0) {
-        const fpo = (r.factory_po_number || '').toLowerCase();
-        const po = (r.po_number || '').toLowerCase();
-        const inv = (r.invoice_number || '').toLowerCase();
-        const ok = poFilterList.some((p) => fpo.includes(p) || po.includes(p) || inv.includes(p));
+        const rowValues = Object.values(r).map((v) => String(v ?? '').trim().toLowerCase());
+        const ok = poFilterList.some((p) => {
+          const token = p.trim().toLowerCase();
+          if (!token) return false;
+          return rowValues.some((val) => val.includes(token));
+        });
         if (!ok) return false;
       }
       if (searchText.trim()) {
@@ -378,10 +394,10 @@ export default function LoadPlanPage() {
     if (openFilterCol === colKey) setOpenFilterCol(null);
   };
 
-const filteredRows = useMemo(() => {
+  const filteredRows = useMemo(() => {
     return rows.filter((r) => {
       if (poFilterList && poFilterList.length > 0) {
-        // Quét tất cả các trường thông tin trong dòng (PO, Factory PO, Invoice, Style, Container, B/L, Country...)
+        // Quét tất cả các trường thông tin trong dòng
         const rowValues = Object.values(r).map((v) => String(v ?? '').trim().toLowerCase());
         const ok = poFilterList.some((p) => {
           const token = p.trim().toLowerCase();
@@ -478,7 +494,6 @@ const filteredRows = useMemo(() => {
     setShowPasteModal(false);
   };
 
-  // Vẽ vùng bôi đen hình chữ nhật kiểu Excel (từ cột đầu đến cột cuối kéo chọn, hỗ trợ header row = -1)
   const paintSelection = useCallback(() => {
     const table = tableRef.current;
     if (!table) return;
@@ -790,11 +805,15 @@ const filteredRows = useMemo(() => {
     return (
       <th
         key={col.key}
-        style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
+        style={{
+          width: colWidths[col.key],
+          minWidth: colWidths[col.key],
+          left: isFrozen ? frozenLeftOffsets[col.key] : undefined,
+        }}
         onMouseDown={(e) => handleCellMouseDown(-1, visualIdx, col, e)}
         onMouseEnter={() => handleCellMouseEnter(-1, visualIdx)}
         className={`relative border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-none cursor-cell transition-colors ${bgClass} ${
-          isFrozen ? 'sticky z-20' : ''
+          isFrozen ? 'sticky z-40 shadow-[1px_0_0_0_#cbd5e1]' : ''
         }`}
       >
         <div className="flex items-center justify-center gap-1 text-center">
@@ -1008,7 +1027,7 @@ const filteredRows = useMemo(() => {
         </div>
       </div>
 
-     {/* Thanh xuất báo cáo chuẩn template + Bộ lọc tìm kiếm nhanh & Paste PO list */}
+      {/* Thanh xuất báo cáo chuẩn template + Bộ lọc tìm kiếm nhanh & Paste PO list */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3 p-2.5 bg-white border border-slate-200 rounded-xl shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-slate-600 mr-1">Xuất báo cáo chuẩn template:</span>
@@ -1021,14 +1040,24 @@ const filteredRows = useMemo(() => {
           </button>
           <button
             type="button"
-            onClick={() => exportShipmentReport(filteredRows)}
+            onClick={() => {
+              const shippedOnly = filteredRows.filter(
+                (r) => String(r.shipment_status ?? '').trim().toLowerCase() === 'shipped'
+              );
+              exportShipmentReport(shippedOnly);
+            }}
             className="px-2.5 py-1 text-xs font-medium rounded-md bg-amber-500 text-slate-950 font-semibold hover:bg-amber-600"
           >
             01. Shipment report
           </button>
           <button
             type="button"
-            onClick={() => exportShipmentSchedule(filteredRows)}
+            onClick={() => {
+              const notShipped = filteredRows.filter(
+                (r) => String(r.shipment_status ?? '').trim().toLowerCase() !== 'shipped'
+              );
+              exportShipmentSchedule(notShipped);
+            }}
             className="px-2.5 py-1 text-xs font-medium rounded-md bg-teal-600 text-white hover:bg-teal-700"
           >
             02. Shipment schedule
@@ -1084,9 +1113,6 @@ const filteredRows = useMemo(() => {
         </div>
       </div>
 
-     {/* Bộ lọc tìm kiếm nhanh & nút Paste PO list */}
-      
-
       {statusMsg && (
         <div className="mb-3 px-3 py-2 text-xs rounded-lg bg-blue-50 border border-blue-200 text-blue-900 flex items-center justify-between">
           <span>{statusMsg}</span>
@@ -1131,7 +1157,7 @@ const filteredRows = useMemo(() => {
       </div>
 
       {/* Bảng Load Plan */}
-      <div className="bg-white border border-slate-300 rounded-xl shadow-xs overflow-x-auto max-h-[68vh] select-none">
+      <div className="bg-white border border-slate-300 rounded-xl shadow-xs overflow-auto max-h-[68vh] select-none">
         <table ref={tableRef} className="border-collapse w-max text-xs">
           <thead className="sticky top-0 z-30">
             <tr>
@@ -1166,7 +1192,6 @@ const filteredRows = useMemo(() => {
                           : col.align === 'left'
                           ? 'text-left'
                           : 'text-center';
-                      // Dòng ngang highlight đậm hơn cột dọc
                       const bgClass = isExactCell
                         ? 'bg-blue-200 ring-2 ring-inset ring-blue-600'
                         : isRowActive
@@ -1180,7 +1205,11 @@ const filteredRows = useMemo(() => {
                           onMouseDown={(e) => handleCellMouseDown(rIdx, visualIdx, col, e)}
                           onMouseEnter={() => handleCellMouseEnter(rIdx, visualIdx)}
                           onDoubleClick={() => startEdit(rIdx, col)}
-                          style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
+                          style={{
+                            width: colWidths[col.key],
+                            minWidth: colWidths[col.key],
+                            left: isFrozen ? frozenLeftOffsets[col.key] : undefined,
+                          }}
                           className={`${isFrozen ? 'sticky z-10' : ''} border border-slate-200 px-2 py-1.5 whitespace-nowrap cursor-cell ${alignClass} ${bgClass}`}
                         >
                           {renderCellContent(r, col, rIdx)}
@@ -1385,6 +1414,7 @@ const filteredRows = useMemo(() => {
           </div>
         </div>
       )}
+
       {/* Modal Dán danh sách PO (giống Shipping Summary) */}
       {showPasteModal && (
         <div
