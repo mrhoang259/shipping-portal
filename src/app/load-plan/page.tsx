@@ -265,7 +265,7 @@ export default function LoadPlanPage() {
     if (!hydrated || rows.length === 0) return;
     const timer = setTimeout(async () => {
       try {
-        await supabase.from('load_plan_state').upsert({
+        const { error: saveErr } = await supabase.from('load_plan_state').upsert({
           id: 'main',
           rows,
           baseline_headers: baselineHeaders,
