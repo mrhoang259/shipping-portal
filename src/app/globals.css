@@ -24,3 +24,16 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Highlight dong (dam hon) - cot (nhat hon) - o giao diem (noi bat) */
+td.hl-col {
+  background-color: #eff6ff !important;
+}
+tr.hl-row > td {
+  background-color: #dbeafe !important;
+}
+tr.hl-row > td.hl-cell {
+  background-color: #bfdbfe !important;
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}

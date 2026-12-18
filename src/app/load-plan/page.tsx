@@ -1474,6 +1474,10 @@ export default function LoadPlanPage() {
                   }}
                 />
               </th>
+              {frozenLeftCols.map((col, idx) => renderHeaderCell(col, idx, true))}
+              {scrollableCols.map((col, idx) =>
+                renderHeaderCell(col, frozenLeftCols.length + idx, false)
+              )}
               {viewMode === 'archived' && (
                 <>
                   <th className="min-w-[160px] bg-amber-50 border border-slate-300 px-2 py-2 text-xs font-semibold text-slate-700">
@@ -1486,10 +1490,6 @@ export default function LoadPlanPage() {
                     Thao tác
                   </th>
                 </>
-              )}
-              {frozenLeftCols.map((col, idx) => renderHeaderCell(col, idx, true))}
-              {scrollableCols.map((col, idx) =>
-                renderHeaderCell(col, frozenLeftCols.length + idx, false)
               )}
             </tr>
           </thead>
@@ -1524,25 +1524,6 @@ export default function LoadPlanPage() {
                         }}
                       />
                     </td>
-                    {viewMode === 'archived' && (
-                      <>
-                        <td className="min-w-[160px] bg-amber-50/50 border border-slate-200 px-2 py-1 text-xs text-slate-800">
-                          {(r as any).archiveReason || 'Shipment completed'}
-                        </td>
-                        <td className="min-w-[140px] bg-amber-50/50 border border-slate-200 px-2 py-1 text-xs text-slate-600 whitespace-nowrap">
-                          {(r as any).archivedAt || ''}
-                        </td>
-                        <td className="min-w-[90px] bg-amber-50/50 border border-slate-200 px-2 py-1 text-center">
-                          <button
-                            type="button"
-                            onClick={() => handleRestoreRows([getRowKey(r, rIdx)])}
-                            className="px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-600 text-white hover:bg-emerald-700"
-                          >
-                            Restore
-                          </button>
-                        </td>
-                      </>
-                    )}
                     {orderedCols.map((col, visualIdx) => {
                       const isFrozen = visualIdx < frozenLeftCols.length;
                       const isColActive = activeCell?.colKey === col.key;
@@ -1577,6 +1558,25 @@ export default function LoadPlanPage() {
                         </td>
                       );
                     })}
+                    {viewMode === 'archived' && (
+                      <>
+                        <td className="min-w-[160px] bg-amber-50/50 border border-slate-200 px-2 py-1 text-xs text-slate-800">
+                          {(r as any).archiveReason || 'Shipment completed'}
+                        </td>
+                        <td className="min-w-[140px] bg-amber-50/50 border border-slate-200 px-2 py-1 text-xs text-slate-600 whitespace-nowrap">
+                          {(r as any).archivedAt || ''}
+                        </td>
+                        <td className="min-w-[90px] bg-amber-50/50 border border-slate-200 px-2 py-1 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreRows([getRowKey(r, rIdx)])}
+                            className="px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-600 text-white hover:bg-emerald-700"
+                          >
+                            Restore
+                          </button>
+                        </td>
+                      </>
+                    )}
                   </tr>
                 );
               })

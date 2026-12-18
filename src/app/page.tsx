@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { loadInvoicesFromLoadPlanStorage } from '@/lib/shippingSummarySync';
 import { useEffect, useState, useRef, useCallback, useMemo, memo } from 'react';
@@ -198,6 +198,8 @@ const ShippingRow = memo(function ShippingRow({
   visibleColIndices,
   stickyLeftMap,
   onToggle,
+  onOpenPoModal,
+
   onStartEdit,
   onCancelEdit,
   onRequestEdit,
@@ -293,7 +295,8 @@ const ShippingRow = memo(function ShippingRow({
           <td
             key={origIdx}
             style={frozenStyle}
-            onMouseDown={(e) => onCellMouseDown(rIdx, visualIdx, e)}
+            data-col={visualIdx}
+            onMouseDown={(e) => { handleInstantHighlight(e, visualIdx); onCellMouseDown(rIdx, visualIdx, e); }}
             onMouseEnter={() => onCellMouseEnter(rIdx, visualIdx)}
             onDoubleClick={() => {
               if (editMeta) onStartEdit(r.factory_po_number, origIdx);
@@ -307,7 +310,21 @@ const ShippingRow = memo(function ShippingRow({
               origIdx === SZ_END + 11 ? 'font-semibold text-blue-700' : ''
             }`}
           >
-            {val}
+            {origIdx === 4 ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenPoModal(r);
+                }}
+                className="text-blue-700 hover:underline font-semibold cursor-pointer"
+                title="Bấm để xem & sửa chi tiết Factory PO (Zoom tới 500%)"
+              >
+                {val}
+              </button>
+            ) : (
+              val
+            )}
           </td>
         );
       })}
@@ -315,8 +332,29 @@ const ShippingRow = memo(function ShippingRow({
   );
 });
 
+  const handleInstantHighlight = (e: React.MouseEvent<HTMLTableCellElement>, colIdx: number) => {
+    const td = e.currentTarget;
+    const tr = td.parentElement;
+    const table = td.closest('table');
+    if (!table || !tr) return;
+    // Xoa highlight cu
+    table.querySelectorAll('.hl-row').forEach((el) => el.classList.remove('hl-row'));
+    table.querySelectorAll('.hl-col').forEach((el) => el.classList.remove('hl-col'));
+    table.querySelectorAll('.hl-cell').forEach((el) => el.classList.remove('hl-cell'));
+    // To dong (dam hon)
+    tr.classList.add('hl-row');
+    // To cot (nhat hon)
+    table.querySelectorAll(`td[data-col="${colIdx}"]`).forEach((el) => el.classList.add('hl-col'));
+    // To o giao diem
+    td.classList.add('hl-cell');
+  };
+
 export default function ShippingSummaryPage() {
   const [records, setRecords] = useState<ShippingRecord[]>([]);
+  const [selectedPoModal, setSelectedPoModal] = useState<ShippingRecord | null>(null);
+  const [poModalZoom, setPoModalZoom] = useState<number>(100);
+  const [poModalSaving, setPoModalSaving] = useState<boolean>(false);
+  const [activeCellPos, setActiveCellPos] = useState<{ rIdx: number; cIdx: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingLoadPlan, setLoadingLoadPlan] = useState(false);
   const [activeTab, setActiveTab] = useState<'summary' | 'shipped' | 'cancelled'>('summary');
@@ -389,6 +427,33 @@ export default function ShippingSummaryPage() {
   const tbInputRef = useRef<HTMLInputElement>(null);
   const plInputRef = useRef<HTMLInputElement>(null);
 
+  const handleSavePoModal = async () => {
+    if (!selectedPoModal) return;
+    setPoModalSaving(true);
+    const { id, factory_po_number, ...editableFields } = selectedPoModal as any;    const balanceOrder = (diffItems || []).map((d: any) => d.factory_po_number).filter(Boolean);
+    if (balanceOrder.length > 0 && typeof window !== 'undefined') {
+      localStorage.setItem('tb_sort_order', JSON.stringify(balanceOrder));
+    }
+
+
+    const { error } = await supabase
+      .from('shipping_summary')
+      .update(editableFields)
+      .eq('factory_po_number', factory_po_number);
+    setPoModalSaving(false);
+    if (error) {
+      showToast('err', `Lỗi lưu: ${error.message}`);
+    } else {
+      setRecords((prev) =>
+        prev.map((r) =>
+          r.factory_po_number === factory_po_number ? selectedPoModal : r
+        )
+      );
+      showToast('ok', `Đã lưu PO ${factory_po_number}`);
+      setSelectedPoModal(null);
+    }
+  };
+
   const showToast = useCallback((type: 'ok' | 'err', text: string) => {
     setStatusMsg({ type, text });
     if (type === 'ok') {
@@ -399,15 +464,36 @@ export default function ShippingSummaryPage() {
   }, []);
 
   const loadData = async () => {
-    setLoading(true);
+    let hasCache = false;
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = localStorage.getItem('shipping_summary_cache');
+        if (cached) {
+          const parsed = JSON.parse(cached) as ShippingRecord[];
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setRecords(parsed);
+            setLoading(false);
+            hasCache = true;
+          }
+        }
+      } catch {}
+    }
+    if (!hasCache) setLoading(true);
     const { data, error } = await supabase
       .from('shipping_summary')
       .select('*')
-      .order('crd', { ascending: true });
+      .order('id', { ascending: true });
     if (error) {
       showToast('err', `Error: ${error.message}`);
     } else {
-      setRecords((data as ShippingRecord[]) || []);
+      const freshRows = (data as ShippingRecord[]) || [];
+      setRecords(freshRows);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('shipping_summary_cache', JSON.stringify(freshRows));
+        } catch {}
+      }
+
     }
     setLoading(false);
   };
@@ -440,10 +526,25 @@ export default function ShippingSummaryPage() {
     [records]
   );
 
-  const tabRecords = useMemo(() => {
-    if (activeTab === 'shipped') return records.filter((r) => r.old_swed === 'Shipped');
-    if (activeTab === 'cancelled') return records.filter((r) => r.old_swed === 'Cancelled');
-    return records.filter((r) => r.old_swed !== 'Shipped' && r.old_swed !== 'Cancelled');
+    const tabRecords = useMemo(() => {
+    let base = records;
+    if (typeof window !== 'undefined') {
+      try {
+        const rawOrder = localStorage.getItem('tb_sort_order');
+        if (rawOrder) {
+          const orderList: string[] = JSON.parse(rawOrder);
+          const orderMap = new Map(orderList.map((po, idx) => [po, idx]));
+          base = [...records].sort((a, b) => {
+            const idxA = orderMap.has(a.factory_po_number) ? orderMap.get(a.factory_po_number)! : 999999;
+            const idxB = orderMap.has(b.factory_po_number) ? orderMap.get(b.factory_po_number)! : 999999;
+            return idxA - idxB;
+          });
+        }
+      } catch {}
+    }
+    if (activeTab === 'shipped') return base.filter((r) => r.old_swed === 'Shipped');
+    if (activeTab === 'cancelled') return base.filter((r) => r.old_swed === 'Cancelled');
+    return base.filter((r) => r.old_swed !== 'Shipped' && r.old_swed !== 'Cancelled');
   }, [records, activeTab]);
 
   const popupUniqueValues = useMemo(() => {
@@ -1441,6 +1542,8 @@ export default function ShippingSummaryPage() {
                     visibleColIndices={visibleColIndices}
                     stickyLeftMap={stickyLeftMap}
                     onToggle={toggleCheckOne}
+                    onOpenPoModal={(row) => { setSelectedPoModal(row); setPoModalZoom(100); }}
+                                        activeColIdx={activeCellPos?.cIdx ?? null}
                     onStartEdit={handleStartEdit}
                     onCancelEdit={handleCancelEdit}
                     onRequestEdit={requestFieldEdit}
@@ -1780,6 +1883,118 @@ export default function ShippingSummaryPage() {
                 className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
               >
                 {savingDiff ? 'Saving...' : 'Confirm'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {selectedPoModal && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-200 bg-slate-50">
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-slate-900">
+                  Chi tiết Factory PO: {selectedPoModal.factory_po_number}
+                </h3>
+                <span className="text-[11px] px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-medium">
+                  Factory PO đã khóa
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPoModalZoom((z) => Math.max(50, z - 25))}
+                  className="px-2 py-1 text-xs font-semibold rounded border border-slate-300 bg-white hover:bg-slate-100"
+                >
+                  -
+                </button>
+                <input
+                  type="range"
+                  min={50}
+                  max={500}
+                  step={25}
+                  value={poModalZoom}
+                  onChange={(e) => setPoModalZoom(Number(e.target.value))}
+                  className="w-28 accent-blue-600"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPoModalZoom((z) => Math.min(500, z + 25))}
+                  className="px-2 py-1 text-xs font-semibold rounded border border-slate-300 bg-white hover:bg-slate-100"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPoModalZoom(100)}
+                  className="px-2 py-1 text-xs font-semibold rounded border border-slate-300 bg-white hover:bg-slate-100 min-w-[52px]"
+                >
+                  {poModalZoom}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPoModal(null)}
+                  className="px-2.5 py-1 text-xs font-semibold rounded bg-slate-200 text-slate-800 hover:bg-slate-300"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-auto p-4 bg-slate-100">
+              <div
+                style={{
+                  transform: `scale(${poModalZoom / 100})`,
+                  transformOrigin: 'top left',
+                  width: poModalZoom > 100 ? `${100 / (poModalZoom / 100)}%` : '100%',
+                }}
+              >
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 bg-white p-4 rounded-lg border border-slate-200">
+                  {Object.entries(selectedPoModal).map(([key, val]) => {
+                    if (key === 'id') return null;
+                    const isLocked = key === 'factory_po_number';
+                    return (
+                      <label key={key} className="flex flex-col gap-1 text-xs">
+                        <span className="font-semibold text-slate-600 uppercase tracking-wide text-[10px]">
+                          {key.replace(/_/g, ' ')}
+                        </span>
+                        <input
+                          type="text"
+                          disabled={isLocked}
+                          value={val === null || val === undefined ? '' : String(val)}
+                          onChange={(e) =>
+                            setSelectedPoModal((prev) =>
+                              prev ? ({ ...prev, [key]: e.target.value } as ShippingRecord) : prev
+                            )
+                          }
+                          className={`px-2 py-1.5 rounded border text-xs ${
+                            isLocked
+                              ? 'bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed'
+                              : 'bg-white border-slate-300 text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500'
+                          }`}
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-slate-200 bg-white">
+              <button
+                type="button"
+                onClick={() => setSelectedPoModal(null)}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={poModalSaving}
+                onClick={handleSavePoModal}
+                className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
+              >
+                {poModalSaving ? 'Đang lưu...' : 'Lưu thay đổi'}
               </button>
             </div>
           </div>
