@@ -664,9 +664,10 @@ export default function LoadPlanPage() {
     const cMax = Math.max(start.c, end.c);
 
     if (rMin <= -1 && rMax >= -1 && table.tHead?.rows[0]) {
+      const colOffset = viewMode === 'archived' ? 4 : 1;
       const headerRow = table.tHead.rows[0];
       for (let c = cMin; c <= cMax; c++) {
-        const th = headerRow.cells[c];
+        const th = headerRow.cells[c + colOffset];
         if (th) {
           th.classList.add('cell-range-selected', 'bg-blue-200/80', 'ring-1', 'ring-inset', 'ring-blue-500');
         }
@@ -679,13 +680,13 @@ export default function LoadPlanPage() {
       const row = tbody.rows[r];
       if (!row) continue;
       for (let c = cMin; c <= cMax; c++) {
-        const cell = row.cells[c];
+        const cell = row.cells[c + (viewMode === 'archived' ? 4 : 1)];
         if (cell) {
           cell.classList.add('cell-range-selected', 'bg-blue-200/80', 'ring-1', 'ring-inset', 'ring-blue-500');
         }
       }
     }
-  }, []);
+  }, [viewMode]);
 
   const copySelectedRange = useCallback(async () => {
     const { start, end } = selRef.current;
@@ -723,7 +724,7 @@ export default function LoadPlanPage() {
     } catch {
       setStatusMsg('Copy thất bại — vui lòng thử lại.');
     }
-  }, [filteredRows, orderedCols]);
+  }, [filteredRows, orderedCols, viewMode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1007,7 +1008,7 @@ export default function LoadPlanPage() {
         style={{
           width: colWidths[col.key],
           minWidth: colWidths[col.key],
-          left: isFrozen ? frozenLeftOffsets[col.key] : undefined,
+          left: isFrozen ? (frozenLeftOffsets[col.key] ?? 0) + 40 : undefined,
         }}
         onMouseDown={(e) => handleCellMouseDown(-1, visualIdx, col, e)}
         onMouseEnter={() => handleCellMouseEnter(-1, visualIdx)}
@@ -1457,7 +1458,7 @@ export default function LoadPlanPage() {
         <table ref={tableRef} className="border-collapse w-max text-xs">
           <thead className="sticky top-0 z-30">
             <tr>
-              <th className="sticky left-0 z-40 w-10 min-w-[40px] bg-slate-100 border border-slate-300 px-2 py-2 text-center">
+              <th className="sticky left-0 z-40 w-10 min-w-[40px] bg-slate-100 border border-slate-300 px-2 py-2 text-center select-none">
                 <input
                   type="checkbox"
                   checked={
@@ -1507,7 +1508,7 @@ export default function LoadPlanPage() {
                 const isRowActive = activeCell?.rowIdx === rIdx;
                 return (
                   <tr key={r.id || `${r.factory_po_number}-${rIdx}`}>
-                    <td className="sticky left-0 z-20 w-10 min-w-[40px] bg-white border border-slate-200 px-2 py-1 text-center">
+                    <td className="sticky left-0 z-20 w-10 min-w-[40px] bg-white border border-slate-200 px-2 py-1 text-center select-none">
                       <input
                         type="checkbox"
                         checked={selectedIds.includes(getRowKey(r, rIdx))}
@@ -1568,7 +1569,7 @@ export default function LoadPlanPage() {
                           style={{
                             width: colWidths[col.key],
                             minWidth: colWidths[col.key],
-                            left: isFrozen ? frozenLeftOffsets[col.key] : undefined,
+                            left: isFrozen ? (frozenLeftOffsets[col.key] ?? 0) + 40 : undefined,
                           }}
                           className={`${isFrozen ? 'sticky z-10' : ''} border border-slate-200 px-2 py-1.5 whitespace-nowrap cursor-cell ${alignClass} ${bgClass}`}
                         >
