@@ -840,9 +840,7 @@ function applyNavyReportStyle(
     headerRowIndex,
     firstDataRow,
     totalRowIndex ?? lastDataRow,
-    lastColIndex,
-    15
-  );
+    lastColIndex, 4);
 
   // 7. Thiết lập trang in A4 ngang vừa 1 trang rộng
   ws.pageSetup = {
