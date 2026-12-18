@@ -1691,17 +1691,17 @@ export default function LoadPlanPage() {
 
                 <button
                   type="button"
-                  onClick={() => window.print()}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900"
+                  onClick={() => setSelectedInvoiceModalNo(null)}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
                 >
-                  In / Lưu A4 ngang
+                  Hủy
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedInvoiceModalNo(null)}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700"
                 >
-                  Đóng
+                  Lưu thay đổi
                 </button>
               </div>
             </div>
