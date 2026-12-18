@@ -662,6 +662,173 @@ const mediumTopBottomBorder: Partial<ExcelJS.Borders> = {
 };
 
 /**
+ * Helper áp dụng format chuẩn Xanh Navy cho Shipment Report & Shipment Schedule
+ * (KHÔNG dùng cho exportWeeklyLoadingPlan vì Weekly là template cố định của khách hàng)
+ */
+function applyNavyReportStyle(
+  ws: ExcelJS.Worksheet,
+  options: {
+    titleEn: string;
+    titleVi: string;
+    titleStartRow: number;
+    headerRowIndex: number;
+    firstDataRow: number;
+    lastDataRow: number;
+    totalRowIndex?: number;
+    lastColIndex: number;
+    statusColIndex?: number;
+    qtyColIndexes?: number[];
+    dateColIndexes?: number[];
+  }
+) {
+  const {
+    titleEn,
+    titleVi,
+    titleStartRow,
+    headerRowIndex,
+    firstDataRow,
+    lastDataRow,
+    totalRowIndex,
+    lastColIndex,
+    statusColIndex,
+    qtyColIndexes = [],
+    dateColIndexes = [],
+  } = options;
+
+  const NAVY = 'FF1E3A5F';
+  const ZEBRA = 'FFF8FAFC';
+  const BORDER_GRAY = 'FFD1D5DB';
+  const TOTAL_BG = 'FFE2E8F0';
+  const SHIPPED_BG = 'FFDCFCE7';
+  const SHIPPED_TEXT = 'FF166534';
+  const TEXT_DARK = 'FF1F2937';
+  const TEXT_MUTED = 'FF4B5563';
+
+  // 1. Tắt gridlines mặc định của Excel và cố định dòng tiêu đề
+  ws.views = [{ showGridLines: false, state: 'frozen', ySplit: headerRowIndex }];
+
+  // 2. Gộp ô tiêu đề chính & phụ đề tiếng Việt
+  try {
+    ws.unMergeCells(titleStartRow, 1, titleStartRow, lastColIndex);
+  } catch { /* ignore */ }
+  try {
+    ws.unMergeCells(titleStartRow + 1, 1, titleStartRow + 1, lastColIndex);
+  } catch { /* ignore */ }
+
+  ws.mergeCells(titleStartRow, 1, titleStartRow, lastColIndex);
+  const tEn = ws.getCell(titleStartRow, 1);
+  tEn.value = titleEn;
+  tEn.font = { name: 'Arial', size: 16, bold: true, color: { argb: NAVY } };
+  tEn.alignment = { horizontal: 'center', vertical: 'middle' };
+  ws.getRow(titleStartRow).height = 26;
+
+  ws.mergeCells(titleStartRow + 1, 1, titleStartRow + 1, lastColIndex);
+  const tVi = ws.getCell(titleStartRow + 1, 1);
+  tVi.value = titleVi;
+  tVi.font = { name: 'Arial', size: 10.5, italic: true, color: { argb: TEXT_MUTED } };
+  tVi.alignment = { horizontal: 'center', vertical: 'middle' };
+  ws.getRow(titleStartRow + 1).height = 18;
+
+  // 3. Dòng tiêu đề cột (nền Xanh Navy, chữ trắng, wrap text, cao 32pt)
+  const hRow = ws.getRow(headerRowIndex);
+  hRow.height = 32;
+  for (let c = 1; c <= lastColIndex; c++) {
+    const cell = hRow.getCell(c);
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } };
+    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.border = {
+      top: { style: 'thin', color: { argb: NAVY } },
+      bottom: { style: 'medium', color: { argb: NAVY } },
+      left: { style: 'thin', color: { argb: 'FF335C81' } },
+      right: { style: 'thin', color: { argb: 'FF335C81' } },
+    };
+  }
+
+  // 4. Vùng dữ liệu (zebra striping, viền xám nhạt, căn lề chuẩn)
+  for (let r = firstDataRow; r <= lastDataRow; r++) {
+    const row = ws.getRow(r);
+    row.height = 20;
+    const isZebra = (r - firstDataRow) % 2 === 1;
+
+    for (let c = 1; c <= lastColIndex; c++) {
+      const cell = row.getCell(c);
+      cell.font = { name: 'Arial', size: 9.5, color: { argb: TEXT_DARK } };
+      if (isZebra) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: ZEBRA } };
+      }
+      cell.border = {
+        top: { style: 'thin', color: { argb: BORDER_GRAY } },
+        bottom: { style: 'thin', color: { argb: BORDER_GRAY } },
+        left: { style: 'thin', color: { argb: BORDER_GRAY } },
+        right: { style: 'thin', color: { argb: BORDER_GRAY } },
+      };
+
+      if (qtyColIndexes.includes(c)) {
+        cell.alignment = { horizontal: 'right', vertical: 'middle' };
+      } else if (dateColIndexes.includes(c)) {
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      } else if (c === statusColIndex) {
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        const statusText = String(cell.value ?? '').trim().toUpperCase();
+        if (statusText === 'SHIPPED') {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SHIPPED_BG } };
+          cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: SHIPPED_TEXT } };
+        }
+      } else {
+        cell.alignment = { horizontal: 'left', vertical: 'middle' };
+      }
+    }
+  }
+
+  // 5. Dòng TOTAL (nền xám xanh nhạt, viền dưới nét đôi kiểu kế toán)
+  if (totalRowIndex && totalRowIndex >= lastDataRow) {
+    const tRow = ws.getRow(totalRowIndex);
+    tRow.height = 24;
+    for (let c = 1; c <= lastColIndex; c++) {
+      const cell = tRow.getCell(c);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: TOTAL_BG } };
+      cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: NAVY } };
+      cell.border = {
+        top: { style: 'thin', color: { argb: NAVY } },
+        bottom: { style: 'double', color: { argb: NAVY } },
+        left: { style: 'thin', color: { argb: BORDER_GRAY } },
+        right: { style: 'thin', color: { argb: BORDER_GRAY } },
+      };
+      if (qtyColIndexes.includes(c)) {
+        cell.alignment = { horizontal: 'right', vertical: 'middle' };
+      }
+    }
+  }
+
+  // 6. Tự động nới rộng cột theo chuỗi dài nhất + khoảng đệm
+  for (let c = 1; c <= lastColIndex; c++) {
+    let maxLen = 10;
+    for (let r = headerRowIndex; r <= (totalRowIndex ?? lastDataRow); r++) {
+      const val = ws.getRow(r).getCell(c).value;
+      const text =
+        val && typeof val === 'object' && 'result' in val
+          ? String((val as { result?: unknown }).result ?? '')
+          : val === null || val === undefined
+          ? ''
+          : String(val);
+      const len = r === headerRowIndex ? Math.min(text.length, 16) : text.length;
+      if (len > maxLen) maxLen = len;
+    }
+    ws.getColumn(c).width = Math.max(11, Math.min(34, maxLen + 4));
+  }
+
+  // 7. Thiết lập trang in A4 ngang vừa 1 trang rộng
+  ws.pageSetup = {
+    orientation: 'landscape',
+    paperSize: 9, // A4
+    fitToPage: true,
+    fitToWidth: 1,
+    fitToHeight: 0,
+  };
+}
+
+/**
  * PHỤ 1: Xuất Final Load Plan (.xlsx) 69 cột A -> BQ, giữ định dạng template & dòng Total <Equip type>
  */
 export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
@@ -782,7 +949,7 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
 }
 
 /**
- * PHỤ 2: Xuất 01.Shipment report.xlsx (Sheet 'Report', 15 cột A -> O, giữ chuẩn template báo cáo xuất hàng)
+ * PHỤ 2: Xuất 01.Shipment report.xlsx (Sheet 'Report', 15 cột A -> O, format Xanh Navy chuẩn)
  */
 export async function exportShipmentReport(rows: LoadPlanRow[]) {
   const wb = new ExcelJS.Workbook();
@@ -791,50 +958,33 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   });
 
   const r1 = ws.addRow(['WHISTLING SCIF (VIETNAM) CO.,LTD']);
-  r1.getCell(1).font = { name: 'Times New Roman', size: 12, bold: true };
-  r1.height = 19;
+  r1.getCell(1).font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF1E3A5F' } };
+  r1.height = 22;
 
   const r2 = ws.addRow(['Lot B-5B5-CN, My Phuoc 3 Industrial Park, Thoi Hoa ward, Ho Chi Minh City, Vietnam']);
-  r2.getCell(1).font = { name: 'Times New Roman', size: 11 };
-  r2.height = 19;
+  r2.getCell(1).font = { name: 'Arial', size: 9.5, color: { argb: 'FF4B5563' } };
+  r2.height = 18;
 
   const r3 = ws.addRow(['Customer:', 'ON AG']);
-  r3.getCell(1).font = { name: 'Times New Roman', size: 11 };
-  r3.getCell(2).font = { name: 'Times New Roman', size: 11, bold: true };
-  r3.height = 19;
+  r3.getCell(1).font = { name: 'Arial', size: 9.5, color: { argb: 'FF4B5563' } };
+  r3.getCell(2).font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF1F2937' } };
+  r3.height = 18;
 
-  ws.mergeCells('G4:I4');
-  const r4 = ws.addRow([]);
-  r4.getCell(7).value = 'SHIPMENT REPORT';
-  r4.getCell(7).font = { name: 'Times New Roman', size: 13, bold: true };
-  r4.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
-  r4.height = 20;
+  ws.addRow([]); // dòng 4
+  ws.addRow([]); // dòng 5 (titleEn)
+  ws.addRow([]); // dòng 6 (titleVi)
 
-  ws.mergeCells('G5:I5');
-  const r5 = ws.addRow([]);
-  r5.getCell(7).value = 'BÁO CÁO XUẤT HÀNG';
-  r5.getCell(7).font = { name: 'Times New Roman', size: 11, bold: true };
-  r5.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
-  r5.height = 19;
-
-  const r6 = ws.addRow(['Last updated:', formatDateDisplay(todayTag())]);
-  r6.getCell(1).font = { name: 'Times New Roman', size: 11 };
-  r6.getCell(2).font = { name: 'Times New Roman', size: 11, bold: true };
-  r6.height = 19;
+  const r7 = ws.addRow(['Last updated:', formatDateDisplay(todayTag())]);
+  r7.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF4B5563' } };
+  r7.getCell(2).font = { name: 'Arial', size: 9.5, bold: true, italic: true, color: { argb: 'FF1F2937' } };
+  r7.height = 18;
 
   const headers = [
     'Ex/Ft date', 'Onboard date', 'Invoice Number', 'PO Number', 'WSV PO Number',
     'Buyer Item Number', 'Color Description', 'Destination Country', 'Warehouse Code', 'Shipment Method',
     'Style Description', 'Gender', 'Order type', 'Quantity (prs)', 'Shipment status',
   ];
-  const r7 = ws.addRow(headers);
-  r7.height = 28;
-  r7.eachCell((cell) => {
-    cell.font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FF0F172A' } };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
-    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    cell.border = thinBorder;
-  });
+  ws.addRow(headers); // dòng 8
 
   let totalQty = 0;
   for (const r of rows) {
@@ -856,53 +1006,37 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       r.quantity_prs,
       r.shipment_status ?? '',
     ]);
-    dRow.height = 18;
-    dRow.eachCell((cell, cIdx) => {
-      cell.font = { name: 'Times New Roman', size: 11 };
-      cell.border = thinBorder;
-      if (cIdx === 14) {
-        cell.alignment = { horizontal: 'right', vertical: 'middle' };
-        cell.numFmt = '#,##0';
-      } else if ([1, 2, 12, 13].includes(cIdx)) {
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-      } else {
-        cell.alignment = { horizontal: 'left', vertical: 'middle' };
-      }
-    });
+    dRow.getCell(14).numFmt = '#,##0';
   }
 
-  const startDataRow = 8;
-  const endDataRow = Math.max(8, 7 + rows.length);
+  const startDataRow = 9;
+  const endDataRow = Math.max(9, 8 + rows.length);
   const totRow = ws.addRow([
     '', '', '', '', '', '', '', '', '', '', 'TOTAL', '', '',
     { formula: `SUBTOTAL(9,N${startDataRow}:N${endDataRow})`, result: totalQty },
     '',
   ]);
-  totRow.height = 19;
-  totRow.eachCell((cell, cIdx) => {
-    cell.font = { name: 'Times New Roman', size: 11, bold: true };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
-    cell.border = mediumTopBottomBorder;
-    if (cIdx === 14) {
-      cell.alignment = { horizontal: 'right', vertical: 'middle' };
-      cell.numFmt = '#,##0';
-    } else if (cIdx === 11) {
-      cell.alignment = { horizontal: 'left', vertical: 'middle' };
-    } else {
-      cell.alignment = { horizontal: 'center', vertical: 'middle' };
-    }
-  });
+  totRow.getCell(14).numFmt = '#,##0';
 
-  const widths = [13, 13.5, 16, 15.5, 14, 16.5, 19, 18.5, 16.5, 18, 24, 9, 11.5, 13, 17];
-  widths.forEach((w, i) => {
-    ws.getColumn(i + 1).width = w;
+  applyNavyReportStyle(ws, {
+    titleEn: 'SHIPMENT REPORT',
+    titleVi: 'BÁO CÁO XUẤT HÀNG',
+    titleStartRow: 5,
+    headerRowIndex: 8,
+    firstDataRow: startDataRow,
+    lastDataRow: 8 + rows.length,
+    totalRowIndex: 9 + rows.length,
+    lastColIndex: 15,
+    statusColIndex: 15,
+    qtyColIndexes: [14],
+    dateColIndexes: [1, 2, 12, 13],
   });
 
   await triggerExcelDownload(wb, `01.Shipment_report_${todayTag()}.xlsx`);
 }
 
 /**
- * PHỤ 3: Xuất 02.Shipment schedule.xlsx (Sheet 'Schedule', 33 cột A -> AG, giữ chuẩn template)
+ * PHỤ 3: Xuất 02.Shipment schedule.xlsx (Sheet 'Schedule', giữ nguyên 33 cột A -> AG, format Xanh Navy chuẩn)
  */
 export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
   const wb = new ExcelJS.Workbook();
@@ -910,14 +1044,21 @@ export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
     pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
   });
 
-  const r1 = ws.addRow(['SHIPMENT SCHEDULE']);
-  r1.getCell(1).font = { name: 'Times New Roman', size: 14, bold: true };
-  r1.height = 23;
+  const r1 = ws.addRow(['WHISTLING SCIF (VIETNAM) CO.,LTD']);
+  r1.getCell(1).font = { name: 'Arial', size: 13, bold: true, color: { argb: 'FF1E3A5F' } };
+  r1.height = 22;
 
-  const r2 = ws.addRow(['Updated:', formatDateDisplay(todayTag())]);
-  r2.getCell(1).font = { name: 'Times New Roman', size: 11 };
-  r2.getCell(2).font = { name: 'Times New Roman', size: 11, bold: true };
+  const r2 = ws.addRow(['Lot B-5B5-CN, My Phuoc 3 Industrial Park, Thoi Hoa ward, Ho Chi Minh City, Vietnam']);
+  r2.getCell(1).font = { name: 'Arial', size: 9.5, color: { argb: 'FF4B5563' } };
   r2.height = 18;
+
+  ws.addRow([]); // dòng 3 (titleEn)
+  ws.addRow([]); // dòng 4 (titleVi)
+
+  const r5 = ws.addRow(['Updated:', formatDateDisplay(todayTag())]);
+  r5.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF4B5563' } };
+  r5.getCell(2).font = { name: 'Arial', size: 9.5, bold: true, italic: true, color: { argb: 'FF1F2937' } };
+  r5.height = 18;
 
   const headers = [
     'SWED month', 'SI/VGM cut-off date/time', 'CFS/CY Cut-off date/time', 'Exit Factory date/time',
@@ -927,14 +1068,7 @@ export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
     'Quantity (prs)', 'CTNS', 'N.W (kgs)', 'G.W (kgs)', 'CBM', 'RTD', 'SWED',
     ' Place of CFS/CY drop off', 'Shortage QTy', 'FI/DI schedule', 'Actual FI Date', 'Inspection Status', 'No. of Micro pak (strip)',
   ];
-  const r3 = ws.addRow(headers);
-  r3.height = 28;
-  r3.eachCell((cell) => {
-    cell.font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FF0F172A' } };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
-    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    cell.border = thinBorder;
-  });
+  ws.addRow(headers); // dòng 6
 
   for (const r of rows) {
     const dRow = ws.addRow([
@@ -946,33 +1080,31 @@ export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
       formatDateDisplay(r.rtd), formatDateDisplay(r.swed),
       r.place_of_cfs_cy ?? '', '', r.fi_di_schedule ?? '', formatDateDisplay(r.actual_fi_date), r.inspection_status ?? '', r.no_of_micro_pak ?? '',
     ]);
-    dRow.height = 18;
     dRow.eachCell((cell, cIdx) => {
-      cell.font = { name: 'Times New Roman', size: 11 };
-      cell.border = thinBorder;
-      if ([21, 22, 23, 24, 25, 33].includes(cIdx) && typeof cell.value === 'number') {
-        cell.alignment = { horizontal: 'right', vertical: 'middle' };
-        if ([23, 24].includes(cIdx)) cell.numFmt = '#,##0.00';
-        else if (cIdx === 25) cell.numFmt = '#,##0.000';
-        else cell.numFmt = '#,##0';
-      } else if ([1, 4, 6, 26, 27, 31].includes(cIdx)) {
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-      } else {
-        cell.alignment = { horizontal: 'left', vertical: 'middle' };
-      }
+      if ([21, 22, 33].includes(cIdx) && typeof cell.value === 'number') cell.numFmt = '#,##0';
+      else if ([23, 24].includes(cIdx) && typeof cell.value === 'number') cell.numFmt = '#,##0.00';
+      else if (cIdx === 25 && typeof cell.value === 'number') cell.numFmt = '#,##0.000';
     });
   }
 
-  ws.columns.forEach((col, idx) => {
-    const hLen = String(headers[idx] || '').length;
-    col.width = Math.max(12, Math.min(hLen + 4, 24));
+  applyNavyReportStyle(ws, {
+    titleEn: 'SHIPMENT SCHEDULE',
+    titleVi: 'KẾ HOẠCH XUẤT HÀNG',
+    titleStartRow: 3,
+    headerRowIndex: 6,
+    firstDataRow: 7,
+    lastDataRow: 6 + rows.length,
+    lastColIndex: headers.length,
+    statusColIndex: 9,
+    qtyColIndexes: [21, 22, 23, 24, 25, 33],
+    dateColIndexes: [1, 4, 6, 26, 27, 31],
   });
 
   await triggerExcelDownload(wb, `02.Shipment_schedule_${todayTag()}.xlsx`);
 }
 
 /**
- * PHỤ 4: Xuất 03.Weekly loading plan_YYYY.MM.DD.xlsx (Sheet 'Loading plan', 44 cột A -> AR, giữ chuẩn template)
+ * PHỤ 4: Xuất 03.Weekly loading plan_YYYY.MM.DD.xlsx (Sheet 'Loading plan', 44 cột A -> AR, GIỮ NGUYÊN 100% template gốc của khách hàng)
  */
 export async function exportWeeklyLoadingPlan(rows: LoadPlanRow[]) {
   const wb = new ExcelJS.Workbook();
