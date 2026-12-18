@@ -541,7 +541,7 @@ export default function LoadPlanPage() {
       }
       return true;
     });
-  }, [rows, poFilterList, searchText, columnFilters]);
+  }, [rows, poFilterList, searchText, columnFilters, viewMode]);
 
   const activeFilterCount = useMemo(() => {
     return Object.values(columnFilters).filter((v) => Array.isArray(v) && v.length > 0).length;
