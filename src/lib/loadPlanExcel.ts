@@ -427,7 +427,7 @@ export async function parseFinalLoadPlanWithSchema(
   }
 
   let headerIdx = -1;
-  for (let r = 0; r < Math.min(rows.length, 15); r++) {
+  for (let r = 0; r < Math.min(rows.length, 4); r++) {
     const joined = (rows[r] || []).map((c) => normKey(c)).join(' | ');
     if (joined.includes('factory po number') || joined.includes('wsv po number') || joined.includes('po number')) {
       headerIdx = r;
@@ -671,7 +671,7 @@ function applyDataDrivenColumnWidths(
   firstDataRow: number,
   lastDataRow: number,
   lastColIndex: number,
-  padding = 15,
+  padding = 4,
   startColIndex = 1
 ) {
   for (let c = startColIndex; c <= lastColIndex; c++) {
@@ -966,7 +966,7 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
     });
   }
 
-  applyDataDrivenColumnWidths(ws, 1, 2, ws.rowCount, headers.length, 15);
+  applyDataDrivenColumnWidths(ws, 1, 2, ws.rowCount, headers.length, 4);
 
   await triggerExcelDownload(wb, `Final_Load_Plan_${todayTag()}.xlsx`);
 }
@@ -1216,7 +1216,7 @@ export async function exportWeeklyLoadingPlan(rows: LoadPlanRow[]) {
   ws.getColumn(3).hidden = true;
 
   // Chiều rộng cột = data dài nhất + 15, header dài tự xuống dòng căn giữa
-  applyDataDrivenColumnWidths(ws, 2, 3, 2 + rows.length, headers.length, 15, 4);
+  applyDataDrivenColumnWidths(ws, 2, 3, 2 + rows.length, headers.length, 4, 4);
 
   const tag = todayTag().replace(/-/g, '.');
   await triggerExcelDownload(wb, `03.Weekly loading plan_${tag}.xlsx`);
