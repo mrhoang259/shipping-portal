@@ -1,221 +1,211 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Upload,
-  FileSpreadsheet,
-  Download,
-  Search,
-  CheckCircle2,
-  AlertTriangle,
-  ClipboardPaste,
-  Columns3,
-  Filter,
-  RotateCcw,
-  X,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
+import Sidebar from '@/components/Sidebar';
 import {
   LoadPlanRow,
   ImportedHeaderInfo,
   LoadPlanSchemaCheck,
   parseFinalLoadPlanWithSchema,
+  calcSwedMonth,
+  calcDeadlineBooking,
+  calcVbWarning,
+  formatDateDisplay,
+  formatDateTimeDisplay,
   exportFinalLoadPlan,
   exportShipmentReport,
   exportShipmentSchedule,
   exportWeeklyLoadingPlan,
-  formatDateDisplay,
-  formatDateTimeDisplay,
-  calcSwedMonth,
-  calcDeadlineBooking,
-  calcVbWarning,
 } from '@/lib/loadPlanExcel';
+import { syncInvoicesToShippingSummary } from '@/lib/shippingSummarySync';
 
-type EditableField = Exclude<
-  keyof LoadPlanRow,
-  'id' | 'factory_po_number' | 'swed_month' | 'deadline_booking' | 'vb_status_warning' | 'total_fob_amount' | 'nexus_invoice_amount'
->;
-
-interface ColDef {
+interface ColumnDef {
   key: keyof LoadPlanRow;
   label: string;
-  group: 'Booking / Docs' | 'Order / Cargo' | 'Schedule / Finance' | 'Vessel / Container';
-  headerBg: string;
-  headerFg: string;
-  cellBg?: string;
+  group: 'invoice' | 'core' | 'qty' | 'date' | 'finance' | 'vessel';
+  align?: 'left' | 'center' | 'right';
   editable?: boolean;
+  lockedKey?: boolean;
   type?: 'text' | 'number' | 'date' | 'datetime';
   decimals?: number;
-  align?: 'left' | 'right';
-  defaultHidden?: boolean;
 }
 
-const BASE_COLS: ColDef[] = [
-  { key: 'swed_month', label: 'SWED month', group: 'Booking / Docs', headerBg: '#e2e8f0', headerFg: '#0f172a', cellBg: '#f8fafc', type: 'text' },
-  { key: 'invoice_number', label: 'Invoice number', group: 'Booking / Docs', headerBg: '#dbeafe', headerFg: '#1e3a8a', editable: true, type: 'text' },
-  { key: 'invoice_date', label: 'Invoice date', group: 'Booking / Docs', headerBg: '#dbeafe', headerFg: '#1e3a8a', editable: true, type: 'date' },
-  { key: 'nexus_invoice_status', label: 'Nexus Invoice status', group: 'Booking / Docs', headerBg: '#e0e7ff', headerFg: '#312e81', editable: true, type: 'text', defaultHidden: true },
-  { key: 'pp_number', label: 'Packing Plan Number (PP#)', group: 'Booking / Docs', headerBg: '#fef3c7', headerFg: '#78350f', editable: true, type: 'text' },
-  { key: 'sscc_scanning', label: 'SSCC scanning', group: 'Booking / Docs', headerBg: '#fef3c7', headerFg: '#78350f', editable: true, type: 'text', defaultHidden: true },
-  { key: 'deadline_booking', label: 'Deadline booking', group: 'Booking / Docs', headerBg: '#fee2e2', headerFg: '#991b1b', cellBg: '#fff5f5', type: 'date' },
-  { key: 'vb_status_warning', label: 'VB status warning', group: 'Booking / Docs', headerBg: '#ffedd5', headerFg: '#9a3412', type: 'text' },
-  { key: 'vendor_booking_no', label: 'Vendor Booking No. (PTS#)', group: 'Booking / Docs', headerBg: '#fef3c7', headerFg: '#78350f', editable: true, type: 'text' },
-  { key: 'pts_status', label: 'PTS status', group: 'Booking / Docs', headerBg: '#fef3c7', headerFg: '#78350f', editable: true, type: 'text', defaultHidden: true },
-  { key: 'pts_created_date', label: 'PTS Created date', group: 'Booking / Docs', headerBg: '#fef3c7', headerFg: '#78350f', editable: true, type: 'date', defaultHidden: true },
-  { key: 'nexus_booking_tp', label: 'Nexus booking (TP#)', group: 'Booking / Docs', headerBg: '#e0f2fe', headerFg: '#0c4a6e', editable: true, type: 'text', defaultHidden: true },
-  { key: 'forwarder_name', label: 'Forwarder name (LSP)', group: 'Booking / Docs', headerBg: '#e0f2fe', headerFg: '#0c4a6e', editable: true, type: 'text' },
-  { key: 'forwarder_booking_no', label: 'Forwarder booking#', group: 'Booking / Docs', headerBg: '#e0f2fe', headerFg: '#0c4a6e', editable: true, type: 'text' },
-  { key: 'fwd_booking_received_date', label: 'FWD booking received date', group: 'Booking / Docs', headerBg: '#e0f2fe', headerFg: '#0c4a6e', editable: true, type: 'date', defaultHidden: true },
-  { key: 'forwarder_bl_no', label: 'Forwarder B/L#', group: 'Booking / Docs', headerBg: '#e0f2fe', headerFg: '#0c4a6e', editable: true, type: 'text', defaultHidden: true },
-  { key: 'cutoff_time', type: 'datetime', label: "Cut off time (LSP's booking)", group: 'Booking / Docs', headerBg: '#fef9c3', headerFg: '#713f12', editable: true, defaultHidden: true },
-  { key: 'shipment_status', label: 'Shipment status', group: 'Booking / Docs', headerBg: '#dcfce7', headerFg: '#14532d', editable: true, type: 'text' },
-  { key: 'nexus_pl_no', label: 'Nexus packing list no.', group: 'Booking / Docs', headerBg: '#e0e7ff', headerFg: '#312e81', editable: true, type: 'text', defaultHidden: true },
-  { key: 'nexus_docs_upload', label: 'Nexus docs upload', group: 'Booking / Docs', headerBg: '#e0e7ff', headerFg: '#312e81', editable: true, type: 'text', defaultHidden: true },
-  { key: 'fty_remark', label: 'FTY remark', group: 'Booking / Docs', headerBg: '#f3e8ff', headerFg: '#581c87', editable: true, type: 'text', defaultHidden: true },
+const COLUMNS: ColumnDef[] = [
+  { key: 'swed_month', label: 'SWED month', group: 'invoice', align: 'center', editable: false },
+  { key: 'invoice_number', label: 'Invoice number', group: 'invoice', align: 'center', editable: true },
+  { key: 'invoice_date', label: 'Invoice date', group: 'invoice', align: 'center', editable: true, type: 'date' },
+  { key: 'nexus_invoice_status', label: 'Nexus Invoice status', group: 'invoice', align: 'center', editable: true },
+  { key: 'pp_number', label: 'Packing Plan Number (PP#)', group: 'invoice', align: 'center', editable: true },
+  { key: 'sscc_scanning', label: 'SSCC scanning', group: 'invoice', align: 'center', editable: true },
+  { key: 'deadline_booking', label: 'Deadline booking', group: 'invoice', align: 'center', editable: false, type: 'date' },
+  { key: 'vb_status_warning', label: 'VB status warning', group: 'invoice', align: 'center', editable: false },
+  { key: 'vendor_booking_no', label: 'Vendor Booking No. (PTS#)', group: 'invoice', align: 'center', editable: true },
+  { key: 'pts_status', label: 'PTS status', group: 'invoice', align: 'center', editable: true },
+  { key: 'pts_created_date', label: 'PTS Created date', group: 'invoice', align: 'center', editable: true, type: 'date' },
+  { key: 'nexus_booking_tp', label: 'Nexus booking (TP#)', group: 'invoice', align: 'center', editable: true },
+  { key: 'forwarder_name', label: 'Forwarder name (LSP)', group: 'invoice', align: 'center', editable: true },
+  { key: 'forwarder_booking_no', label: 'Forwarder booking#', group: 'invoice', align: 'center', editable: true },
+  { key: 'fwd_booking_received_date', label: 'FWD booking received date', group: 'invoice', align: 'center', editable: true, type: 'date' },
+  { key: 'forwarder_bl_no', label: 'Forwarder B/L#', group: 'invoice', align: 'center', editable: true },
+  { key: 'cutoff_time', label: "Cut off time (LSP's booking)", group: 'invoice', align: 'center', editable: true, type: 'datetime' },
+  { key: 'shipment_status', label: 'Shipment status', group: 'invoice', align: 'center', editable: true },
+  { key: 'nexus_pl_no', label: 'Nexus packing list no.', group: 'invoice', align: 'center', editable: true },
+  { key: 'nexus_docs_upload', label: 'Nexus docs upload', group: 'invoice', align: 'center', editable: true },
+  { key: 'fty_remark', label: 'FTY remark', group: 'invoice', align: 'center', editable: true },
 
-  { key: 'po_number', label: 'PO Number', group: 'Order / Cargo', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text' },
-  { key: 'factory_po_number', label: 'Factory PO Number (Khóa)', group: 'Order / Cargo', headerBg: '#fef08a', headerFg: '#713f12', cellBg: '#fefce8', editable: false, type: 'text' },
-  { key: 'buyer_item_number', label: 'Buyer Item Number', group: 'Order / Cargo', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'color_description', label: 'Color Description', group: 'Order / Cargo', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'destination_country', label: 'Destination Country', group: 'Order / Cargo', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text' },
-  { key: 'warehouse_code', label: 'Warehouse Code', group: 'Order / Cargo', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'style_description', label: 'Style Description', group: 'Order / Cargo', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'gender', label: 'Gender', group: 'Order / Cargo', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'order_type', label: 'Order Type', group: 'Order / Cargo', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'shipment_method', label: 'Shipment method', group: 'Order / Cargo', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text' },
-  { key: 'equip_type', label: 'Equip type', group: 'Order / Cargo', headerBg: '#fce7f3', headerFg: '#831843', editable: true, type: 'text' },
-  { key: 'fty_equip_remark', label: 'FTY Equipment remark', group: 'Order / Cargo', headerBg: '#f9a8d4', headerFg: '#500724', editable: true, type: 'text', defaultHidden: true },
-  { key: 'new_swed', label: 'New SWED (Exgo)', group: 'Order / Cargo', headerBg: '#f9a8d4', headerFg: '#500724', editable: true, type: 'date', defaultHidden: true },
-  { key: 'late_vb_reason', label: 'Late VB Reason', group: 'Order / Cargo', headerBg: '#f9a8d4', headerFg: '#500724', editable: true, type: 'text', defaultHidden: true },
-  { key: 'quantity_prs', label: 'Quantity (prs)', group: 'Order / Cargo', headerBg: '#d1fae5', headerFg: '#065f46', editable: true, type: 'number', decimals: 0, align: 'right' },
-  { key: 'ctns', label: 'CTNS', group: 'Order / Cargo', headerBg: '#d1fae5', headerFg: '#065f46', editable: true, type: 'number', decimals: 0, align: 'right' },
-  { key: 'nw_kgs', label: 'N.W (kgs)', group: 'Order / Cargo', headerBg: '#d1fae5', headerFg: '#065f46', editable: true, type: 'number', decimals: 2, align: 'right' },
-  { key: 'gw_kgs', label: 'G.W (kgs)', group: 'Order / Cargo', headerBg: '#d1fae5', headerFg: '#065f46', editable: true, type: 'number', decimals: 2, align: 'right' },
-  { key: 'cbm', label: 'CBM', group: 'Order / Cargo', headerBg: '#d1fae5', headerFg: '#065f46', editable: true, type: 'number', decimals: 3, align: 'right' },
+  { key: 'po_number', label: 'PO Number', group: 'core', align: 'center', editable: true },
+  { key: 'factory_po_number', label: 'Factory PO Number', group: 'core', align: 'center', editable: false, lockedKey: true },
+  { key: 'buyer_item_number', label: 'Buyer Item Number', group: 'core', align: 'center', editable: true },
+  { key: 'color_description', label: 'Color Description', group: 'core', align: 'center', editable: true },
+  { key: 'destination_country', label: 'Destination Country', group: 'core', align: 'center', editable: true },
+  { key: 'warehouse_code', label: 'Warehouse Code', group: 'core', align: 'center', editable: true },
+  { key: 'style_description', label: 'Style Description', group: 'core', align: 'center', editable: true },
+  { key: 'gender', label: 'Gender', group: 'core', align: 'center', editable: true },
+  { key: 'order_type', label: 'Order Type', group: 'core', align: 'center', editable: true },
+  { key: 'shipment_method', label: 'Shipment method', group: 'core', align: 'center', editable: true },
+  { key: 'equip_type', label: 'Equip type', group: 'core', align: 'center', editable: true },
+  { key: 'fty_equip_remark', label: 'FTY Equipment remark', group: 'core', align: 'center', editable: true },
+  { key: 'new_swed', label: 'New SWED (Exgo)', group: 'core', align: 'center', editable: true, type: 'date' },
+  { key: 'late_vb_reason', label: 'Late VB Reason', group: 'core', align: 'center', editable: true },
 
-  { key: 'rtd', label: 'Requested ready date (RTD)', group: 'Schedule / Finance', headerBg: '#e0f2fe', headerFg: '#0c4a6e', editable: true, type: 'date', defaultHidden: true },
-  { key: 'swed', label: 'Ship Window End Date', group: 'Schedule / Finance', headerBg: '#e0f2fe', headerFg: '#0c4a6e', editable: true, type: 'date' },
-  { key: 'est_crd_in_vb', label: 'Est Cargo Ready date in VB', group: 'Schedule / Finance', headerBg: '#e0f2fe', headerFg: '#0c4a6e', editable: true, type: 'date', defaultHidden: true },
-  { key: 'actual_ship_date', label: 'Actual Ship Date', group: 'Schedule / Finance', headerBg: '#e0f2fe', headerFg: '#0c4a6e', editable: true, type: 'date', defaultHidden: true },
-  { key: 'unit_price_usd', label: 'Unit price (usd)', group: 'Schedule / Finance', headerBg: '#fef9c3', headerFg: '#713f12', editable: true, type: 'number', decimals: 2, align: 'right', defaultHidden: true },
-  { key: 'total_fob_amount', label: 'Total FOB amount', group: 'Schedule / Finance', headerBg: '#fef08a', headerFg: '#713f12', cellBg: '#fefce8', type: 'number', decimals: 2, align: 'right', defaultHidden: true },
-  { key: 'extra_cost_usd', label: 'Extra cost (usd)', group: 'Schedule / Finance', headerBg: '#fef9c3', headerFg: '#713f12', editable: true, type: 'number', decimals: 2, align: 'right', defaultHidden: true },
-  { key: 'nexus_invoice_amount', label: 'Nexus invoice amount (usd)', group: 'Schedule / Finance', headerBg: '#fef08a', headerFg: '#713f12', cellBg: '#fefce8', type: 'number', decimals: 2, align: 'right', defaultHidden: true },
-  { key: 'hts_code', label: 'HTS Code', group: 'Schedule / Finance', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'po_category', label: 'PO Category', group: 'Schedule / Finance', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'season', label: 'Season', group: 'Schedule / Finance', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'vendor_name', label: 'Vendor name', group: 'Schedule / Finance', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'buyer_name', label: 'Buyer Name', group: 'Schedule / Finance', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'final_destination_nxs', label: 'Final Destination_Nxs', group: 'Schedule / Finance', headerBg: '#e2e8f0', headerFg: '#0f172a', editable: true, type: 'text', defaultHidden: true },
+  { key: 'quantity_prs', label: 'Quantity (prs)', group: 'qty', align: 'right', editable: true, type: 'number', decimals: 0 },
+  { key: 'ctns', label: 'CTNS', group: 'qty', align: 'right', editable: true, type: 'number', decimals: 0 },
+  { key: 'nw_kgs', label: 'N.W (kgs)', group: 'qty', align: 'right', editable: true, type: 'number', decimals: 2 },
+  { key: 'gw_kgs', label: 'G.W (kgs)', group: 'qty', align: 'right', editable: true, type: 'number', decimals: 2 },
+  { key: 'cbm', label: 'CBM', group: 'qty', align: 'right', editable: true, type: 'number', decimals: 3 },
 
-  { key: 'vessel_flight_no', label: 'Vessel or Flight no.', group: 'Vessel / Container', headerBg: '#ccfbf1', headerFg: '#134e4a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'vessel_etd', label: 'Vessel or Flight ETD', group: 'Vessel / Container', headerBg: '#ccfbf1', headerFg: '#134e4a', editable: true, type: 'date', defaultHidden: true },
-  { key: 'vessel_atd', label: 'Vessel or Flight ATD', group: 'Vessel / Container', headerBg: '#ccfbf1', headerFg: '#134e4a', editable: true, type: 'date', defaultHidden: true },
-  { key: 'container_no', label: 'Container No.', group: 'Vessel / Container', headerBg: '#ccfbf1', headerFg: '#134e4a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'seal_no', label: 'Seal No.', group: 'Vessel / Container', headerBg: '#ccfbf1', headerFg: '#134e4a', editable: true, type: 'text', defaultHidden: true },
-  { key: 'place_of_delivery', label: 'Place of Delivery', group: 'Vessel / Container', headerBg: '#e0e7ff', headerFg: '#312e81', editable: true, type: 'text', defaultHidden: true },
-  { key: 'final_destination', label: 'Final Destination', group: 'Vessel / Container', headerBg: '#e0e7ff', headerFg: '#312e81', editable: true, type: 'text', defaultHidden: true },
-  { key: 'si_vgm_cutoff', type: 'datetime', label: 'SI/VGM cut-off', group: 'Vessel / Container', headerBg: '#fef3c7', headerFg: '#78350f', editable: true, defaultHidden: true },
-  { key: 'place_of_cfs_cy', label: 'Place of CFS/CY drop off', group: 'Vessel / Container', headerBg: '#fef3c7', headerFg: '#78350f', editable: true, type: 'text', defaultHidden: true },
-  { key: 'cfs_cy_cutoff', type: 'datetime', label: 'CFS/CY Cut-off', group: 'Vessel / Container', headerBg: '#fef3c7', headerFg: '#78350f', editable: true, defaultHidden: true },
-  { key: 'exit_factory_datetime', type: 'datetime', label: 'Exit Factory date/time', group: 'Vessel / Container', headerBg: '#fef3c7', headerFg: '#78350f', editable: true, defaultHidden: true },
-  { key: 'fi_di_schedule', label: 'FI/DI schedule', group: 'Vessel / Container', headerBg: '#f1f5f9', headerFg: '#334155', editable: true, type: 'text', defaultHidden: true },
-  { key: 'actual_fi_date', label: 'Actual FI Date', group: 'Vessel / Container', headerBg: '#f1f5f9', headerFg: '#334155', editable: true, type: 'date', defaultHidden: true },
-  { key: 'inspection_status', label: 'Inspection Status', group: 'Vessel / Container', headerBg: '#f1f5f9', headerFg: '#334155', editable: true, type: 'text', defaultHidden: true },
-  { key: 'no_of_micro_pak', label: 'No. of Micro pak', group: 'Vessel / Container', headerBg: '#f1f5f9', headerFg: '#334155', editable: true, type: 'number', decimals: 0, align: 'right', defaultHidden: true },
+  { key: 'rtd', label: 'Requested ready date (RTD)', group: 'date', align: 'center', editable: true, type: 'date' },
+  { key: 'swed', label: 'Ship Window End Date', group: 'date', align: 'center', editable: true, type: 'date' },
+  { key: 'est_crd_in_vb', label: 'Est Cargo Ready date in VB', group: 'date', align: 'center', editable: true, type: 'date' },
+  { key: 'actual_ship_date', label: 'Actual Ship Date', group: 'date', align: 'center', editable: true, type: 'date' },
+
+  { key: 'unit_price_usd', label: 'Unit price (usd)', group: 'finance', align: 'right', editable: true, type: 'number', decimals: 2 },
+  { key: 'total_fob_amount', label: 'Total FOB amount', group: 'finance', align: 'right', editable: false, type: 'number', decimals: 2 },
+  { key: 'extra_cost_usd', label: 'Extra cost (usd)', group: 'finance', align: 'right', editable: true, type: 'number', decimals: 2 },
+  { key: 'nexus_invoice_amount', label: 'Nexus invoice amount (usd)', group: 'finance', align: 'right', editable: false, type: 'number', decimals: 2 },
+  { key: 'hts_code', label: 'HTS Code', group: 'finance', align: 'center', editable: true },
+  { key: 'po_category', label: 'PO Category', group: 'finance', align: 'center', editable: true },
+  { key: 'season', label: 'Season', group: 'finance', align: 'center', editable: true },
+  { key: 'vendor_name', label: 'Vendor name', group: 'finance', align: 'center', editable: true },
+  { key: 'buyer_name', label: 'Buyer Name', group: 'finance', align: 'center', editable: true },
+  { key: 'final_destination_nxs', label: 'Final Destination_Nxs', group: 'finance', align: 'center', editable: true },
+
+  { key: 'vessel_flight_no', label: 'Vessel or Flight no.', group: 'vessel', align: 'center', editable: true },
+  { key: 'vessel_etd', label: 'Vessel or Flight ETD', group: 'vessel', align: 'center', editable: true, type: 'date' },
+  { key: 'vessel_atd', label: 'Vessel or Flight ATD (Departed)', group: 'vessel', align: 'center', editable: true, type: 'date' },
+  { key: 'container_no', label: 'Container No.', group: 'vessel', align: 'center', editable: true },
+  { key: 'seal_no', label: 'Seal No.', group: 'vessel', align: 'center', editable: true },
+  { key: 'place_of_delivery', label: 'Place of Delivery', group: 'vessel', align: 'center', editable: true },
+  { key: 'final_destination', label: 'Final Destination', group: 'vessel', align: 'center', editable: true },
+  { key: 'si_vgm_cutoff', label: 'SI/VGM cut-off date/time', group: 'vessel', align: 'center', editable: true, type: 'datetime' },
+  { key: 'place_of_cfs_cy', label: 'Place of CFS/CY drop off', group: 'vessel', align: 'center', editable: true },
+  { key: 'cfs_cy_cutoff', label: 'CFS/CY Cut-off date/time', group: 'vessel', align: 'center', editable: true, type: 'datetime' },
+  { key: 'exit_factory_datetime', label: 'Exit Factory date/time', group: 'vessel', align: 'center', editable: true, type: 'datetime' },
+  { key: 'fi_di_schedule', label: 'FI/DI schedule', group: 'vessel', align: 'center', editable: true },
+  { key: 'actual_fi_date', label: 'Actual FI Date', group: 'vessel', align: 'center', editable: true, type: 'date' },
+  { key: 'inspection_status', label: 'Inspection Status', group: 'vessel', align: 'center', editable: true },
+  { key: 'no_of_micro_pak', label: 'No. of Micro pak (strip)', group: 'vessel', align: 'right', editable: true, type: 'number', decimals: 0 },
 ];
 
-const COLS_STORAGE_KEY = 'wsv_load_plan_custom_cols_v2';
-const STATE_STORAGE_KEY = 'wsv_load_plan_persisted_state_v1';
+const STORAGE_KEY = 'wsv_load_plan_state_v1';
+const BLANKS_TOKEN = '__BLANK__';
 
-interface PendingImportConfirm {
-  fileName: string;
-  rows: LoadPlanRow[];
-  importedHeaders: ImportedHeaderInfo[];
-  schemaCheck: LoadPlanSchemaCheck;
+function recalcRow(r: LoadPlanRow): LoadPlanRow {
+  const swedMonth = calcSwedMonth(r.swed);
+  const deadline = calcDeadlineBooking(r.swed);
+  const vbWarn = calcVbWarning(deadline, r.vendor_booking_no);
+  const qty = Number(r.quantity_prs) || 0;
+  const price = Number(r.unit_price_usd) || 0;
+  const extra = Number(r.extra_cost_usd) || 0;
+  const fob = Math.round(qty * price * 100) / 100;
+  const nxsAmt = Math.round((fob + extra) * 100) / 100;
+  const nw = r.nw_kgs !== null && r.nw_kgs !== undefined ? Math.round(Number(r.nw_kgs) * 100) / 100 : null;
+  const gw = r.gw_kgs !== null && r.gw_kgs !== undefined ? Math.round(Number(r.gw_kgs) * 100) / 100 : null;
+  const cbm = r.cbm !== null && r.cbm !== undefined ? Math.round(Number(r.cbm) * 1000) / 1000 : null;
+
+  return {
+    ...r,
+    swed_month: swedMonth,
+    deadline_booking: deadline,
+    vb_status_warning: vbWarn,
+    total_fob_amount: fob,
+    nexus_invoice_amount: nxsAmt,
+    nw_kgs: nw,
+    gw_kgs: gw,
+    cbm,
+  };
 }
 
-function buildColumnsFromImportedHeaders(importedHeaders: ImportedHeaderInfo[]): ColDef[] {
-  const baseByKey = new Map<keyof LoadPlanRow, ColDef>();
-  for (const c of BASE_COLS) {
-    baseByKey.set(c.key, c);
+function formatCellValue(val: unknown, col: ColumnDef): string {
+  if (val === null || val === undefined || val === '') return '';
+  if (col.type === 'date') return formatDateDisplay(String(val));
+  if (col.type === 'datetime') return formatDateTimeDisplay(String(val));
+  if (col.type === 'number') {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return '';
+    const dec = col.decimals ?? 0;
+    return num.toLocaleString('en-US', {
+      minimumFractionDigits: dec,
+      maximumFractionDigits: dec,
+    });
   }
+  return String(val);
+}
 
-  const ordered: ColDef[] = [];
-  const usedKeys = new Set<keyof LoadPlanRow>();
-
-  for (const h of importedHeaders) {
-    if (!h.rawHeader) continue;
-    if (h.mappedField && baseByKey.has(h.mappedField)) {
-      const base = baseByKey.get(h.mappedField)!;
-      ordered.push({
-        ...base,
-        label: h.rawHeader,
-      });
-      usedKeys.add(h.mappedField);
-    }
-  }
-
-  // Giữ các cột còn lại của BASE_COLS nếu file import không có (hoặc ẩn đi nếu cần)
-  for (const base of BASE_COLS) {
-    if (!usedKeys.has(base.key)) {
-      ordered.push({
-        ...base,
-        defaultHidden: true,
-      });
-    }
-  }
-
-  return ordered.length > 0 ? ordered : BASE_COLS;
+function rawFilterToken(val: unknown, col: ColumnDef): string {
+  if (val === null || val === undefined || String(val).trim() === '') return BLANKS_TOKEN;
+  const disp = formatCellValue(val, col);
+  return disp.trim() === '' ? BLANKS_TOKEN : disp;
 }
 
 export default function LoadPlanPage() {
-  const fileRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<LoadPlanRow[]>([]);
-  const [columns, setColumns] = useState<ColDef[]>(BASE_COLS);
   const [baselineHeaders, setBaselineHeaders] = useState<ImportedHeaderInfo[] | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string;
+    sheetName: string;
+    rows: LoadPlanRow[];
+    schemaCheck: LoadPlanSchemaCheck;
+  } | null>(null);
+  const [searchText, setSearchText] = useState('');
+  const [columnFilters, setColumnFilters] = useState<Record<string, string[]>>({});
+  const [openFilterCol, setOpenFilterCol] = useState<string | null>(null);
+  const [filterSearchQuery, setFilterSearchQuery] = useState('');
+  const [draftSelectedTokens, setDraftSelectedTokens] = useState<string[]>([]);
+
+  const [showInvoiceCols, setShowInvoiceCols] = useState(true);
+  const [hiddenCols, setHiddenCols] = useState<string[]>([]);
+  const [showColumnMenu, setShowColumnMenu] = useState(false);
+  const [poPasteText, setPoPasteText] = useState('');
+  const [poFilterList, setPoFilterList] = useState<string[] | null>(null);
+  const [editingCell, setEditingCell] = useState<{ rowIdx: number; key: keyof LoadPlanRow } | null>(null);
+  const [editValue, setEditValue] = useState('');
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [monthFilter, setMonthFilter] = useState('ALL');
-  const [equipFilter, setEquipFilter] = useState('ALL');
-  const [countryFilter, setCountryFilter] = useState('ALL');
-  const [onlySelectedPo, setOnlySelectedPo] = useState(false);
-  const [pastedPoSet, setPastedPoSet] = useState<Set<string>>(new Set());
-  const [showPasteModal, setShowPasteModal] = useState(false);
-  const [pasteText, setPasteText] = useState('');
-  const [showColModal, setShowColModal] = useState(false);
+  const [selectedInvoiceModal, setSelectedInvoiceModal] = useState<{
+    invoiceNumber: string;
+    invoiceRows: LoadPlanRow[];
+  } | null>(null);
 
-  const [pendingConfirm, setPendingConfirm] = useState<PendingImportConfirm | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const filterPopoverRef = useRef<HTMLDivElement>(null);
 
-  const [hiddenCols, setHiddenCols] = useState<Set<string>>(() => {
-    const def = new Set<string>();
-    for (const c of BASE_COLS) if (c.defaultHidden) def.add(c.key);
-    return def;
-  });
-
-  // Khôi phục toàn bộ dữ liệu Load Plan, thứ tự cột/header và cấu hình ẩn/hiện cột khi reload trang
   useEffect(() => {
     try {
-      const savedStateRaw = localStorage.getItem(STATE_STORAGE_KEY);
-      if (savedStateRaw) {
-        const parsed = JSON.parse(savedStateRaw);
-        if (Array.isArray(parsed.rows)) setRows(parsed.rows);
-        if (Array.isArray(parsed.columns) && parsed.columns.length > 0) setColumns(parsed.columns);
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.rows)) setRows(parsed.rows.map(recalcRow));
         if (Array.isArray(parsed.baselineHeaders)) setBaselineHeaders(parsed.baselineHeaders);
-        if (typeof parsed.search === 'string') setSearch(parsed.search);
-        if (typeof parsed.statusFilter === 'string') setStatusFilter(parsed.statusFilter);
-        if (typeof parsed.monthFilter === 'string') setMonthFilter(parsed.monthFilter);
-        if (typeof parsed.equipFilter === 'string') setEquipFilter(parsed.equipFilter);
-        if (typeof parsed.countryFilter === 'string') setCountryFilter(parsed.countryFilter);
-        if (typeof parsed.onlySelectedPo === 'boolean') setOnlySelectedPo(parsed.onlySelectedPo);
-        if (Array.isArray(parsed.pastedPoList)) setPastedPoSet(new Set(parsed.pastedPoList));
-      }
-
-      const savedColsRaw = localStorage.getItem(COLS_STORAGE_KEY);
-      if (savedColsRaw) {
-        const arr = JSON.parse(savedColsRaw);
-        if (Array.isArray(arr)) setHiddenCols(new Set(arr));
+        if (typeof parsed.showInvoiceCols === 'boolean') setShowInvoiceCols(parsed.showInvoiceCols);
+        if (Array.isArray(parsed.hiddenCols)) setHiddenCols(parsed.hiddenCols);
+        if (parsed.columnFilters && typeof parsed.columnFilters === 'object') {
+          setColumnFilters(parsed.columnFilters);
+        }
+        if (Array.isArray(parsed.poFilterList)) setPoFilterList(parsed.poFilterList);
+        if (typeof parsed.searchText === 'string') setSearchText(parsed.searchText);
       }
     } catch {
       // ignore storage errors
@@ -224,774 +214,948 @@ export default function LoadPlanPage() {
     }
   }, []);
 
-  // Tự động lưu dữ liệu Load Plan & cấu trúc cột mỗi khi thay đổi
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(
-        STATE_STORAGE_KEY,
+      window.localStorage.setItem(
+        STORAGE_KEY,
         JSON.stringify({
           rows,
-          columns,
           baselineHeaders,
-          search,
-          statusFilter,
-          monthFilter,
-          equipFilter,
-          countryFilter,
-          onlySelectedPo,
-          pastedPoList: Array.from(pastedPoSet),
+          showInvoiceCols,
+          hiddenCols,
+          columnFilters,
+          poFilterList,
+          searchText,
         })
       );
     } catch {
-      // ignore quota/storage errors
-    }
-  }, [
-    hydrated,
-    rows,
-    columns,
-    baselineHeaders,
-    search,
-    statusFilter,
-    monthFilter,
-    equipFilter,
-    countryFilter,
-    onlySelectedPo,
-    pastedPoSet,
-  ]);
-
-  const saveHiddenCols = (next: Set<string>) => {
-    setHiddenCols(next);
-    try {
-      localStorage.setItem(COLS_STORAGE_KEY, JSON.stringify(Array.from(next)));
-    } catch {
       // ignore storage errors
     }
-  };
+  }, [hydrated, rows, baselineHeaders, showInvoiceCols, hiddenCols, columnFilters, poFilterList, searchText]);
 
-  const [editingCell, setEditingCell] = useState<{ rowIdx: number; key: EditableField } | null>(null);
-  const [draftVal, setDraftVal] = useState('');
-  const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const commitImportedData = (
-    fileName: string,
-    parsedRows: LoadPlanRow[],
-    importedHeaders: ImportedHeaderInfo[]
-  ) => {
-    const nextCols = buildColumnsFromImportedHeaders(importedHeaders);
-    setRows(parsedRows);
-    setColumns(nextCols);
-    setBaselineHeaders(importedHeaders);
-    setPastedPoSet(new Set());
-    setOnlySelectedPo(false);
-
-    // Tự động hiện các cột có trong file import (trừ khi đã ẩn thủ công trước đó)
-    const visibleKeys = new Set(
-      nextCols.filter((c) => c.mappedField !== undefined).map((c) => c.key)
-    );
-    const importedFieldKeys = new Set(
-      importedHeaders.map((h) => h.mappedField).filter((k): k is keyof LoadPlanRow => Boolean(k))
-    );
-    setHiddenCols((prev) => {
-      const updated = new Set(prev);
-      for (const k of importedFieldKeys) {
-        updated.delete(k);
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (filterPopoverRef.current && !filterPopoverRef.current.contains(e.target as Node)) {
+        setOpenFilterCol(null);
       }
-      void visibleKeys;
-      try {
-        localStorage.setItem(COLS_STORAGE_KEY, JSON.stringify(Array.from(updated)));
-      } catch {
-        // ignore
+    };
+    if (openFilterCol) {
+      document.addEventListener('mousedown', onDocClick);
+    }
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [openFilterCol]);
+
+  const visibleColumns = useMemo(() => {
+    return COLUMNS.filter((c) => {
+      if (!showInvoiceCols && c.group === 'invoice') return false;
+      if (hiddenCols.includes(c.key)) return false;
+      return true;
+    });
+  }, [showInvoiceCols, hiddenCols]);
+
+  const frozenLeftCols = useMemo(() => {
+    const idx = visibleColumns.findIndex((c) => c.key === 'color_description');
+    if (idx === -1) return visibleColumns.slice(0, 4);
+    return visibleColumns.slice(0, idx + 1);
+  }, [visibleColumns]);
+
+  const scrollableCols = useMemo(() => {
+    const frozenKeys = new Set(frozenLeftCols.map((c) => c.key));
+    return visibleColumns.filter((c) => !frozenKeys.has(c.key));
+  }, [visibleColumns, frozenLeftCols]);
+
+  const colWidths = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const c of COLUMNS) {
+      let maxLen = c.label.length;
+      for (const r of rows) {
+        const txt = formatCellValue(r[c.key], c);
+        if (txt.length > maxLen) maxLen = txt.length;
       }
-      return updated;
+      map[c.key] = Math.max(95, Math.min(maxLen * 8 + 38, 300));
+    }
+    return map;
+  }, [rows]);
+
+  const getUniqueTokensForCol = (targetKey: keyof LoadPlanRow): { token: string; label: string; count: number }[] => {
+    const colDef = COLUMNS.find((c) => c.key === targetKey);
+    if (!colDef) return [];
+
+    const baseFiltered = rows.filter((r) => {
+      if (poFilterList && poFilterList.length > 0) {
+        const fpo = (r.factory_po_number || '').toLowerCase();
+        const po = (r.po_number || '').toLowerCase();
+        const inv = (r.invoice_number || '').toLowerCase();
+        const ok = poFilterList.some((p) => fpo.includes(p) || po.includes(p) || inv.includes(p));
+        if (!ok) return false;
+      }
+      if (searchText.trim()) {
+        const q = searchText.trim().toLowerCase();
+        const hit = Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(q));
+        if (!hit) return false;
+      }
+      for (const [k, allowed] of Object.entries(columnFilters)) {
+        if (k === targetKey) continue;
+        if (!allowed || allowed.length === 0) continue;
+        const cObj = COLUMNS.find((item) => item.key === k);
+        if (!cObj) continue;
+        const tok = rawFilterToken(r[cObj.key], cObj);
+        if (!allowed.includes(tok)) return false;
+      }
+      return true;
     });
 
-    setMessage({
-      type: 'ok',
-      text: `Đã import ${parsedRows.length} PO từ "${fileName}" theo đúng cấu trúc cột của file.`,
-    });
+    const counter = new Map<string, { label: string; count: number }>();
+    for (const r of baseFiltered) {
+      const tok = rawFilterToken(r[targetKey], colDef);
+      const label = tok === BLANKS_TOKEN ? '(Trống / Blank)' : tok;
+      const cur = counter.get(tok);
+      if (cur) cur.count += 1;
+      else counter.set(tok, { label, count: 1 });
+    }
+
+    return Array.from(counter.entries())
+      .map(([token, info]) => ({ token, label: info.label, count: info.count }))
+      .sort((a, b) => {
+        if (a.token === BLANKS_TOKEN) return 1;
+        if (b.token === BLANKS_TOKEN) return -1;
+        return a.label.localeCompare(b.label, 'vi', { numeric: true });
+      });
   };
 
-  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setLoading(true);
-    setMessage(null);
+  const openColumnFilter = (colKey: keyof LoadPlanRow) => {
+    if (openFilterCol === colKey) {
+      setOpenFilterCol(null);
+      return;
+    }
+    const items = getUniqueTokensForCol(colKey);
+    const active = columnFilters[colKey];
+    setOpenFilterCol(colKey);
+    setFilterSearchQuery('');
+    setDraftSelectedTokens(active && active.length > 0 ? active : items.map((i) => i.token));
+  };
+
+  const applyColumnFilter = (colKey: keyof LoadPlanRow) => {
+    const allTokens = getUniqueTokensForCol(colKey).map((i) => i.token);
+    if (draftSelectedTokens.length === 0 || draftSelectedTokens.length === allTokens.length) {
+      setColumnFilters((prev) => {
+        const next = { ...prev };
+        delete next[colKey];
+        return next;
+      });
+    } else {
+      setColumnFilters((prev) => ({ ...prev, [colKey]: draftSelectedTokens }));
+    }
+    setOpenFilterCol(null);
+  };
+
+  const clearSingleColumnFilter = (colKey: keyof LoadPlanRow) => {
+    setColumnFilters((prev) => {
+      const next = { ...prev };
+      delete next[colKey];
+      return next;
+    });
+    if (openFilterCol === colKey) setOpenFilterCol(null);
+  };
+
+  const filteredRows = useMemo(() => {
+    return rows.filter((r) => {
+      if (poFilterList && poFilterList.length > 0) {
+        const fpo = (r.factory_po_number || '').toLowerCase();
+        const po = (r.po_number || '').toLowerCase();
+        const inv = (r.invoice_number || '').toLowerCase();
+        const ok = poFilterList.some((p) => fpo.includes(p) || po.includes(p) || inv.includes(p));
+        if (!ok) return false;
+      }
+      if (searchText.trim()) {
+        const q = searchText.trim().toLowerCase();
+        const hit = Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(q));
+        if (!hit) return false;
+      }
+      for (const [k, allowed] of Object.entries(columnFilters)) {
+        if (!allowed || allowed.length === 0) continue;
+        const cObj = COLUMNS.find((item) => item.key === k);
+        if (!cObj) continue;
+        const tok = rawFilterToken(r[cObj.key], cObj);
+        if (!allowed.includes(tok)) return false;
+      }
+      return true;
+    });
+  }, [rows, poFilterList, searchText, columnFilters]);
+
+  const activeFilterCount = useMemo(() => {
+    return Object.values(columnFilters).filter((v) => Array.isArray(v) && v.length > 0).length;
+  }, [columnFilters]);
+
+  const handleSyncToShippingSummary = (targetRows: LoadPlanRow[], autoNotify = true) => {
+    let existingSummary: Array<{
+      factoryPoNumber?: string | null;
+      quantityPrs?: number | null;
+      invoiceNumber?: string | null;
+    }> = [];
     try {
-      const result = await parseFinalLoadPlanWithSchema(file, baselineHeaders);
-      if (result.rows.length === 0) {
-        setMessage({ type: 'err', text: 'Không tìm thấy dòng PO hợp lệ trong file Load Plan.' });
-      } else if (result.schemaCheck.hasChanges) {
-        setPendingConfirm({
+      const raw = window.localStorage.getItem('wsv_shipping_summary_rows_v1');
+      if (raw) existingSummary = JSON.parse(raw);
+    } catch {
+      existingSummary = [];
+    }
+
+    const res = syncInvoicesToShippingSummary(targetRows, existingSummary);
+    if (autoNotify) {
+      setStatusMsg(
+        `Đã đồng bộ Invoice sang Shipping Summary (khóa Factory PO + Quantity): khớp ${res.matchedCount} dòng, cập nhật ${res.updatedInvoicesCount} số Invoice.`
+      );
+    }
+    return res;
+  };
+
+  const commitImportRows = (
+    incomingRows: LoadPlanRow[],
+    headers: ImportedHeaderInfo[],
+    fileName: string
+  ) => {
+    const normalized = incomingRows.map((r, i) =>
+      recalcRow({ ...r, id: r.id || `${r.factory_po_number}-${i}` })
+    );
+    setRows(normalized);
+    setBaselineHeaders(headers);
+    setColumnFilters({});
+    setPendingImport(null);
+    const syncRes = handleSyncToShippingSummary(normalized, false);
+    setStatusMsg(
+      `Đã nạp ${normalized.length} dòng từ "${fileName}" & đồng bộ ${syncRes.matchedCount} dòng Invoice sang Shipping Summary.`
+    );
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = await parseFinalLoadPlanWithSchema(file, baselineHeaders);
+      if (baselineHeaders && parsed.schemaCheck.hasChanges) {
+        setPendingImport({
           fileName: file.name,
-          rows: result.rows,
-          importedHeaders: result.importedHeaders,
-          schemaCheck: result.schemaCheck,
+          sheetName: parsed.sheetName,
+          rows: parsed.rows,
+          schemaCheck: parsed.schemaCheck,
         });
       } else {
-        commitImportedData(file.name, result.rows, result.importedHeaders);
+        commitImportRows(parsed.rows, parsed.importedHeaders, file.name);
       }
     } catch (err) {
-      setMessage({ type: 'err', text: err instanceof Error ? err.message : 'Lỗi đọc file Load Plan.' });
-    } finally {
-      setLoading(false);
-      e.target.value = '';
+      setStatusMsg(`Lỗi đọc file Load Plan: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
-  const applyPastePoList = () => {
-    const tokens = pasteText
-      .split(/[\s,;\t\r\n]+/)
-      .map((s) => s.trim().toUpperCase())
+  const handleApplyPoPaste = () => {
+    const tokens = poPasteText
+      .split(/[\r\n,;|\t]+/)
+      .map((s) => s.trim().toLowerCase())
       .filter(Boolean);
-    const set = new Set(tokens);
-    setPastedPoSet(set);
-    setOnlySelectedPo(set.size > 0);
-    setShowPasteModal(false);
-    setMessage({
-      type: 'ok',
-      text: set.size > 0
-        ? `Đã áp dụng danh sách ${set.size} mã PO. Đang lọc theo danh sách PO đã dán.`
-        : 'Đã xóa bộ lọc Paste PO list.',
-    });
+    if (tokens.length === 0) {
+      setPoFilterList(null);
+      setStatusMsg('Đã xóa bộ lọc danh sách PO/Invoice.');
+      return;
+    }
+    setPoFilterList(tokens);
+    setStatusMsg(`Đang lọc theo ${tokens.length} mã PO/Invoice.`);
   };
 
-  const commitEdit = (rowIdx: number, key: EditableField, raw: string) => {
+  const startEdit = (rowIdx: number, col: ColumnDef) => {
+    if (!col.editable || col.lockedKey) return;
+    const r = filteredRows[rowIdx];
+    if (!r) return;
+    setEditingCell({ rowIdx, key: col.key });
+    setEditValue(r[col.key] === null || r[col.key] === undefined ? '' : String(r[col.key]));
+  };
+
+  const commitEdit = () => {
+    if (!editingCell) return;
+    const { rowIdx, key } = editingCell;
+    const target = filteredRows[rowIdx];
+    const colDef = COLUMNS.find((c) => c.key === key);
+    if (!target || !colDef) {
+      setEditingCell(null);
+      return;
+    }
+
+    let nextRows: LoadPlanRow[] = [];
     setRows((prev) => {
-      const next = [...prev];
-      const cur = { ...next[rowIdx] };
-      const colMeta = columns.find((c) => c.key === key);
-
-      if (colMeta?.type === 'number') {
-        const cleaned = raw.replace(/,/g, '').trim();
-        const num = cleaned === '' ? 0 : Number(cleaned);
-        if (!Number.isFinite(num)) return prev;
-        if (key === 'nw_kgs' || key === 'gw_kgs') {
-          (cur[key] as number) = Math.round(num * 100) / 100;
-        } else if (key === 'cbm') {
-          (cur[key] as number) = Math.round(num * 1000) / 1000;
-        } else if (key === 'quantity_prs' || key === 'ctns' || key === 'no_of_micro_pak') {
-          (cur[key] as number) = Math.round(num);
-        } else {
-          (cur[key] as number) = Math.round(num * 100) / 100;
+      nextRows = prev.map((r) => {
+        if (r !== target) return r;
+        let parsedVal: unknown = editValue.trim() === '' ? null : editValue.trim();
+        if (colDef.type === 'number') {
+          const cleaned = editValue.replace(/,/g, '').trim();
+          parsedVal =
+            cleaned === ''
+              ? key === 'quantity_prs' || key === 'unit_price_usd' || key === 'extra_cost_usd'
+                ? 0
+                : null
+              : Number(cleaned);
         }
-      } else {
-        const trimmed = raw.trim();
-        (cur[key] as string | null) = trimmed === '' ? null : trimmed;
-      }
-
-      if (key === 'swed') {
-        cur.swed_month = calcSwedMonth(cur.swed);
-        cur.deadline_booking = calcDeadlineBooking(cur.swed);
-        cur.vb_status_warning = calcVbWarning(cur.deadline_booking, cur.vendor_booking_no);
-      }
-      if (key === 'vendor_booking_no') {
-        cur.vb_status_warning = calcVbWarning(cur.deadline_booking, cur.vendor_booking_no);
-      }
-      const fob = Math.round((cur.quantity_prs ?? 0) * (cur.unit_price_usd ?? 0) * 100) / 100;
-      const extra = cur.extra_cost_usd ?? 0;
-      cur.total_fob_amount = fob;
-      cur.nexus_invoice_amount = Math.round((fob + extra) * 100) / 100;
-
-      next[rowIdx] = cur;
-      return next;
+        return recalcRow({ ...r, [key]: parsedVal });
+      });
+      return nextRows;
     });
+
+    if (key === 'invoice_number' || key === 'quantity_prs') {
+      setTimeout(() => handleSyncToShippingSummary(nextRows, false), 0);
+    }
     setEditingCell(null);
   };
 
-  const months = useMemo(
-    () => Array.from(new Set(rows.map((r) => r.swed_month).filter(Boolean) as string[])).sort(),
-    [rows]
-  );
-  const statuses = useMemo(
-    () => Array.from(new Set(rows.map((r) => r.shipment_status).filter(Boolean) as string[])).sort(),
-    [rows]
-  );
-  const equips = useMemo(
-    () => Array.from(new Set(rows.map((r) => r.equip_type).filter(Boolean) as string[])).sort(),
-    [rows]
-  );
-  const countries = useMemo(
-    () => Array.from(new Set(rows.map((r) => r.destination_country).filter(Boolean) as string[])).sort(),
-    [rows]
-  );
+  const openInvoiceSummaryModal = (invoiceNo: string | null) => {
+    const inv = String(invoiceNo ?? '').trim();
+    if (!inv) return;
+    const matched = filteredRows.filter((r) => String(r.invoice_number ?? '').trim() === inv);
+    const list = matched.length > 0 ? matched : rows.filter((r) => String(r.invoice_number ?? '').trim() === inv);
+    setSelectedInvoiceModal({
+      invoiceNumber: inv,
+      invoiceRows: list,
+    });
+  };
 
-  const filteredWithIndex = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return rows
-      .map((row, originalIndex) => ({ row, originalIndex }))
-      .filter(({ row: r }) => {
-        if (onlySelectedPo && pastedPoSet.size > 0) {
-          const fpo = r.factory_po_number.toUpperCase();
-          const cpo = (r.po_number ?? '').toUpperCase();
-          if (!pastedPoSet.has(fpo) && !pastedPoSet.has(cpo)) return false;
-        }
-        if (monthFilter !== 'ALL' && r.swed_month !== monthFilter) return false;
-        if (statusFilter !== 'ALL' && r.shipment_status !== statusFilter) return false;
-        if (equipFilter !== 'ALL' && r.equip_type !== equipFilter) return false;
-        if (countryFilter !== 'ALL' && r.destination_country !== countryFilter) return false;
-        if (!q) return true;
-        return (
-          r.factory_po_number.toLowerCase().includes(q) ||
-          (r.po_number ?? '').toLowerCase().includes(q) ||
-          (r.invoice_number ?? '').toLowerCase().includes(q) ||
-          (r.destination_country ?? '').toLowerCase().includes(q) ||
-          (r.forwarder_name ?? '').toLowerCase().includes(q) ||
-          (r.equip_type ?? '').toLowerCase().includes(q) ||
-          (r.container_no ?? '').toLowerCase().includes(q)
-        );
-      });
-  }, [rows, search, monthFilter, statusFilter, equipFilter, countryFilter, onlySelectedPo, pastedPoSet]);
-
-  const filteredRows = useMemo(() => filteredWithIndex.map((x) => x.row), [filteredWithIndex]);
-
-  const visibleCols = useMemo(
-    () => columns.filter((c) => !hiddenCols.has(c.key)),
-    [columns, hiddenCols]
-  );
-
-  // Chiều rộng cột = chiều dài dữ liệu dài nhất + 15pt (~20px); tiêu đề dài sẽ tự xuống dòng
-  const colWidthsPx = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const col of visibleCols) {
-      let maxDataLen = 0;
-      for (const r of rows) {
-        const raw = r[col.key];
-        let disp = '';
-        if (col.type === 'datetime') disp = formatDateTimeDisplay(raw as string | null);
-        else if (col.type === 'date') disp = formatDateDisplay(raw as string | null);
-        else if (col.type === 'number' && typeof raw === 'number') {
-          disp = col.decimals === 0 ? raw.toLocaleString() : raw.toFixed(col.decimals ?? 2);
-        } else {
-          disp = raw === null || raw === undefined ? '' : String(raw);
-        }
-        if (disp.length > maxDataLen) maxDataLen = disp.length;
-      }
-      const dataWidth = Math.round(maxDataLen * 7 + 20);
-      map[col.key] = Math.max(64, Math.min(dataWidth, 260));
-    }
-    return map;
-  }, [visibleCols, rows]);
+  const exportSummaryXlsx = () => {
+    const ws = XLSX.utils.json_to_sheet(
+      filteredRows.map((r) => ({
+        'SWED month': r.swed_month ?? '',
+        'Invoice number': r.invoice_number ?? '',
+        'Invoice date': formatDateDisplay(r.invoice_date),
+        'PO Number': r.po_number ?? '',
+        'Factory PO Number': r.factory_po_number,
+        'Buyer Item Number': r.buyer_item_number ?? '',
+        'Color Description': r.color_description ?? '',
+        'Destination Country': r.destination_country ?? '',
+        'Warehouse Code': r.warehouse_code ?? '',
+        'Shipment method': r.shipment_method ?? '',
+        'Style Description': r.style_description ?? '',
+        Gender: r.gender ?? '',
+        'Order Type': r.order_type ?? '',
+        'Quantity (prs)': r.quantity_prs,
+        CTNS: r.ctns ?? '',
+        'N.W (kgs)': r.nw_kgs !== null ? Number(r.nw_kgs.toFixed(2)) : '',
+        'G.W (kgs)': r.gw_kgs !== null ? Number(r.gw_kgs.toFixed(2)) : '',
+        CBM: r.cbm !== null ? Number(r.cbm.toFixed(3)) : '',
+      }))
+    );
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Summary');
+    XLSX.writeFile(wb, `LoadPlan_Summary_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
 
   const totals = useMemo(() => {
     let prs = 0, ctns = 0, nw = 0, gw = 0, cbm = 0, fob = 0;
     for (const r of filteredRows) {
-      prs += r.quantity_prs ?? 0;
-      ctns += r.ctns ?? 0;
-      nw += r.nw_kgs ?? 0;
-      gw += r.gw_kgs ?? 0;
-      cbm += r.cbm ?? 0;
-      fob += r.total_fob_amount ?? 0;
+      prs += r.quantity_prs || 0;
+      ctns += r.ctns || 0;
+      nw += r.nw_kgs || 0;
+      gw += r.gw_kgs || 0;
+      cbm += r.cbm || 0;
+      fob += r.total_fob_amount || 0;
     }
     return { prs, ctns, nw, gw, cbm, fob };
   }, [filteredRows]);
 
-  const resetAllFilters = () => {
-    setSearch('');
-    setMonthFilter('ALL');
-    setStatusFilter('ALL');
-    setEquipFilter('ALL');
-    setCountryFilter('ALL');
-    setOnlySelectedPo(false);
-    setPastedPoSet(new Set());
-  };
+  const renderCellContent = (r: LoadPlanRow, col: ColumnDef, rowIdx: number) => {
+    const isEditing = editingCell?.rowIdx === rowIdx && editingCell?.key === col.key;
+    if (isEditing) {
+      return (
+        <input
+          type="text"
+          autoFocus
+          value={editValue}
+          onChange={(e) => setEditValue(e.target.value)}
+          onBlur={commitEdit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commitEdit();
+            if (e.key === 'Escape') setEditingCell(null);
+          }}
+          className="w-full px-1.5 py-0.5 text-xs bg-white border border-blue-500 rounded text-slate-900 focus:outline-none"
+        />
+      );
+    }
 
-  const renderCellValue = (r: LoadPlanRow, col: ColDef) => {
-    const v = r[col.key];
+    if (col.key === 'invoice_number') {
+      const invStr = r.invoice_number ? String(r.invoice_number) : '';
+      return invStr ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openInvoiceSummaryModal(invStr);
+          }}
+          title="Xem bảng tổng hợp lô hàng theo Invoice (khổ A4 ngang)"
+          className="text-blue-700 hover:text-blue-900 underline decoration-blue-400 font-semibold cursor-pointer"
+        >
+          {invStr}
+        </button>
+      ) : (
+        <span className="text-slate-400">—</span>
+      );
+    }
+
     if (col.key === 'vb_status_warning') {
-      const w = String(v ?? '');
-      const cls =
-        w === 'BOOKED' ? 'bg-emerald-100 text-emerald-800'
-        : w === 'OVERDUE' ? 'bg-red-100 text-red-800'
-        : w === 'URGENT' ? 'bg-amber-100 text-amber-900'
-        : w === 'WARNING' ? 'bg-yellow-100 text-yellow-900'
-        : 'bg-slate-100 text-slate-600';
-      return w ? <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${cls}`}>{w}</span> : '';
+      const st = String(r.vb_status_warning || '');
+      const badgeClass =
+        st === 'OVERDUE'
+          ? 'bg-red-100 text-red-800 border-red-300'
+          : st === 'URGENT'
+          ? 'bg-orange-100 text-orange-800 border-orange-300'
+          : st === 'WARNING'
+          ? 'bg-amber-100 text-amber-800 border-amber-300'
+          : st === 'BOOKED'
+          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+          : st === 'ON TRACK'
+          ? 'bg-sky-100 text-sky-800 border-sky-300'
+          : 'text-slate-400';
+      return st ? (
+        <span className={`inline-block px-2 py-0.5 text-[11px] font-semibold rounded border ${badgeClass}`}>
+          {st}
+        </span>
+      ) : (
+        ''
+      );
     }
-    if (col.type === 'datetime') return formatDateTimeDisplay(v as string | null);
-    if (col.type === 'date') return formatDateDisplay(v as string | null);
-    if (col.type === 'number') {
-      const n = v as number | null;
-      if (n === null || n === undefined) return '';
-      if (col.decimals === 0) return n.toLocaleString();
-      if (col.decimals === 2) return n.toFixed(2);
-      if (col.decimals === 3) return n.toFixed(3);
-      return String(n);
-    }
-    return v === null || v === undefined ? '' : String(v);
+
+    return formatCellValue(r[col.key], col);
   };
 
-  const groups: ColDef['group'][] = ['Booking / Docs', 'Order / Cargo', 'Schedule / Finance', 'Vessel / Container'];
+  const renderHeaderCell = (col: ColumnDef, isFrozen: boolean) => {
+    const isFiltered = Array.isArray(columnFilters[col.key]) && columnFilters[col.key].length > 0;
+    const isOpen = openFilterCol === col.key;
+    const bgClass =
+      col.group === 'invoice'
+        ? 'bg-amber-100/90 text-slate-900'
+        : isFrozen
+        ? 'bg-slate-200 text-slate-900'
+        : 'bg-slate-100 text-slate-900';
 
-  return (
-    <div className="p-4 md:p-5 space-y-3.5">
-      {/* Header & Action Buttons */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">3. Load Plan &amp; Reports</h1>
-          <p className="text-xs text-slate-500">
-            Cột động theo file import · Tự lưu khi reload · Click đúp sửa mọi ô (trừ <b>Factory PO</b>) · Độ rộng = dữ liệu dài nhất + 15pt.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <input ref={fileRef} type="file" accept=".xlsx,.xlsm" className="hidden" onChange={handleImport} />
+    return (
+      <th
+        key={col.key}
+        style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
+        className={`relative border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-none ${bgClass} ${
+          isFrozen ? 'sticky z-20' : ''
+        }`}
+      >
+        <div className="flex items-center justify-center gap-1 text-center">
+          <span className="whitespace-normal leading-tight text-center">{col.label}</span>
           <button
-            onClick={() => fileRef.current?.click()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium shadow-sm disabled:opacity-50"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            {loading ? 'Đang đọc...' : 'Import Load Plan'}
-          </button>
-
-          <button
-            onClick={() => setShowPasteModal(true)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border shadow-sm ${
-              onlySelectedPo && pastedPoSet.size > 0
-                ? 'bg-amber-500 text-white border-amber-600'
-                : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openColumnFilter(col.key);
+            }}
+            title={`Lọc cột ${col.label}`}
+            className={`shrink-0 inline-flex items-center justify-center w-5 h-5 rounded border text-[10px] transition ${
+              isFiltered
+                ? 'bg-blue-600 text-white border-blue-700'
+                : 'bg-white/80 text-slate-700 border-slate-300 hover:bg-blue-50'
             }`}
           >
-            <ClipboardPaste className="w-3.5 h-3.5" />
-            Paste PO list {pastedPoSet.size > 0 ? `(${pastedPoSet.size})` : ''}
-          </button>
-
-          <button
-            onClick={() => setShowColModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-medium shadow-sm"
-          >
-            <Columns3 className="w-3.5 h-3.5" />
-            Ẩn/Hiện cột ({visibleCols.length}/{columns.length})
-          </button>
-
-          <button
-            disabled={filteredRows.length === 0}
-            onClick={() => exportFinalLoadPlan(filteredRows)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium shadow-sm disabled:opacity-40"
-          >
-            <Download className="w-3.5 h-3.5" />
-            1. Load Plan
-          </button>
-
-          <button
-            disabled={filteredRows.length === 0}
-            onClick={() => exportShipmentReport(filteredRows)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium shadow-sm disabled:opacity-40"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            2. Report
-          </button>
-
-          <button
-            disabled={filteredRows.length === 0}
-            onClick={() => exportShipmentSchedule(filteredRows)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-medium shadow-sm disabled:opacity-40"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            3. Schedule
-          </button>
-
-          <button
-            disabled={filteredRows.length === 0}
-            onClick={() => exportWeeklyLoadingPlan(filteredRows)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium shadow-sm disabled:opacity-40"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            4. Weekly Plan
+            ▼
           </button>
         </div>
-      </div>
 
-      {message && (
-        <div
-          className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs border ${
-            message.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-red-50 border-red-200 text-red-800'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {message.type === 'ok' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
-            <span>{message.text}</span>
-          </div>
-          <button onClick={() => setMessage(null)} className="text-current opacity-60 hover:opacity-100">
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+        {isOpen && (
+          <div
+            ref={filterPopoverRef}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute left-1/2 -translate-x-1/2 top-full mt-1 z-50 w-64 bg-white border border-slate-300 rounded-lg shadow-xl p-2.5 text-left font-normal text-slate-800"
+          >
+            <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-200">
+              <span className="text-[11px] font-bold text-slate-700 truncate">{col.label}</span>
+              {isFiltered && (
+                <button
+                  type="button"
+                  onClick={() => clearSingleColumnFilter(col.key)}
+                  className="text-[11px] text-rose-600 hover:underline font-medium"
+                >
+                  Xóa lọc
+                </button>
+              )}
+            </div>
 
-      {/* Filter Bar */}
-      <div className="flex flex-wrap items-center gap-2 bg-white p-2.5 rounded-xl border border-slate-200 shadow-sm">
-        <div className="flex items-center gap-1 text-xs font-semibold text-slate-600 px-1">
-          <Filter className="w-3.5 h-3.5" />
-          Lọc:
-        </div>
-
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm Factory PO, PO, Invoice, Country, LSP, Equip, Cont..."
-            className="w-full pl-8 pr-2.5 py-1 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-
-        <select
-          value={monthFilter}
-          onChange={(e) => setMonthFilter(e.target.value)}
-          className="px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white"
-        >
-          <option value="ALL">SWED Month: Tất cả</option>
-          {months.map((m) => <option key={m} value={m}>{m}</option>)}
-        </select>
-
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white"
-        >
-          <option value="ALL">Status: Tất cả</option>
-          {statuses.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
-
-        <select
-          value={equipFilter}
-          onChange={(e) => setEquipFilter(e.target.value)}
-          className="px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white"
-        >
-          <option value="ALL">Equip: Tất cả</option>
-          {equips.map((eq) => <option key={eq} value={eq}>{eq}</option>)}
-        </select>
-
-        <select
-          value={countryFilter}
-          onChange={(e) => setCountryFilter(e.target.value)}
-          className="px-2 py-1 text-xs border border-slate-200 rounded-lg bg-white"
-        >
-          <option value="ALL">Country: Tất cả</option>
-          {countries.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-
-        {pastedPoSet.size > 0 && (
-          <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs cursor-pointer">
             <input
-              type="checkbox"
-              checked={onlySelectedPo}
-              onChange={(e) => setOnlySelectedPo(e.target.checked)}
+              type="text"
+              value={filterSearchQuery}
+              onChange={(e) => setFilterSearchQuery(e.target.value)}
+              placeholder="Tìm giá trị..."
+              className="w-full px-2 py-1 text-xs border border-slate-300 rounded mb-1.5 focus:outline-none focus:border-blue-500"
             />
-            Chỉ PO đã dán ({pastedPoSet.size})
-          </label>
+
+            <div className="flex items-center justify-between text-[11px] text-blue-700 mb-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const visibleTokens = getUniqueTokensForCol(col.key)
+                    .filter((i) => i.label.toLowerCase().includes(filterSearchQuery.trim().toLowerCase()))
+                    .map((i) => i.token);
+                  setDraftSelectedTokens((prev) => Array.from(new Set([...prev, ...visibleTokens])));
+                }}
+                className="hover:underline font-medium"
+              >
+                Chọn tất cả
+              </button>
+              <button
+                type="button"
+                onClick={() => setDraftSelectedTokens([])}
+                className="hover:underline text-slate-600"
+              >
+                Bỏ chọn
+              </button>
+            </div>
+
+            <div className="max-h-48 overflow-y-auto space-y-1 pr-0.5 border border-slate-100 rounded p-1 bg-slate-50">
+              {getUniqueTokensForCol(col.key)
+                .filter((item) =>
+                  item.label.toLowerCase().includes(filterSearchQuery.trim().toLowerCase())
+                )
+                .map((item) => {
+                  const checked = draftSelectedTokens.includes(item.token);
+                  return (
+                    <label
+                      key={item.token}
+                      className="flex items-center justify-between gap-2 text-xs px-1.5 py-1 rounded hover:bg-white cursor-pointer"
+                    >
+                      <span className="flex items-center gap-1.5 truncate">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setDraftSelectedTokens((prev) =>
+                                prev.includes(item.token) ? prev : [...prev, item.token]
+                              );
+                            } else {
+                              setDraftSelectedTokens((prev) => prev.filter((t) => t !== item.token));
+                            }
+                          }}
+                          className="rounded border-slate-300 text-blue-600"
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      <span className="text-[10px] text-slate-400 shrink-0">{item.count}</span>
+                    </label>
+                  );
+                })}
+            </div>
+
+            <div className="flex items-center justify-end gap-1.5 pt-2 mt-1.5 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setOpenFilterCol(null)}
+                className="px-2.5 py-1 text-xs rounded border border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                onClick={() => applyColumnFilter(col.key)}
+                className="px-2.5 py-1 text-xs rounded bg-blue-600 text-white font-medium hover:bg-blue-700"
+              >
+                Áp dụng
+              </button>
+            </div>
+          </div>
         )}
+      </th>
+    );
+  };
 
-        <button
-          onClick={resetAllFilters}
-          title="Xóa toàn bộ lọc"
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs text-slate-600"
-        >
-          <RotateCcw className="w-3 h-3" />
-          Reset lọc
-        </button>
-      </div>
+  return (
+    <div className="flex min-h-screen bg-slate-50 text-slate-900">
+      <Sidebar />
 
-      {/* Summary Totals Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-100/80 px-3 py-1.5 rounded-lg border border-slate-200 text-[11px] text-slate-700">
-        <div className="flex flex-wrap items-center gap-3">
-          <span>Hiển thị: <b>{filteredRows.length}</b> / {rows.length} PO</span>
-          <span>PRS: <b>{totals.prs.toLocaleString()}</b></span>
-          <span>CTNS: <b>{totals.ctns.toLocaleString()}</b></span>
-          <span>N.W: <b>{totals.nw.toFixed(2)}</b></span>
-          <span>G.W: <b>{totals.gw.toFixed(2)}</b></span>
-          <span>CBM: <b>{totals.cbm.toFixed(3)}</b></span>
-          <span>FOB: <b>{totals.fob.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></span>
-        </div>
-        <span className="text-[10px] text-slate-500">
-          Ô vàng <b>Factory PO Number</b> khóa không sửa · Nhấn <b>Enter</b> để lưu ô đang sửa
-        </span>
-      </div>
+      <main className="flex-1 min-w-0 p-4 md:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">Load Plan &amp; Shipment Reports</h1>
+            <p className="text-xs text-slate-500">
+              Bộ lọc từng cột như Excel, click Invoice xem bảng tổng hợp A4 ngang, xuất báo cáo chuẩn template &amp; đồng bộ Invoice sang Shipping Summary.
+            </p>
+          </div>
 
-      {/* Main Load Plan Table */}
-      <div className="bg-white rounded-xl border border-slate-300 shadow-sm overflow-auto max-h-[66vh]">
-        <table className="w-full text-[11px] border-collapse">
-          <thead className="sticky top-0 z-10">
-            <tr>
-              {visibleCols.map((col) => {
-                const w = colWidthsPx[col.key] ?? 96;
-                return (
-                  <th
-                    key={col.key}
-                    style={{
-                      backgroundColor: col.headerBg,
-                      color: col.headerFg,
-                      width: `${w}px`,
-                      minWidth: `${w}px`,
-                      maxWidth: `${w}px`,
-                    }}
-                    className="px-2 py-1.5 text-left font-semibold whitespace-normal break-words leading-tight align-bottom border-b border-r border-slate-300 select-none"
-                  >
-                    {col.label}
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {filteredWithIndex.length === 0 ? (
-              <tr>
-                <td colSpan={Math.max(visibleCols.length, 1)} className="px-4 py-12 text-center text-slate-400">
-                  Chưa có dữ liệu. Bấm <b>Import Load Plan</b> để nạp file mẫu vào.
-                </td>
-              </tr>
-            ) : (
-              filteredWithIndex.map(({ row: r, originalIndex }) => (
-                <tr key={`${r.factory_po_number}-${originalIndex}`} className="hover:brightness-[0.98]">
-                  {visibleCols.map((col) => {
-                    const isLockedFpo = col.key === 'factory_po_number';
-                    const isEditing =
-                      editingCell?.rowIdx === originalIndex && editingCell?.key === col.key;
-                    const bg = isEditing
-                      ? '#ffffff'
-                      : col.cellBg ?? '#ffffff';
-
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xls"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm"
+            >
+              Import Final Load Plan (.xlsx)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSyncToShippingSummary(rows, true)}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"
+            >
+              Đồng bộ Invoice → Shipping Summary
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowInvoiceCols((v) => !v)}
+              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
+            >
+              {showInvoiceCols ? 'Ẩn nhóm cột Invoice/Booking' : 'Hiện nhóm cột Invoice/Booking'}
+            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowColumnMenu((v) => !v)}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
+              >
+                Ẩn/Hiện cột ({COLUMNS.length - hiddenCols.length}/{COLUMNS.length})
+              </button>
+              {showColumnMenu && (
+                <div className="absolute right-0 mt-1 z-40 w-72 max-h-80 overflow-y-auto bg-white border border-slate-300 rounded-lg shadow-xl p-2.5">
+                  <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-200 text-xs">
+                    <span className="font-semibold">Tùy chọn cột hiển thị</span>
+                    <button
+                      type="button"
+                      onClick={() => setHiddenCols([])}
+                      className="text-blue-600 hover:underline"
+                    >
+                      Hiện tất cả
+                    </button>
+                  </div>
+                  {COLUMNS.map((c) => {
+                    const checked = !hiddenCols.includes(c.key);
                     return (
-                      <td
-                        key={col.key}
-                        style={{
-                          backgroundColor: bg,
-                          width: `${colWidthsPx[col.key] ?? 96}px`,
-                          minWidth: `${colWidthsPx[col.key] ?? 96}px`,
-                          maxWidth: `${colWidthsPx[col.key] ?? 96}px`,
-                        }}
-                        onDoubleClick={() => {
-                          if (!col.editable || isLockedFpo) return;
-                          const curVal = r[col.key];
-                          setEditingCell({ rowIdx: originalIndex, key: col.key as EditableField });
-                          setDraftVal(curVal === null || curVal === undefined ? '' : String(curVal));
-                        }}
-                        title={
-                          isLockedFpo
-                            ? 'Factory PO Number là khóa chính — không cho phép chỉnh sửa'
-                            : col.editable
-                            ? 'Click đúp để chỉnh sửa'
-                            : 'Trường tự động tính toán'
-                        }
-                        className={`px-2 py-1.5 whitespace-nowrap border-b border-r border-slate-200 ${
-                          col.align === 'right' ? 'text-right tabular-nums' : 'text-left'
-                        } ${isLockedFpo ? 'font-semibold text-amber-950 cursor-not-allowed' : col.editable ? 'cursor-cell' : 'text-slate-700'}`}
-                      >
-                        {isEditing ? (
-                          <input
-                            autoFocus
-                            value={draftVal}
-                            onChange={(e) => setDraftVal(e.target.value)}
-                            onBlur={() => commitEdit(originalIndex, col.key as EditableField, draftVal)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                commitEdit(originalIndex, col.key as EditableField, draftVal);
-                              } else if (e.key === 'Escape') {
-                                setEditingCell(null);
-                              }
-                            }}
-                            className="w-full min-w-[90px] px-1 py-0.5 text-[11px] bg-white text-slate-900 border border-blue-500 rounded focus:outline-none"
-                          />
-                        ) : (
-                          renderCellValue(r, col)
-                        )}
-                      </td>
+                      <label key={c.key} className="flex items-center gap-2 text-xs py-0.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setHiddenCols((prev) => prev.filter((k) => k !== c.key));
+                            } else {
+                              setHiddenCols((prev) => [...prev, c.key]);
+                            }
+                          }}
+                        />
+                        <span className="truncate">{c.label}</span>
+                      </label>
                     );
                   })}
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Modal Xác nhận khi file import có xáo trộn cột / thêm bớt cột / đổi tên header */}
-      {pendingConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-amber-300 shadow-xl w-full max-w-xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-amber-800">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <h2 className="text-sm font-bold">Phát hiện thay đổi cấu trúc cột trong file import</h2>
-              </div>
-              <button onClick={() => setPendingConfirm(null)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-600">
-              File <b>{pendingConfirm.fileName}</b> có thay đổi so với cấu trúc cột hiện tại:
-            </p>
-
-            <ul className="list-disc pl-5 space-y-1 text-xs text-slate-800 bg-amber-50/70 p-3 rounded-lg border border-amber-200">
-              {pendingConfirm.schemaCheck.summaryLines.map((line, i) => (
-                <li key={i}>{line}</li>
-              ))}
-            </ul>
-
-            <p className="text-[11px] text-slate-500">
-              Anh có muốn áp dụng thứ tự cột, header và dữ liệu mới từ file này không?
-            </p>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                onClick={() => setPendingConfirm(null)}
-                className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg hover:bg-slate-50"
-              >
-                Hủy import
-              </button>
-              <button
-                onClick={() => {
-                  const item = pendingConfirm;
-                  setPendingConfirm(null);
-                  commitImportedData(item.fileName, item.rows, item.importedHeaders);
-                }}
-                className="px-3.5 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
-              >
-                Xác nhận áp dụng cấu trúc mới
-              </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
-      )}
 
-      {/* Modal Paste PO List */}
-      {showPasteModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">Paste PO List (Factory PO hoặc Customer PO)</h2>
-              <button onClick={() => setShowPasteModal(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-slate-500">
-              Dán danh sách mã PO (mỗi mã một dòng, hoặc cách nhau bởi dấu phẩy, dấu cách, tab):
-            </p>
-            <textarea
-              rows={7}
-              value={pasteText}
-              onChange={(e) => setPasteText(e.target.value)}
-              placeholder={'WSV26050006\nWSV26050009A\nPO380059865'}
-              className="w-full p-2.5 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+        {/* Thanh xuất báo cáo chuẩn template */}
+        <div className="flex flex-wrap items-center gap-2 mb-3 p-2.5 bg-white border border-slate-200 rounded-xl shadow-xs">
+          <span className="text-xs font-semibold text-slate-600 mr-1">Xuất báo cáo chuẩn template:</span>
+          <button
+            type="button"
+            onClick={() => exportFinalLoadPlan(filteredRows)}
+            className="px-2.5 py-1 text-xs font-medium rounded-md bg-emerald-600 text-white hover:bg-emerald-700"
+          >
+            Final Load Plan (.xlsx)
+          </button>
+          <button
+            type="button"
+            onClick={() => exportShipmentReport(filteredRows)}
+            className="px-2.5 py-1 text-xs font-medium rounded-md bg-amber-500 text-slate-950 font-semibold hover:bg-amber-600"
+          >
+            01. Shipment report
+          </button>
+          <button
+            type="button"
+            onClick={() => exportShipmentSchedule(filteredRows)}
+            className="px-2.5 py-1 text-xs font-medium rounded-md bg-teal-600 text-white hover:bg-teal-700"
+          >
+            02. Shipment schedule
+          </button>
+          <button
+            type="button"
+            onClick={() => exportWeeklyLoadingPlan(filteredRows)}
+            className="px-2.5 py-1 text-xs font-medium rounded-md bg-cyan-700 text-white hover:bg-cyan-800"
+          >
+            03. Weekly loading plan
+          </button>
+          <button
+            type="button"
+            onClick={exportSummaryXlsx}
+            className="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100"
+          >
+            Summary (.xlsx)
+          </button>
+        </div>
+
+        {/* Bộ lọc tìm kiếm nhanh & dán danh sách PO */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-3">
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-2.5 flex items-center gap-2">
+            <input
+              type="text"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Tìm nhanh theo Invoice, PO, Factory PO, Style, Container..."
+              className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
             />
-            <div className="flex items-center justify-between pt-1">
+            {(searchText || activeFilterCount > 0 || poFilterList) && (
               <button
+                type="button"
                 onClick={() => {
-                  setPasteText('');
-                  setPastedPoSet(new Set());
-                  setOnlySelectedPo(false);
-                  setShowPasteModal(false);
+                  setSearchText('');
+                  setColumnFilters({});
+                  setPoFilterList(null);
+                  setPoPasteText('');
                 }}
-                className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg"
+                className="px-2.5 py-1 text-xs font-medium rounded-md bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 shrink-0"
               >
-                Xóa danh sách PO
+                Xóa mọi lọc ({activeFilterCount + (poFilterList ? 1 : 0)})
               </button>
-              <div className="flex items-center gap-2">
+            )}
+          </div>
+
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-2.5 flex items-center gap-2">
+            <input
+              type="text"
+              value={poPasteText}
+              onChange={(e) => setPoPasteText(e.target.value)}
+              placeholder="Dán danh sách Factory PO / PO / Invoice (cách nhau bởi dấu phẩy, xuống dòng, tab)..."
+              className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
+            />
+            <button
+              type="button"
+              onClick={handleApplyPoPaste}
+              className="px-3 py-1 text-xs font-semibold rounded-md bg-slate-800 text-white hover:bg-slate-900 shrink-0"
+            >
+              Lọc PO
+            </button>
+          </div>
+        </div>
+
+        {statusMsg && (
+          <div className="mb-3 px-3 py-2 text-xs rounded-lg bg-blue-50 border border-blue-200 text-blue-900 flex items-center justify-between">
+            <span>{statusMsg}</span>
+            <button type="button" onClick={() => setStatusMsg(null)} className="text-blue-600 hover:underline ml-3">
+              Đóng
+            </button>
+          </div>
+        )}
+
+        {/* Thanh tổng hợp số liệu */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-3">
+          <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+            <div className="text-[11px] text-slate-500">Số dòng hiển thị</div>
+            <div className="text-base font-bold text-slate-900">{filteredRows.length}</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+            <div className="text-[11px] text-slate-500">Tổng PRS</div>
+            <div className="text-base font-bold text-slate-900">{totals.prs.toLocaleString('en-US')}</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+            <div className="text-[11px] text-slate-500">Tổng CTNS</div>
+            <div className="text-base font-bold text-slate-900">{totals.ctns.toLocaleString('en-US')}</div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+            <div className="text-[11px] text-slate-500">Tổng N.W (kgs)</div>
+            <div className="text-base font-bold text-slate-900">
+              {totals.nw.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+            <div className="text-[11px] text-slate-500">Tổng CBM</div>
+            <div className="text-base font-bold text-slate-900">
+              {totals.cbm.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
+            </div>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+            <div className="text-[11px] text-slate-500">Tổng FOB (USD)</div>
+            <div className="text-base font-bold text-emerald-700">
+              {totals.fob.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </div>
+          </div>
+        </div>
+
+        {/* Bảng Load Plan */}
+        <div className="bg-white border border-slate-300 rounded-xl shadow-xs overflow-x-auto max-h-[68vh]">
+          <table className="border-collapse w-max text-xs">
+            <thead className="sticky top-0 z-30">
+              <tr>
+                {frozenLeftCols.map((col) => renderHeaderCell(col, true))}
+                {scrollableCols.map((col) => renderHeaderCell(col, false))}
+              </tr>
+            </thead>
+            <tbody>
+              {filteredRows.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={visibleColumns.length || 1}
+                    className="py-10 text-center text-slate-500 border border-slate-200"
+                  >
+                    Chưa có dữ liệu Load Plan hoặc không có dòng nào khớp bộ lọc.
+                  </td>
+                </tr>
+              ) : (
+                filteredRows.map((r, rIdx) => (
+                  <tr key={r.id || `${r.factory_po_number}-${rIdx}`} className="hover:bg-blue-50/40">
+                    {frozenLeftCols.map((col) => {
+                      const alignClass =
+                        col.align === 'right' ? 'text-right' : col.align === 'left' ? 'text-left' : 'text-center';
+                      return (
+                        <td
+                          key={col.key}
+                          onClick={() => startEdit(rIdx, col)}
+                          style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
+                          className={`sticky z-10 bg-white border border-slate-200 px-2 py-1.5 whitespace-nowrap ${alignClass} ${
+                            col.editable && !col.lockedKey ? 'cursor-text' : ''
+                          }`}
+                        >
+                          {renderCellContent(r, col, rIdx)}
+                        </td>
+                      );
+                    })}
+                    {scrollableCols.map((col) => {
+                      const alignClass =
+                        col.align === 'right' ? 'text-right' : col.align === 'left' ? 'text-left' : 'text-center';
+                      return (
+                        <td
+                          key={col.key}
+                          onClick={() => startEdit(rIdx, col)}
+                          style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
+                          className={`border border-slate-200 px-2 py-1.5 whitespace-nowrap ${alignClass} ${
+                            col.editable && !col.lockedKey ? 'cursor-text' : ''
+                          }`}
+                        >
+                          {renderCellContent(r, col, rIdx)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Xác nhận thay đổi cấu trúc cột khi import */}
+        {pendingImport && (
+          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl border border-slate-300 shadow-2xl max-w-lg w-full p-5">
+              <h2 className="text-base font-bold text-slate-900 mb-2">
+                Phát hiện thay đổi cấu trúc cột trong file import
+              </h2>
+              <p className="text-xs text-slate-600 mb-3">
+                File: <strong>{pendingImport.fileName}</strong> (Sheet: {pendingImport.sheetName})
+              </p>
+              <ul className="list-disc pl-5 space-y-1 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4">
+                {pendingImport.schemaCheck.summaryLines.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+              <div className="flex justify-end gap-2">
                 <button
-                  onClick={() => setShowPasteModal(false)}
-                  className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg hover:bg-slate-50"
+                  type="button"
+                  onClick={() => setPendingImport(null)}
+                  className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
                 >
-                  Hủy
+                  Hủy import
                 </button>
                 <button
-                  onClick={applyPastePoList}
-                  className="px-3.5 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
+                  type="button"
+                  onClick={() =>
+                    commitImportRows(
+                      pendingImport.rows,
+                      pendingImport.schemaCheck.importedHeaders,
+                      pendingImport.fileName
+                    )
+                  }
+                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700"
                 >
-                  Áp dụng lọc PO
+                  Xác nhận vẫn nạp dữ liệu
                 </button>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Modal Custom Ẩn/Hiện Cột */}
-      {showColModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-3xl max-h-[85vh] flex flex-col">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">Tùy biến Ẩn / Hiện Cột (Custom Columns)</h2>
-                <p className="text-[11px] text-slate-500">
-                  Tự động lưu cấu hình cột của anh trên trình duyệt này.
-                </p>
+        {/* Bảng con tổng hợp toàn bộ thông tin lô hàng khi click vào Invoice (Khổ A4 ngang) */}
+        {selectedInvoiceModal && (
+          <div
+            onClick={() => setSelectedInvoiceModal(null)}
+            className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 overflow-y-auto"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white border border-slate-300 rounded-xl shadow-2xl w-full max-w-[1120px] p-5 my-auto"
+              style={{ aspectRatio: '297 / 210', maxHeight: '92vh', overflowY: 'auto' }}
+            >
+              <div className="flex items-center justify-between border-b border-slate-300 pb-2.5 mb-3">
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+                    Bảng tổng hợp lô hàng theo Invoice • Khổ A4 Ngang (297mm × 210mm)
+                  </div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Invoice: <span className="text-blue-700">{selectedInvoiceModal.invoiceNumber}</span>{' '}
+                    <span className="text-xs font-normal text-slate-500">
+                      ({selectedInvoiceModal.invoiceRows.length} dòng PO)
+                    </span>
+                  </h2>
+                </div>
+                <div className="flex items-center gap-2 print:hidden">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900"
+                  >
+                    In / Lưu A4 ngang
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedInvoiceModal(null)}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
+                  >
+                    Đóng
+                  </button>
+                </div>
               </div>
-              <button onClick={() => setShowColModal(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div className="p-4 overflow-y-auto space-y-4">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <button
-                  onClick={() => saveHiddenCols(new Set())}
-                  className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 font-medium"
-                >
-                  Hiện tất cả ({columns.length})
-                </button>
-                <button
-                  onClick={() => {
-                    const def = new Set<string>();
-                    for (const c of columns) if (c.defaultHidden) def.add(c.key);
-                    saveHiddenCols(def);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 font-medium"
-                >
-                  Mặc định gọn
-                </button>
-              </div>
-
-              {groups.map((grp) => {
-                const colsInGrp = columns.filter((c) => c.group === grp);
-                return (
-                  <div key={grp} className="space-y-1.5">
-                    <div className="text-xs font-bold text-slate-700 border-b border-slate-100 pb-1">
-                      {grp}
+              <div className="space-y-4">
+                {selectedInvoiceModal.invoiceRows.map((item, idx) => (
+                  <div key={item.id || `${item.factory_po_number}-${idx}`} className="border border-slate-300 rounded-lg p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 px-3 py-1.5 rounded mb-2.5 text-xs font-bold text-slate-800">
+                      <span>
+                        #{idx + 1} • Factory PO: {item.factory_po_number || ''} {item.po_number ? `(${item.po_number})` : ''}
+                      </span>
+                      <span>
+                        Qty: {item.quantity_prs ? item.quantity_prs.toLocaleString('en-US') : ''} prs • CTNS:{' '}
+                        {item.ctns !== null && item.ctns !== undefined ? item.ctns.toLocaleString('en-US') : ''} • CBM:{' '}
+                        {item.cbm !== null && item.cbm !== undefined ? item.cbm.toFixed(3) : ''}
+                      </span>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                      {colsInGrp.map((c) => {
-                        const checked = !hiddenCols.has(c.key);
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 text-[11px]">
+                      {COLUMNS.map((c) => {
+                        const valText = formatCellValue(item[c.key], c);
                         return (
-                          <label
-                            key={c.key}
-                            className="flex items-center gap-2 px-2 py-1 rounded border border-slate-100 hover:bg-slate-50 text-[11px] cursor-pointer"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => {
-                                const next = new Set(hiddenCols);
-                                if (checked) next.add(c.key);
-                                else next.delete(c.key);
-                                saveHiddenCols(next);
-                              }}
-                            />
-                            <span className="truncate" title={c.label}>{c.label}</span>
-                          </label>
+                          <div key={c.key} className="border border-slate-200 rounded px-2 py-1 bg-slate-50/50 min-h-[42px]">
+                            <div className="text-[10px] text-slate-500 leading-tight truncate" title={c.label}>
+                              {c.label}
+                            </div>
+                            <div className="font-semibold text-slate-900 mt-0.5 break-words">{valText}</div>
+                          </div>
                         );
                       })}
                     </div>
                   </div>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center justify-end px-4 py-3 border-t border-slate-200">
-              <button
-                onClick={() => setShowColModal(false)}
-                className="px-4 py-1.5 text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
-              >
-                Xong
-              </button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </main>
     </div>
   );
 }

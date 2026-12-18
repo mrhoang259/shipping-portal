@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 
 export interface LoadPlanRow {
   id?: string;
@@ -211,12 +212,6 @@ export function formatDateSlash(dateStr: string | null | undefined): string {
   if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr ?? '';
   return dateStr.replace(/-/g, '/');
 }
-
-/**
- * CHÍNH 2: Đọc file Final Load Plan (.xlsx) từ bên ngoài
- * - Bỏ qua các dòng Subtotal ("Total AIR", "Total LCL", ...)
- * - Tự tính lại SWED month, Deadline booking (SWED - 15), VB status warning, Total FOB, Nexus invoice amount
- */
 
 export interface ImportedHeaderInfo {
   colIndex: number;
@@ -631,208 +626,45 @@ export async function parseFinalLoadPlanWithSchema(
 }
 
 export async function parseFinalLoadPlan(file: File): Promise<LoadPlanRow[]> {
-  const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type: 'array', cellDates: false });
-  const sheetName =
-    wb.SheetNames.find((n) => n.trim().toLowerCase() === 'final load plan') ||
-    wb.SheetNames.find((n) => n.toLowerCase().includes('load plan')) ||
-    wb.SheetNames[0];
-  const ws = wb.Sheets[sheetName];
-  const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
-  if (rows.length < 4) return [];
-
-  // Dò dòng tiêu đề (mặc định dòng 3 = index 2)
-  let headerIdx = -1;
-  for (let r = 0; r < Math.min(rows.length, 15); r++) {
-    const joined = (rows[r] || []).map((c) => normKey(c)).join(' | ');
-    if (joined.includes('factory po number') || joined.includes('wsv po number')) {
-      headerIdx = r;
-      break;
-    }
-  }
-  if (headerIdx === -1) {
-    throw new Error('Không tìm thấy dòng tiêu đề "Factory PO Number" trong sheet ' + sheetName);
-  }
-
-  const headers = (rows[headerIdx] || []).map((h) => normKey(h));
-  const findCol = (aliases: string[]): number => {
-    for (const a of aliases) {
-      const i = headers.findIndex((h) => h === a);
-      if (i !== -1) return i;
-    }
-    for (const a of aliases) {
-      const i = headers.findIndex((h) => h !== '' && h.includes(a));
-      if (i !== -1) return i;
-    }
-    return -1;
-  };
-
-  const cInv = findCol(['invoice number']);
-  const cInvDate = findCol(['invoice date']);
-  const cNexInvStat = findCol(['nexus invoice status']);
-  const cPp = findCol(['packing plan number (pp#)', 'packing plan']);
-  const cSscc = findCol(['sscc scanning']);
-  const cPts = findCol(['vendor booking no. (pts#)', 'vendor booking']);
-  const cPtsStat = findCol(['pts status']);
-  const cPtsDate = findCol(['pts created date']);
-  const cTp = findCol(['nexus booking (tp#)', 'tp#']);
-  const cLsp = findCol(['forwarder name (lsp)', 'forwarder name']);
-  const cFwdBk = findCol(['forwarder booking#']);
-  const cFwdBkDate = findCol(['fwd booking received date', 'forwarder booking received date']);
-  const cBl = findCol(['forwarder b/l#', 'b/l#']);
-  const cCutoff = findCol(["cut off time (lsp's booking)", 'cut off time']);
-  const cShipStat = findCol(['shipment status']);
-  const cNexPl = findCol(['nexus packing list no.']);
-  const cDocs = findCol(['nexus docs upload']);
-  const cFtyRem = findCol(['fty remark', 'factory remark']);
-  const cPo = findCol(['po number']);
-  const cFpo = findCol(['factory po number', 'wsv po number', 'fty po#']);
-  const cItem = findCol(['buyer item number']);
-  const cColor = findCol(['color description']);
-  const cDest = findCol(['destination country']);
-  const cWh = findCol(['warehouse code']);
-  const cStyle = findCol(['style description']);
-  const cGender = findCol(['gender']);
-  const cOrderType = findCol(['order type']);
-  const cShipMethod = findCol(['shipment method']);
-  const cEquip = findCol(['equip type', 'equipment type']);
-  const cFtyEquip = findCol(['fty equipment remark']);
-  const cNewSwed = findCol(['new swed (exgo)', 'new swed']);
-  const cLateVb = findCol(['late vb reason']);
-  const cQty = findCol(['quantity (prs)', 'prs']);
-  const cCtns = findCol(['ctns']);
-  const cNw = findCol(['n.w (kgs)', 'n.w']);
-  const cGw = findCol(['g.w (kgs)', 'g.w']);
-  const cCbm = findCol(['cbm']);
-  const cRtd = findCol(['requested ready date (rtd)', 'rtd']);
-  const cSwed = findCol(['ship window end date', 'swed']);
-  const cEstCrd = findCol(['est cargo ready date in vb']);
-  const cActShip = findCol(['actual ship date']);
-  const cPrice = findCol(['unit price (usd)', 'unit price']);
-  const cExtra = findCol(['extra cost (usd)', 'extra cost']);
-  const cHts = findCol(['hts code']);
-  const cPoCat = findCol(['po category']);
-  const cSeason = findCol(['season']);
-  const cVendor = findCol(['vendor name']);
-  const cBuyer = findCol(['buyer name']);
-  const cFinalNxs = findCol(['final destination_nxs']);
-  const cVessel = findCol(['vessel or flight no.']);
-  const cEtd = findCol(['vessel or flight etd', 'etd']);
-  const cAtd = findCol(['vessel or flight atd', 'atd']);
-  const cCont = findCol(['container no.']);
-  const cSeal = findCol(['seal no.']);
-  const cPod = findCol(['place of delivery']);
-  const cFinalDest = findCol(['final destination']);
-  const cSiVgm = findCol(['si/vgm cut-off date/time']);
-  const cCfsPlace = findCol(['place of cfs/cy drop off']);
-  const cCfsCut = findCol(['cfs/cy cut-off date/time']);
-  const cExitFty = findCol(['exit factory date/time']);
-  const cFiSched = findCol(['fi/di schedule']);
-  const cActFi = findCol(['actual fi date']);
-  const cInspStat = findCol(['inspection status']);
-  const cMicroPak = findCol(['no. of micro pak (strip)', 'micro pak']);
-
-  const g = (row: unknown[], col: number) => (col >= 0 ? row[col] : null);
-  const out: LoadPlanRow[] = [];
-
-  for (let r = headerIdx + 1; r < rows.length; r++) {
-    const row = rows[r] || [];
-    const fpo = toStr(g(row, cFpo));
-    const equipRaw = toStr(g(row, cEquip));
-    // Bỏ qua dòng trống hoặc dòng Subtotal ("Total AIR", "Total LCL", ...)
-    if (!fpo) continue;
-    if (equipRaw && equipRaw.toLowerCase().startsWith('total ')) continue;
-
-    const swed = toDateStr(g(row, cSwed));
-    const ptsNo = toStr(g(row, cPts));
-    const deadline = calcDeadlineBooking(swed);
-    const qty = toNum(g(row, cQty)) ?? 0;
-    const price = toNum(g(row, cPrice)) ?? 0;
-    const extra = toNum(g(row, cExtra)) ?? 0;
-    const fob = Math.round(qty * price * 100) / 100;
-    const nxsAmt = Math.round((fob + extra) * 100) / 100;
-
-    out.push({
-      swed_month: calcSwedMonth(swed),
-      invoice_number: toStr(g(row, cInv)),
-      invoice_date: toDateStr(g(row, cInvDate)),
-      nexus_invoice_status: toStr(g(row, cNexInvStat)),
-      pp_number: toStr(g(row, cPp)),
-      sscc_scanning: toStr(g(row, cSscc)),
-      deadline_booking: deadline,
-      vb_status_warning: calcVbWarning(deadline, ptsNo),
-      vendor_booking_no: ptsNo,
-      pts_status: toStr(g(row, cPtsStat)),
-      pts_created_date: toDateStr(g(row, cPtsDate)),
-      nexus_booking_tp: toStr(g(row, cTp)),
-      forwarder_name: toStr(g(row, cLsp)),
-      forwarder_booking_no: toStr(g(row, cFwdBk)),
-      fwd_booking_received_date: toDateStr(g(row, cFwdBkDate)),
-      forwarder_bl_no: toStr(g(row, cBl)),
-      cutoff_time: toDateTimeStr(g(row, cCutoff)),
-      shipment_status: toStr(g(row, cShipStat)),
-      nexus_pl_no: toStr(g(row, cNexPl)),
-      nexus_docs_upload: toStr(g(row, cDocs)),
-      fty_remark: toStr(g(row, cFtyRem)),
-      po_number: toStr(g(row, cPo)),
-      factory_po_number: fpo,
-      buyer_item_number: toStr(g(row, cItem)),
-      color_description: toStr(g(row, cColor)),
-      destination_country: toStr(g(row, cDest)),
-      warehouse_code: toStr(g(row, cWh)),
-      style_description: toStr(g(row, cStyle)),
-      gender: toStr(g(row, cGender)),
-      order_type: toStr(g(row, cOrderType)),
-      shipment_method: toStr(g(row, cShipMethod)),
-      equip_type: equipRaw,
-      fty_equip_remark: toStr(g(row, cFtyEquip)),
-      new_swed: toDateStr(g(row, cNewSwed)),
-      late_vb_reason: toStr(g(row, cLateVb)),
-      quantity_prs: qty,
-      ctns: toNum(g(row, cCtns)),
-      nw_kgs: roundTo(toNum(g(row, cNw)), 2),
-      gw_kgs: roundTo(toNum(g(row, cGw)), 2),
-      cbm: roundTo(toNum(g(row, cCbm)), 3),
-      rtd: toDateStr(g(row, cRtd)),
-      swed,
-      est_crd_in_vb: toDateStr(g(row, cEstCrd)),
-      actual_ship_date: toDateStr(g(row, cActShip)),
-      unit_price_usd: price,
-      total_fob_amount: fob,
-      extra_cost_usd: extra,
-      nexus_invoice_amount: nxsAmt,
-      hts_code: toStr(g(row, cHts)),
-      po_category: toStr(g(row, cPoCat)),
-      season: toStr(g(row, cSeason)),
-      vendor_name: toStr(g(row, cVendor)) ?? 'WSV',
-      buyer_name: toStr(g(row, cBuyer)),
-      final_destination_nxs: toStr(g(row, cFinalNxs)),
-      vessel_flight_no: toStr(g(row, cVessel)),
-      vessel_etd: toDateStr(g(row, cEtd)),
-      vessel_atd: toDateStr(g(row, cAtd)),
-      container_no: toStr(g(row, cCont)),
-      seal_no: toStr(g(row, cSeal)),
-      place_of_delivery: toStr(g(row, cPod)),
-      final_destination: toStr(g(row, cFinalDest)),
-      si_vgm_cutoff: toDateTimeStr(g(row, cSiVgm)),
-      place_of_cfs_cy: toStr(g(row, cCfsPlace)),
-      cfs_cy_cutoff: toDateTimeStr(g(row, cCfsCut)),
-      exit_factory_datetime: toDateTimeStr(g(row, cExitFty)),
-      fi_di_schedule: toStr(g(row, cFiSched)),
-      actual_fi_date: toDateStr(g(row, cActFi)),
-      inspection_status: toStr(g(row, cInspStat)),
-      no_of_micro_pak: toNum(g(row, cMicroPak)),
-    });
-  }
-  return out;
+  const res = await parseFinalLoadPlanWithSchema(file, null);
+  return res.rows;
 }
 
 const todayTag = () => new Date().toISOString().slice(0, 10);
 
+async function triggerExcelDownload(wb: ExcelJS.Workbook, filename: string) {
+  const buf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+const thinBorder: Partial<ExcelJS.Borders> = {
+  top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+  bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+  left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+  right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+};
+
+const mediumTopBottomBorder: Partial<ExcelJS.Borders> = {
+  top: { style: 'thin', color: { argb: 'FF0F172A' } },
+  bottom: { style: 'double', color: { argb: 'FF0F172A' } },
+  left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+  right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+};
+
 /**
- * PHỤ 1: Xuất Final Load Plan (.xlsx) 69 cột A -> BQ, có dòng Total <Equip type> theo từng nhóm Invoice + Equip type
+ * PHỤ 1: Xuất Final Load Plan (.xlsx) 69 cột A -> BQ, giữ định dạng template & dòng Total <Equip type>
  */
-export function exportFinalLoadPlan(rows: LoadPlanRow[]) {
+export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
   const headers = [
     'SWED month', 'Invoice number', 'Invoice date', 'Nexus Invoice status', 'Packing Plan Number (PP#)',
     'SSCC scanning', 'Deadline booking', 'VB status warning', 'Vendor Booking No. (PTS#)', 'PTS status',
@@ -850,7 +682,20 @@ export function exportFinalLoadPlan(rows: LoadPlanRow[]) {
     'Exit Factory date/time', 'FI/DI schedule', 'Actual FI Date', 'Inspection Status', 'No. of Micro pak (strip)',
   ];
 
-  // Gom nhóm giữ nguyên thứ tự Invoice + Equip type
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Final Load Plan', {
+    views: [{ state: 'frozen', ySplit: 1 }],
+  });
+
+  const hRow = ws.addRow(headers);
+  hRow.height = 28;
+  hRow.eachCell((cell) => {
+    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.border = thinBorder;
+  });
+
   const groups = new Map<string, LoadPlanRow[]>();
   for (const r of rows) {
     const key = `${r.invoice_number ?? ''}||${r.equip_type ?? ''}`;
@@ -858,7 +703,6 @@ export function exportFinalLoadPlan(rows: LoadPlanRow[]) {
     groups.get(key)!.push(r);
   }
 
-  const aoa: unknown[][] = [headers];
   for (const grp of groups.values()) {
     let sumQty = 0, sumCtns = 0, sumNw = 0, sumGw = 0, sumCbm = 0, sumFob = 0;
     for (const r of grp) {
@@ -869,7 +713,7 @@ export function exportFinalLoadPlan(rows: LoadPlanRow[]) {
       sumCbm += r.cbm ?? 0;
       sumFob += r.total_fob_amount ?? 0;
 
-      aoa.push([
+      const dRow = ws.addRow([
         r.swed_month ?? '', r.invoice_number ?? '', formatDateDisplay(r.invoice_date), r.nexus_invoice_status ?? '', r.pp_number ?? '',
         r.sscc_scanning ?? '', formatDateDisplay(r.deadline_booking), r.vb_status_warning ?? '', r.vendor_booking_no ?? '', r.pts_status ?? '',
         formatDateDisplay(r.pts_created_date), r.nexus_booking_tp ?? '', r.forwarder_name ?? '', r.forwarder_booking_no ?? '', formatDateDisplay(r.fwd_booking_received_date),
@@ -877,57 +721,125 @@ export function exportFinalLoadPlan(rows: LoadPlanRow[]) {
         r.fty_remark ?? '', r.po_number ?? '', r.factory_po_number, r.buyer_item_number ?? '', r.color_description ?? '',
         r.destination_country ?? '', r.warehouse_code ?? '', r.style_description ?? '', r.gender ?? '', r.order_type ?? '',
         r.shipment_method ?? '', r.equip_type ?? '', r.fty_equip_remark ?? '', formatDateDisplay(r.new_swed), r.late_vb_reason ?? '',
-        r.quantity_prs, r.ctns ?? '', r.nw_kgs !== null ? r.nw_kgs.toFixed(2) : '', r.gw_kgs !== null ? r.gw_kgs.toFixed(2) : '', r.cbm !== null ? r.cbm.toFixed(3) : '',
+        r.quantity_prs, r.ctns ?? '', r.nw_kgs !== null ? Number(r.nw_kgs.toFixed(2)) : '', r.gw_kgs !== null ? Number(r.gw_kgs.toFixed(2)) : '', r.cbm !== null ? Number(r.cbm.toFixed(3)) : '',
         formatDateDisplay(r.rtd), formatDateDisplay(r.swed), formatDateDisplay(r.est_crd_in_vb), formatDateDisplay(r.actual_ship_date),
-        r.unit_price_usd, r.total_fob_amount.toFixed(2), r.extra_cost_usd.toFixed(2), r.nexus_invoice_amount.toFixed(2), r.hts_code ?? '',
+        r.unit_price_usd, Number(r.total_fob_amount.toFixed(2)), Number(r.extra_cost_usd.toFixed(2)), Number(r.nexus_invoice_amount.toFixed(2)), r.hts_code ?? '',
         r.po_category ?? '', r.season ?? '', r.vendor_name ?? 'WSV', r.buyer_name ?? '', r.final_destination_nxs ?? '',
         r.vessel_flight_no ?? '', formatDateDisplay(r.vessel_etd), formatDateDisplay(r.vessel_atd), r.container_no ?? '', r.seal_no ?? '',
         r.place_of_delivery ?? '', r.final_destination ?? '', formatDateTimeDisplay(r.si_vgm_cutoff), r.place_of_cfs_cy ?? '', formatDateTimeDisplay(r.cfs_cy_cutoff),
         formatDateTimeDisplay(r.exit_factory_datetime), r.fi_di_schedule ?? '', formatDateDisplay(r.actual_fi_date), r.inspection_status ?? '', r.no_of_micro_pak ?? '',
       ]);
+      dRow.height = 19;
+      dRow.eachCell((cell, colNumber) => {
+        cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF0F172A' } };
+        cell.border = thinBorder;
+        const isNum = [36, 37, 38, 39, 40, 45, 46, 47, 48, 69].includes(colNumber);
+        cell.alignment = { horizontal: isNum ? 'right' : 'center', vertical: 'middle' };
+        if ([38, 39, 45, 46, 47, 48].includes(colNumber) && typeof cell.value === 'number') {
+          cell.numFmt = '#,##0.00';
+        } else if (colNumber === 40 && typeof cell.value === 'number') {
+          cell.numFmt = '#,##0.000';
+        } else if ([36, 37, 69].includes(colNumber) && typeof cell.value === 'number') {
+          cell.numFmt = '#,##0';
+        }
+      });
     }
-    // Dòng Total <Equip type>
-    const subRow = new Array(headers.length).fill('');
+
+    const subArr = new Array(headers.length).fill('');
     const equip = grp[0]?.equip_type ?? '';
-    subRow[17] = grp[0]?.shipment_status ?? '';
-    subRow[31] = equip ? `Total ${equip}` : 'Total';
-    subRow[35] = sumQty;
-    subRow[36] = sumCtns;
-    subRow[37] = sumNw.toFixed(2);
-    subRow[38] = sumGw.toFixed(2);
-    subRow[39] = sumCbm.toFixed(3);
-    subRow[45] = sumFob.toFixed(2);
-    aoa.push(subRow);
+    subArr[17] = grp[0]?.shipment_status ?? '';
+    subArr[31] = equip ? `Total ${equip}` : 'Total';
+    subArr[35] = sumQty;
+    subArr[36] = sumCtns;
+    subArr[37] = Number(sumNw.toFixed(2));
+    subArr[38] = Number(sumGw.toFixed(2));
+    subArr[39] = Number(sumCbm.toFixed(3));
+    subArr[45] = Number(sumFob.toFixed(2));
+    const subRow = ws.addRow(subArr);
+    subRow.height = 20;
+    subRow.eachCell((cell, colNumber) => {
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+      cell.border = mediumTopBottomBorder;
+      const isNum = [36, 37, 38, 39, 40, 46].includes(colNumber);
+      cell.alignment = { horizontal: isNum ? 'right' : 'center', vertical: 'middle' };
+      if ([38, 39, 46].includes(colNumber) && typeof cell.value === 'number') {
+        cell.numFmt = '#,##0.00';
+      } else if (colNumber === 40 && typeof cell.value === 'number') {
+        cell.numFmt = '#,##0.000';
+      } else if ([36, 37].includes(colNumber) && typeof cell.value === 'number') {
+        cell.numFmt = '#,##0';
+      }
+    });
   }
 
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Final Load Plan');
-  XLSX.writeFile(wb, `Final_Load_Plan_${todayTag()}.xlsx`);
+  ws.columns.forEach((col, idx) => {
+    const headerLen = String(headers[idx] || '').length;
+    col.width = Math.max(12, Math.min(headerLen + 5, 28));
+  });
+
+  await triggerExcelDownload(wb, `Final_Load_Plan_${todayTag()}.xlsx`);
 }
 
 /**
- * PHỤ 2: Xuất 01.Shipment report.xlsx (Sheet 'Report', 15 cột A -> O)
+ * PHỤ 2: Xuất 01.Shipment report.xlsx (Sheet 'Report', 15 cột A -> O, giữ chuẩn template báo cáo xuất hàng)
  */
-export function exportShipmentReport(rows: LoadPlanRow[]) {
-  const aoa: unknown[][] = [
-    ['WHISTLING SCIF (VIETNAM) CO.,LTD'],
-    ['Lot B-5B5-CN, My Phuoc 3 Industrial Park, Thoi Hoa ward, Ho Chi Minh City, Vietnam'],
-    ['Customer:', 'ON AG'],
-    ['', '', '', '', '', '', 'SHIPMENT REPORT'],
-    ['', '', '', '', '', '', 'BÁO CÁO XUẤT HÀNG'],
-    ['Last updated:', formatDateDisplay(todayTag())],
-    [
-      'Ex/Ft date', 'Onboard date', 'Invoice Number', 'PO Number', 'WSV PO Number',
-      'Buyer Item Number', 'Color Description', 'Destination Country', 'Warehouse Code', 'Shipment Method',
-      'Style Description', 'Gender', 'Order type', 'Quantity (prs)', 'Shipment status',
-    ],
+export async function exportShipmentReport(rows: LoadPlanRow[]) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Report', {
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
+
+  const r1 = ws.addRow(['WHISTLING SCIF (VIETNAM) CO.,LTD']);
+  r1.getCell(1).font = { name: 'Times New Roman', size: 12, bold: true };
+  r1.height = 19;
+
+  const r2 = ws.addRow(['Lot B-5B5-CN, My Phuoc 3 Industrial Park, Thoi Hoa ward, Ho Chi Minh City, Vietnam']);
+  r2.getCell(1).font = { name: 'Times New Roman', size: 11 };
+  r2.height = 19;
+
+  const r3 = ws.addRow(['Customer:', 'ON AG']);
+  r3.getCell(1).font = { name: 'Times New Roman', size: 11 };
+  r3.getCell(2).font = { name: 'Times New Roman', size: 11, bold: true };
+  r3.height = 19;
+
+  ws.mergeCells('G4:I4');
+  const r4 = ws.addRow([]);
+  r4.getCell(7).value = 'SHIPMENT REPORT';
+  r4.getCell(7).font = { name: 'Times New Roman', size: 13, bold: true };
+  r4.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
+  r4.height = 20;
+
+  ws.mergeCells('G5:I5');
+  const r5 = ws.addRow([]);
+  r5.getCell(7).value = 'BÁO CÁO XUẤT HÀNG';
+  r5.getCell(7).font = { name: 'Times New Roman', size: 11, bold: true };
+  r5.getCell(7).alignment = { horizontal: 'center', vertical: 'middle' };
+  r5.height = 19;
+
+  const r6 = ws.addRow(['Last updated:', formatDateDisplay(todayTag())]);
+  r6.getCell(1).font = { name: 'Times New Roman', size: 11 };
+  r6.getCell(2).font = { name: 'Times New Roman', size: 11, bold: true };
+  r6.height = 19;
+
+  const headers = [
+    'Ex/Ft date', 'Onboard date', 'Invoice Number', 'PO Number', 'WSV PO Number',
+    'Buyer Item Number', 'Color Description', 'Destination Country', 'Warehouse Code', 'Shipment Method',
+    'Style Description', 'Gender', 'Order type', 'Quantity (prs)', 'Shipment status',
   ];
+  const r7 = ws.addRow(headers);
+  r7.height = 28;
+  r7.eachCell((cell) => {
+    cell.font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FF0F172A' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.border = thinBorder;
+  });
 
   let totalQty = 0;
   for (const r of rows) {
     totalQty += r.quantity_prs ?? 0;
-    aoa.push([
+    const dRow = ws.addRow([
       formatDateDisplay(r.actual_ship_date || r.swed),
       formatDateDisplay(r.vessel_atd || r.vessel_etd),
       r.invoice_number ?? '',
@@ -944,92 +856,206 @@ export function exportShipmentReport(rows: LoadPlanRow[]) {
       r.quantity_prs,
       r.shipment_status ?? '',
     ]);
+    dRow.height = 18;
+    dRow.eachCell((cell, cIdx) => {
+      cell.font = { name: 'Times New Roman', size: 11 };
+      cell.border = thinBorder;
+      if (cIdx === 14) {
+        cell.alignment = { horizontal: 'right', vertical: 'middle' };
+        cell.numFmt = '#,##0';
+      } else if ([1, 2, 12, 13].includes(cIdx)) {
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      } else {
+        cell.alignment = { horizontal: 'left', vertical: 'middle' };
+      }
+    });
   }
-  const totalRow = new Array(15).fill('');
-  totalRow[10] = 'TOTAL';
-  totalRow[13] = totalQty;
-  aoa.push(totalRow);
 
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Report');
-  XLSX.writeFile(wb, `01.Shipment_report_${todayTag()}.xlsx`);
+  const startDataRow = 8;
+  const endDataRow = Math.max(8, 7 + rows.length);
+  const totRow = ws.addRow([
+    '', '', '', '', '', '', '', '', '', '', 'TOTAL', '', '',
+    { formula: `SUBTOTAL(9,N${startDataRow}:N${endDataRow})`, result: totalQty },
+    '',
+  ]);
+  totRow.height = 19;
+  totRow.eachCell((cell, cIdx) => {
+    cell.font = { name: 'Times New Roman', size: 11, bold: true };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+    cell.border = mediumTopBottomBorder;
+    if (cIdx === 14) {
+      cell.alignment = { horizontal: 'right', vertical: 'middle' };
+      cell.numFmt = '#,##0';
+    } else if (cIdx === 11) {
+      cell.alignment = { horizontal: 'left', vertical: 'middle' };
+    } else {
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    }
+  });
+
+  const widths = [13, 13.5, 16, 15.5, 14, 16.5, 19, 18.5, 16.5, 18, 24, 9, 11.5, 13, 17];
+  widths.forEach((w, i) => {
+    ws.getColumn(i + 1).width = w;
+  });
+
+  await triggerExcelDownload(wb, `01.Shipment_report_${todayTag()}.xlsx`);
 }
 
 /**
- * PHỤ 3: Xuất 02.Shipment schedule.xlsx (Sheet 'Schedule', 33 cột A -> AG)
+ * PHỤ 3: Xuất 02.Shipment schedule.xlsx (Sheet 'Schedule', 33 cột A -> AG, giữ chuẩn template)
  */
-export function exportShipmentSchedule(rows: LoadPlanRow[]) {
-  const aoa: unknown[][] = [
-    ['SHIPMENT SCHEDULE'],
-    ['Updated:', formatDateDisplay(todayTag())],
-    [
-      'SWED month', 'SI/VGM cut-off date/time', 'CFS/CY Cut-off date/time', 'Exit Factory date/time',
-      'Invoice Number', 'Invoice date', 'Packing Plan Number (PP#)', 'Forwarder booking#', 'Shipment status',
-      'PO Number', 'WSV PO Number', 'Buyer Item Number', 'Color Description', 'Destination Country',
-      'Warehouse Code', 'Shipment Method', 'Style Description', 'Gender', 'Order Type', 'Equip type',
-      'Quantity (prs)', 'CTNS', 'N.W (kgs)', 'G.W (kgs)', 'CBM', 'RTD', 'SWED',
-      ' Place of CFS/CY drop off', 'Shortage QTy', 'FI/DI schedule', 'Actual FI Date', 'Inspection Status', 'No. of Micro pak (strip)',
-    ],
+export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Schedule', {
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
+
+  const r1 = ws.addRow(['SHIPMENT SCHEDULE']);
+  r1.getCell(1).font = { name: 'Times New Roman', size: 14, bold: true };
+  r1.height = 23;
+
+  const r2 = ws.addRow(['Updated:', formatDateDisplay(todayTag())]);
+  r2.getCell(1).font = { name: 'Times New Roman', size: 11 };
+  r2.getCell(2).font = { name: 'Times New Roman', size: 11, bold: true };
+  r2.height = 18;
+
+  const headers = [
+    'SWED month', 'SI/VGM cut-off date/time', 'CFS/CY Cut-off date/time', 'Exit Factory date/time',
+    'Invoice Number', 'Invoice date', 'Packing Plan Number (PP#)', 'Forwarder booking#', 'Shipment status',
+    'PO Number', 'WSV PO Number', 'Buyer Item Number', 'Color Description', 'Destination Country',
+    'Warehouse Code', 'Shipment Method', 'Style Description', 'Gender', 'Order Type', 'Equip type',
+    'Quantity (prs)', 'CTNS', 'N.W (kgs)', 'G.W (kgs)', 'CBM', 'RTD', 'SWED',
+    ' Place of CFS/CY drop off', 'Shortage QTy', 'FI/DI schedule', 'Actual FI Date', 'Inspection Status', 'No. of Micro pak (strip)',
   ];
+  const r3 = ws.addRow(headers);
+  r3.height = 28;
+  r3.eachCell((cell) => {
+    cell.font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FF0F172A' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.border = thinBorder;
+  });
 
   for (const r of rows) {
-    aoa.push([
+    const dRow = ws.addRow([
       r.swed_month ?? '', formatDateTimeDisplay(r.si_vgm_cutoff), formatDateTimeDisplay(r.cfs_cy_cutoff), formatDateTimeDisplay(r.exit_factory_datetime),
       r.invoice_number ?? '', formatDateDisplay(r.invoice_date), r.pp_number ?? '', r.forwarder_booking_no ?? '', r.shipment_status ?? '',
       r.po_number ?? '', r.factory_po_number, r.buyer_item_number ?? '', r.color_description ?? '', r.destination_country ?? '',
       r.warehouse_code ?? '', r.shipment_method ?? '', r.style_description ?? '', r.gender ?? '', r.order_type ?? '', r.equip_type ?? '',
-      r.quantity_prs, r.ctns ?? '', r.nw_kgs !== null ? r.nw_kgs.toFixed(2) : '', r.gw_kgs !== null ? r.gw_kgs.toFixed(2) : '', r.cbm !== null ? r.cbm.toFixed(3) : '',
+      r.quantity_prs, r.ctns ?? '', r.nw_kgs !== null ? Number(r.nw_kgs.toFixed(2)) : '', r.gw_kgs !== null ? Number(r.gw_kgs.toFixed(2)) : '', r.cbm !== null ? Number(r.cbm.toFixed(3)) : '',
       formatDateDisplay(r.rtd), formatDateDisplay(r.swed),
       r.place_of_cfs_cy ?? '', '', r.fi_di_schedule ?? '', formatDateDisplay(r.actual_fi_date), r.inspection_status ?? '', r.no_of_micro_pak ?? '',
     ]);
+    dRow.height = 18;
+    dRow.eachCell((cell, cIdx) => {
+      cell.font = { name: 'Times New Roman', size: 11 };
+      cell.border = thinBorder;
+      if ([21, 22, 23, 24, 25, 33].includes(cIdx) && typeof cell.value === 'number') {
+        cell.alignment = { horizontal: 'right', vertical: 'middle' };
+        if ([23, 24].includes(cIdx)) cell.numFmt = '#,##0.00';
+        else if (cIdx === 25) cell.numFmt = '#,##0.000';
+        else cell.numFmt = '#,##0';
+      } else if ([1, 4, 6, 26, 27, 31].includes(cIdx)) {
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      } else {
+        cell.alignment = { horizontal: 'left', vertical: 'middle' };
+      }
+    });
   }
 
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Schedule');
-  XLSX.writeFile(wb, `02.Shipment_schedule_${todayTag()}.xlsx`);
+  ws.columns.forEach((col, idx) => {
+    const hLen = String(headers[idx] || '').length;
+    col.width = Math.max(12, Math.min(hLen + 4, 24));
+  });
+
+  await triggerExcelDownload(wb, `02.Shipment_schedule_${todayTag()}.xlsx`);
 }
 
 /**
- * PHỤ 4: Xuất 03.Weekly loading plan_YYYY.MM.DD.xlsx (Sheet 'Loading plan', 44 cột A -> AR)
+ * PHỤ 4: Xuất 03.Weekly loading plan_YYYY.MM.DD.xlsx (Sheet 'Loading plan', 44 cột A -> AR, giữ chuẩn template)
  */
-export function exportWeeklyLoadingPlan(rows: LoadPlanRow[]) {
-  const aoa: unknown[][] = [
-    [
-      '', '', '', 'Formular', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'FTY', 'FTY', 'FTY', 'FTY',
-      'Nexus', 'FTY', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus _ Not must fill', 'Nexus (YYYY/MM/DD)', 'Nexus (YYYY/MM/DD)',
-      'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'FTY', 'FTY', 'FTY', 'FTY',
-      'Nexus (YYYY/MM/DD)', 'FTY', 'FTY (YYYY/MM/DD)', 'FTY (YYYY/MM/DD)', 'FTY', 'FTY', 'FTY', 'Nexus', 'Nexus', 'Nexus',
-    ],
-    [
-      'B1', 'B2', 'B3', 'SWED MONTH', 'Final Destination', 'Country', 'VB#', 'VB Status', 'Latest VB modify date', 'TP#',
-      'Forwarder booking#', 'Forwarder booking received date', 'Forwarder name (LSP)', 'Shipment status',
-      'Nexus PO#', 'FTY PO#', 'Model name', 'Buyer Item #', 'Color', 'Gender', 'Packing Plan#',
-      'SWED (Exgo)', 'Est Cargo Ready date in VB', 'Ship mode', 'PRS', 'CTNS', 'N.W', 'G.W', 'CBM',
-      'Equipment Type', 'FTY remark', 'FTY Equipment remark', 'New SWED (Exgo)', 'Late VB Reason',
-      'Actual Ship Date', 'SI/Cargo cut off time (LSP request)', 'ETD', 'ATD', 'Container#', 'Seal#', 'Invoice#',
-      'Order Type', 'Season', 'Vendor name',
-    ],
+export async function exportWeeklyLoadingPlan(rows: LoadPlanRow[]) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Loading plan', {
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
+
+  const groupRow = [
+    '', '', '', 'Formular', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'FTY', 'FTY', 'FTY', 'FTY',
+    'Nexus', 'FTY', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus _ Not must fill', 'Nexus (YYYY/MM/DD)', 'Nexus (YYYY/MM/DD)',
+    'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'Nexus', 'FTY', 'FTY', 'FTY', 'FTY',
+    'Nexus (YYYY/MM/DD)', 'FTY', 'FTY (YYYY/MM/DD)', 'FTY (YYYY/MM/DD)', 'FTY', 'FTY', 'FTY', 'Nexus', 'Nexus', 'Nexus',
   ];
+  const r1 = ws.addRow(groupRow);
+  r1.height = 15;
+  r1.eachCell((cell, cIdx) => {
+    cell.font = { name: 'Calibri', size: 8, bold: true, color: { argb: 'FF334155' } };
+    if (cIdx >= 4) {
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    }
+  });
+
+  const headers = [
+    'B1', 'B2', 'B3', 'SWED MONTH', 'Final Destination', 'Country', 'VB#', 'VB Status', 'Latest VB modify date', 'TP#',
+    'Forwarder booking#', 'Forwarder booking received date', 'Forwarder name (LSP)', 'Shipment status',
+    'Nexus PO#', 'FTY PO#', 'Model name', 'Buyer Item #', 'Color', 'Gender', 'Packing Plan#',
+    'SWED (Exgo)', 'Est Cargo Ready date in VB', 'Ship mode', 'PRS', 'CTNS', 'N.W', 'G.W', 'CBM',
+    'Equipment Type', 'FTY remark', 'FTY Equipment remark', 'New SWED (Exgo)', 'Late VB Reason',
+    'Actual Ship Date', 'SI/Cargo cut off time (LSP request)', 'ETD', 'ATD', 'Container#', 'Seal#', 'Invoice#',
+    'Order Type', 'Season', 'Vendor name',
+  ];
+  const r2 = ws.addRow(headers);
+  r2.height = 31.5;
+  r2.eachCell((cell, cIdx) => {
+    cell.font = { name: 'Calibri', size: 8, bold: true, color: { argb: 'FF0F172A' } };
+    if (cIdx >= 4) {
+      const isFty = [11, 12, 13, 14, 16, 31, 32, 33, 34, 36, 37, 38, 39, 40, 41].includes(cIdx);
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: isFty ? 'FFFFF2CB' : 'FFDEEAF6' },
+      };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.border = thinBorder;
+    } else {
+      cell.alignment = { horizontal: 'left', vertical: 'middle' };
+    }
+  });
 
   for (const r of rows) {
-    aoa.push([
+    const dRow = ws.addRow([
       '', '', '', r.swed_month ?? '', r.final_destination_nxs || r.final_destination || '', r.destination_country ?? '',
       r.vendor_booking_no ?? '', r.pts_status ?? '', formatDateSlash(r.pts_created_date), r.nexus_booking_tp ?? '',
       r.forwarder_booking_no ?? '', formatDateSlash(r.fwd_booking_received_date), r.forwarder_name ?? '', r.shipment_status ?? '',
       r.po_number ?? '', r.factory_po_number, r.style_description ?? '', r.buyer_item_number ?? '', r.color_description ?? '', r.gender ?? '',
       r.pp_number ?? '', formatDateSlash(r.swed), formatDateSlash(r.est_crd_in_vb), r.shipment_method ?? '',
-      r.quantity_prs, r.ctns ?? '', r.nw_kgs !== null ? r.nw_kgs.toFixed(2) : '', r.gw_kgs !== null ? r.gw_kgs.toFixed(2) : '', r.cbm !== null ? r.cbm.toFixed(3) : '',
+      r.quantity_prs, r.ctns ?? '', r.nw_kgs !== null ? Number(r.nw_kgs.toFixed(2)) : '', r.gw_kgs !== null ? Number(r.gw_kgs.toFixed(2)) : '', r.cbm !== null ? Number(r.cbm.toFixed(3)) : '',
       r.equip_type ?? '', r.fty_remark ?? '', r.fty_equip_remark ?? '', formatDateSlash(r.new_swed), r.late_vb_reason ?? '',
       formatDateSlash(r.actual_ship_date), formatDateTimeDisplay(r.cutoff_time), formatDateSlash(r.vessel_etd), formatDateSlash(r.vessel_atd),
       r.container_no ?? '', r.seal_no ?? '', r.invoice_number ?? '', r.order_type ?? '', r.season ?? '', r.vendor_name ?? 'WSV',
     ]);
+    dRow.height = 17;
+    dRow.eachCell((cell, cIdx) => {
+      cell.font = { name: 'Calibri', size: 8, color: { argb: 'FF0F172A' } };
+      if (cIdx >= 4) {
+        cell.border = thinBorder;
+        if ([25, 26, 27, 28, 29].includes(cIdx) && typeof cell.value === 'number') {
+          cell.alignment = { horizontal: 'right', vertical: 'middle' };
+          if ([27, 28].includes(cIdx)) cell.numFmt = '#,##0.00';
+          else if (cIdx === 29) cell.numFmt = '#,##0.000';
+          else cell.numFmt = '#,##0';
+        } else {
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        }
+      }
+    });
   }
 
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Loading plan');
+  ws.columns.forEach((col, idx) => {
+    const hLen = String(headers[idx] || '').length;
+    col.width = idx < 3 ? 8 : Math.max(10, Math.min(hLen + 4, 22));
+  });
+
   const tag = todayTag().replace(/-/g, '.');
-  XLSX.writeFile(wb, `03.Weekly loading plan_${tag}.xlsx`);
+  await triggerExcelDownload(wb, `03.Weekly loading plan_${tag}.xlsx`);
 }
