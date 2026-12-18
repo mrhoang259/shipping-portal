@@ -197,7 +197,7 @@ export default function LoadPlanPage() {
   const isDraggingRef = useRef(false);
   const [hasSelection, setHasSelection] = useState(false);
 
-  // Modal chi tiết Invoice (mở rộng +30%, sửa trực tiếp trừ Invoice number, Zoom 50%–500% + Default)
+  // Modal chi tiết Invoice (tự co số cột vừa khít chiều ngang khi zoom 50%–500%)
   const [selectedInvoiceModalNo, setSelectedInvoiceModalNo] = useState<string | null>(null);
   const [modalZoom, setModalZoom] = useState<number>(100);
 
@@ -397,7 +397,6 @@ export default function LoadPlanPage() {
   const filteredRows = useMemo(() => {
     return rows.filter((r) => {
       if (poFilterList && poFilterList.length > 0) {
-        // Quét tất cả các trường thông tin trong dòng
         const rowValues = Object.values(r).map((v) => String(v ?? '').trim().toLowerCase());
         const ok = poFilterList.some((p) => {
           const token = p.trim().toLowerCase();
@@ -1265,7 +1264,7 @@ export default function LoadPlanPage() {
         </div>
       )}
 
-      {/* Cửa sổ con chi tiết lô hàng (mở rộng +30%, sửa trực tiếp trừ số Invoice, Zoom 50%–500% + nút Default) */}
+      {/* Cửa sổ con chi tiết lô hàng (auto-reflow cột vừa khít chiều ngang khi zoom 50%–500%, chỉ cuộn dọc) */}
       {selectedInvoiceModalNo && (
         <div
           onClick={() => setSelectedInvoiceModalNo(null)}
@@ -1345,10 +1344,9 @@ export default function LoadPlanPage() {
               </div>
             </div>
 
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 bg-slate-100/50">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 bg-slate-100/50">
               <div className="space-y-4 w-full">
                 {modalInvoiceRows.map((item, idx) => {
-                  // Tự động giảm số cột khi zoom to để luôn vừa khít chiều ngang cửa sổ
                   const colsPerRow =
                     modalZoom >= 350
                       ? 1
@@ -1435,6 +1433,9 @@ export default function LoadPlanPage() {
                 })}
               </div>
             </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Dán danh sách PO (giống Shipping Summary) */}
       {showPasteModal && (
