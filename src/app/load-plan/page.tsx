@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 import { supabase } from '@/lib/supabase';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -192,6 +192,51 @@ function rawFilterToken(val: unknown, col: ColumnDef): string {
 
 export default function LoadPlanPage() {
   const [rows, setRows] = useState<LoadPlanRow[]>([]);
+  const [viewMode, setViewMode] = useState<'active' | 'archived'>('active');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [archiveModalOpen, setArchiveModalOpen] = useState(false);
+  const [archiveReason, setArchiveReason] = useState('Shipment completed');
+
+  const formatArchiveTimestamp = () => {
+    const d = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return hh + ':' + mm + ' / ' + day + '-' + months[d.getMonth()] + '-' + d.getFullYear();
+  };
+
+  const getRowKey = (r: any, idx: number) =>
+    String(r?.id ?? r?.invoice_number ?? ((r?.factory_po_number ?? 'row') + '_' + idx));;
+
+  const activeCount = rows.filter((r: any) => !r.isArchived).length;
+  const archivedCount = rows.filter((r: any) => Boolean(r.isArchived)).length;
+
+  const handleConfirmArchive = () => {
+    const reason = archiveReason.trim() || 'Shipment completed';
+    const ts = formatArchiveTimestamp();
+    setRows((prev: any[]) =>
+      prev.map((r, i) =>
+        selectedIds.includes(getRowKey(r, i))
+          ? { ...r, isArchived: true, archiveReason: reason, archivedAt: ts }
+          : r
+      )
+    );
+    setSelectedIds([]);
+    setArchiveModalOpen(false);
+    setArchiveReason('Shipment completed');
+  };
+
+  const handleRestoreRows = (keys: string[]) => {
+    setRows((prev: any[]) =>
+      prev.map((r, i) =>
+        keys.includes(getRowKey(r, i))
+          ? { ...r, isArchived: false, archiveReason: undefined, archivedAt: undefined }
+          : r
+      )
+    );
+    setSelectedIds((prev) => prev.filter((k) => !keys.includes(k)));
+  };
   const [baselineHeaders, setBaselineHeaders] = useState<ImportedHeaderInfo[] | null>(null);
   const [pendingImport, setPendingImport] = useState<{
     fileName: string;
@@ -470,6 +515,9 @@ export default function LoadPlanPage() {
 
   const filteredRows = useMemo(() => {
     return rows.filter((r) => {
+      const isArch = Boolean((r as any).isArchived);
+      if (viewMode === 'active' && isArch) return false;
+      if (viewMode === 'archived' && !isArch) return false;
       if (poFilterList && poFilterList.length > 0) {
         const rowValues = Object.values(r).map((v) => String(v ?? '').trim().toLowerCase());
         const ok = poFilterList.some((p) => {
@@ -522,7 +570,38 @@ export default function LoadPlanPage() {
     const normalized = incomingRows.map((r, i) =>
       recalcRow({ ...r, id: r.id || `${r.factory_po_number}-${i}` })
     );
-    setRows(normalized);
+    setRows((prev: any[]) => {
+      const existingByInv = new Map<string, any>();
+      prev.forEach((r) => {
+        const inv = String(r.invoice_number ?? '').trim().toUpperCase();
+        if (inv) existingByInv.set(inv, r);
+      });
+      const existingUpdated: any[] = [];
+      const brandNew: any[] = [];
+      normalized.forEach((nr: any) => {
+        const inv = String(nr.invoice_number ?? '').trim().toUpperCase();
+        if (inv && existingByInv.has(inv)) {
+          const old = existingByInv.get(inv);
+          existingUpdated.push({
+            ...nr,
+            isArchived: old.isArchived,
+            archiveReason: old.archiveReason,
+            archivedAt: old.archivedAt,
+          });
+        } else {
+          brandNew.push({ ...nr, isArchived: false });
+        }
+      });
+      // Giữ các invoice cũ đã từng xuất hiện (không có trong file mới) để không mất lịch sử lưu trữ
+      const incomingInvs = new Set(
+        normalized.map((nr: any) => String(nr.invoice_number ?? '').trim().toUpperCase()).filter(Boolean)
+      );
+      const retainedOld = prev.filter((r) => {
+        const inv = String(r.invoice_number ?? '').trim().toUpperCase();
+        return inv && !incomingInvs.has(inv);
+      });
+      return [...retainedOld, ...existingUpdated, ...brandNew];
+    });
     setBaselineHeaders(headers);
     setColumnFilters({});
     setPendingImport(null);
@@ -1161,7 +1240,7 @@ export default function LoadPlanPage() {
           <button
             type="button"
             onClick={() => {
-              const shippedOnly = filteredRows.filter(
+              const shippedOnly = rows.filter(
                 (r) => String(r.shipment_status ?? '').trim().toLowerCase() === 'shipped'
               );
               exportShipmentReport(shippedOnly);
@@ -1242,6 +1321,103 @@ export default function LoadPlanPage() {
         </div>
       )}
 
+      {/* Tab Đang theo dõi / Lưu trữ + Nút thao tác */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('active');
+              setSelectedIds([]);
+            }}
+            className={
+              'px-3 py-1.5 text-xs font-semibold rounded-lg border transition ' +
+              (viewMode === 'active'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50')
+            }
+          >
+            Đang theo dõi ({activeCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('archived');
+              setSelectedIds([]);
+            }}
+            className={
+              'px-3 py-1.5 text-xs font-semibold rounded-lg border transition ' +
+              (viewMode === 'archived'
+                ? 'bg-amber-600 text-white border-amber-600'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50')
+            }
+          >
+            Lưu trữ ({archivedCount})
+          </button>
+        </div>
+
+        {selectedIds.length > 0 && (
+          <div className="flex items-center gap-2">
+            {viewMode === 'active' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setArchiveReason('Shipment completed');
+                  setArchiveModalOpen(true);
+                }}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600"
+              >
+                Chuyển vào lưu trữ ({selectedIds.length} dòng)
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleRestoreRows(selectedIds)}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                Khôi phục đã chọn ({selectedIds.length} dòng)
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+            {archiveModalOpen && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl border border-slate-200">
+            <h3 className="text-sm font-bold text-slate-900 mb-1">
+              Chuyển vào lưu trữ ({selectedIds.length} dòng)
+            </h3>
+            <p className="text-xs text-slate-600 mb-3">
+              Nhập lý do lưu trữ (ví dụ: Shipment completed). Các PO này vẫn được tính đầy đủ khi xuất Shipment Report.
+            </p>
+            <input
+              type="text"
+              value={archiveReason}
+              onChange={(e) => setArchiveReason(e.target.value)}
+              placeholder="Shipment completed"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-amber-500 focus:outline-none mb-4"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setArchiveModalOpen(false)}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmArchive}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600"
+              >
+                Xác nhận lưu trữ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Thanh tổng hợp số liệu */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-3">
         <div className="bg-white border border-slate-200 rounded-xl p-2.5">
@@ -1281,6 +1457,35 @@ export default function LoadPlanPage() {
         <table ref={tableRef} className="border-collapse w-max text-xs">
           <thead className="sticky top-0 z-30">
             <tr>
+              <th className="sticky left-0 z-40 w-10 min-w-[40px] bg-slate-100 border border-slate-300 px-2 py-2 text-center">
+                <input
+                  type="checkbox"
+                  checked={
+                    filteredRows.length > 0 &&
+                    filteredRows.every((r: any, i: number) => selectedIds.includes(getRowKey(r, i)))
+                  }
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setSelectedIds(filteredRows.map((r: any, i: number) => getRowKey(r, i)));
+                    } else {
+                      setSelectedIds([]);
+                    }
+                  }}
+                />
+              </th>
+              {viewMode === 'archived' && (
+                <>
+                  <th className="min-w-[160px] bg-amber-50 border border-slate-300 px-2 py-2 text-xs font-semibold text-slate-700">
+                    Lý do lưu trữ
+                  </th>
+                  <th className="min-w-[140px] bg-amber-50 border border-slate-300 px-2 py-2 text-xs font-semibold text-slate-700">
+                    Thời gian lưu trữ
+                  </th>
+                  <th className="min-w-[90px] bg-amber-50 border border-slate-300 px-2 py-2 text-xs font-semibold text-slate-700 text-center">
+                    Thao tác
+                  </th>
+                </>
+              )}
               {frozenLeftCols.map((col, idx) => renderHeaderCell(col, idx, true))}
               {scrollableCols.map((col, idx) =>
                 renderHeaderCell(col, frozenLeftCols.length + idx, false)
@@ -1302,6 +1507,41 @@ export default function LoadPlanPage() {
                 const isRowActive = activeCell?.rowIdx === rIdx;
                 return (
                   <tr key={r.id || `${r.factory_po_number}-${rIdx}`}>
+                    <td className="sticky left-0 z-20 w-10 min-w-[40px] bg-white border border-slate-200 px-2 py-1 text-center">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(getRowKey(r, rIdx))}
+                        onChange={(e) => {
+                          const k = getRowKey(r, rIdx);
+                          setSelectedIds((prev) =>
+                            e.target.checked
+                              ? prev.includes(k)
+                                ? prev
+                                : [...prev, k]
+                              : prev.filter((item) => item !== k)
+                          );
+                        }}
+                      />
+                    </td>
+                    {viewMode === 'archived' && (
+                      <>
+                        <td className="min-w-[160px] bg-amber-50/50 border border-slate-200 px-2 py-1 text-xs text-slate-800">
+                          {(r as any).archiveReason || 'Shipment completed'}
+                        </td>
+                        <td className="min-w-[140px] bg-amber-50/50 border border-slate-200 px-2 py-1 text-xs text-slate-600 whitespace-nowrap">
+                          {(r as any).archivedAt || ''}
+                        </td>
+                        <td className="min-w-[90px] bg-amber-50/50 border border-slate-200 px-2 py-1 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreRows([getRowKey(r, rIdx)])}
+                            className="px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-600 text-white hover:bg-emerald-700"
+                          >
+                            Restore
+                          </button>
+                        </td>
+                      </>
+                    )}
                     {orderedCols.map((col, visualIdx) => {
                       const isFrozen = visualIdx < frozenLeftCols.length;
                       const isColActive = activeCell?.colKey === col.key;
@@ -1689,7 +1929,7 @@ export default function LoadPlanPage() {
               </div>
             </div>
           </div>
-        </div>
+    </div>
       )}
     </main>
   );
