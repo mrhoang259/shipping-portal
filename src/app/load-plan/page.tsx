@@ -108,6 +108,37 @@ const COLUMNS: ColumnDef[] = [
 
 const STORAGE_KEY = 'wsv_load_plan_state_v1';
 const BLANKS_TOKEN = '__BLANK__';
+// Các trường thông tin RIÊNG của từng PO (hiển thị theo từng thẻ PO bên dưới).
+// Mọi trường còn lại trong COLUMNS sẽ được gom lên khu "Thông tin chung lô hàng (Shipment)" chỉ hiển thị 1 lần.
+const PO_SPECIFIC_KEYS = new Set<keyof LoadPlanRow>([
+  'po_number',
+  'factory_po_number',
+  'buyer_item_number',
+  'color_description',
+  'destination_country',
+  'warehouse_code',
+  'style_description',
+  'gender',
+  'order_type',
+  'quantity_prs',
+  'ctns',
+  'nw_kgs',
+  'gw_kgs',
+  'cbm',
+  'rtd',
+  'swed',
+  'new_swed',
+  'swed_month',
+  'deadline_booking',
+  'vb_status_warning',
+  'unit_price_usd',
+  'total_fob_amount',
+  'extra_cost_usd',
+  'nexus_invoice_amount',
+  'hts_code',
+  'po_category',
+  'season',
+]);
 
 function recalcRow(r: LoadPlanRow): LoadPlanRow {
   const swedMonth = calcSwedMonth(r.swed);
@@ -698,6 +729,54 @@ export default function LoadPlanPage() {
       setTimeout(() => handleSyncToShippingSummary(nextRows), 0);
     }
   };
+
+  // Cập nhật thông tin CHUNG (Shipment) cho toàn bộ PO có cùng số Invoice
+  const updateShipmentFieldForInvoice = (invoiceNo: string, col: ColumnDef, rawVal: string) => {
+    if (col.key === 'invoice_number') return;
+    const invKey = String(invoiceNo ?? '').trim();
+    if (!invKey) return;
+
+    let nextRows: LoadPlanRow[] = [];
+    setRows((prev) => {
+      nextRows = prev.map((r) => {
+        if (String(r.invoice_number ?? '').trim() !== invKey) return r;
+        let parsedVal: unknown = rawVal.trim() === '' ? null : rawVal;
+        if (col.type === 'number') {
+          const cleaned = rawVal.replace(/,/g, '').trim();
+          parsedVal = cleaned === '' ? null : Number(cleaned);
+        }
+        return recalcRow({ ...r, [col.key]: parsedVal });
+      });
+      return nextRows;
+    });
+
+    if (col.key === 'quantity_prs' || col.key === 'factory_po_number') {
+      setTimeout(() => handleSyncToShippingSummary(nextRows), 0);
+    }
+  };
+
+  // Nút copy toàn bộ thông tin chung từ PO đầu tiên xuống tất cả PO còn lại cùng Invoice
+  const copyShipmentInfoToAllPOs = (invoiceNo: string) => {
+    const invKey = String(invoiceNo ?? '').trim();
+    if (!invKey) return;
+    const groupRows = rows.filter((r) => String(r.invoice_number ?? '').trim() === invKey);
+    if (groupRows.length <= 1) return;
+
+    const template = groupRows[0];
+    setRows((prev) =>
+      prev.map((r) => {
+        if (String(r.invoice_number ?? '').trim() !== invKey) return r;
+        const patched: LoadPlanRow = { ...r };
+        for (const c of COLUMNS) {
+          if (c.key === 'invoice_number' || PO_SPECIFIC_KEYS.has(c.key)) continue;
+          (patched as Record<string, unknown>)[c.key] = template[c.key];
+        }
+        return recalcRow(patched);
+      })
+    );
+    setStatusMsg(`Đã đồng bộ thông tin chung lô hàng xuống toàn bộ ${groupRows.length} PO của Invoice ${invKey}.`);
+  };
+
 
   const openInvoiceSummaryModal = (invoiceNo: string | null) => {
     const inv = String(invoiceNo ?? '').trim();
@@ -1344,98 +1423,165 @@ export default function LoadPlanPage() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 bg-slate-100/50">
-              <div className="space-y-4 w-full">
-                {modalInvoiceRows.map((item, idx) => {
-                  const colsPerRow =
-                    modalZoom >= 350
-                      ? 1
-                      : modalZoom >= 250
-                      ? 2
-                      : modalZoom >= 180
-                      ? 3
-                      : modalZoom >= 130
-                      ? 4
-                      : modalZoom >= 100
-                      ? 6
-                      : 8;
-                  const scaleFactor = modalZoom / 100;
-                  const labelFontSize = `${Math.max(9, Math.round(10 * scaleFactor))}px`;
-                  const valueFontSize = `${Math.max(10, Math.round(11 * scaleFactor))}px`;
-                  const headerFontSize = `${Math.max(11, Math.round(12 * scaleFactor))}px`;
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 bg-slate-100/50">
+              {(() => {
+                const colsPerRow =
+                  modalZoom >= 350
+                    ? 1
+                    : modalZoom >= 250
+                    ? 2
+                    : modalZoom >= 180
+                    ? 3
+                    : modalZoom >= 130
+                    ? 4
+                    : modalZoom >= 100
+                    ? 6
+                    : 8;
+                const scaleFactor = modalZoom / 100;
+                const labelFontSize = `${Math.max(9, Math.round(10 * scaleFactor))}px`;
+                const valueFontSize = `${Math.max(10, Math.round(11 * scaleFactor))}px`;
+                const headerFontSize = `${Math.max(11, Math.round(12 * scaleFactor))}px`;
 
-                  return (
-                    <div
-                      key={item.id || `${item.factory_po_number}-${idx}`}
-                      className="bg-white border border-slate-300 rounded-lg p-3 shadow-xs w-full"
-                    >
-                      <div
-                        style={{ fontSize: headerFontSize }}
-                        className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 px-3 py-1.5 rounded mb-2.5 font-bold text-slate-800"
-                      >
-                        <span>
-                          #{idx + 1} • Factory PO: {item.factory_po_number || ''}{' '}
-                          {item.po_number ? `(${item.po_number})` : ''}
-                        </span>
-                        <span>
-                          Qty: {item.quantity_prs ? item.quantity_prs.toLocaleString('en-US') : ''} prs • CTNS:{' '}
-                          {item.ctns !== null && item.ctns !== undefined ? item.ctns.toLocaleString('en-US') : ''} • CBM:{' '}
-                          {item.cbm !== null && item.cbm !== undefined ? item.cbm.toFixed(3) : ''}
-                        </span>
-                      </div>
+                const sharedCols = COLUMNS.filter((c) => !PO_SPECIFIC_KEYS.has(c.key));
+                const poSpecificCols = COLUMNS.filter((c) => PO_SPECIFIC_KEYS.has(c.key));
+                const firstRow = modalInvoiceRows[0];
 
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: `repeat(${colsPerRow}, minmax(0, 1fr))`,
-                          gap: `${Math.max(6, Math.round(8 * Math.min(scaleFactor, 1.8)))}px`,
-                        }}
-                      >
-                        {COLUMNS.map((c) => {
-                          const isInvoiceLocked = c.key === 'invoice_number';
-                          const rawVal =
-                            item[c.key] === null || item[c.key] === undefined ? '' : String(item[c.key]);
-                          return (
-                            <div
-                              key={c.key}
-                              className={`border rounded px-2 py-1.5 flex flex-col justify-between min-w-0 ${
-                                isInvoiceLocked
-                                  ? 'border-amber-300 bg-amber-50/70'
-                                  : 'border-slate-200 bg-slate-50/40 focus-within:border-blue-500 focus-within:bg-white'
-                              }`}
+                return (
+                  <div className="space-y-4 w-full">
+                    {/* KHU VỰC 1: Thông tin chung của lô hàng (chỉ hiển thị 1 lần, sửa là cập nhật tất cả PO) */}
+                    {firstRow && (
+                      <div className="bg-white border-2 border-blue-200 rounded-lg p-3 shadow-xs w-full">
+                        <div
+                          style={{ fontSize: headerFontSize }}
+                          className="flex flex-wrap items-center justify-between gap-2 bg-blue-50 px-3 py-2 rounded mb-3 font-bold text-blue-950 border border-blue-200"
+                        >
+                          <span>
+                            Thông tin chung lô hàng (Shipment Info) — Áp dụng cho tất cả {modalInvoiceRows.length} PO
+                          </span>
+                          {modalInvoiceRows.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => copyShipmentInfoToAllPOs(selectedInvoiceModalNo)}
+                              className="px-2.5 py-1 text-[11px] font-semibold rounded bg-blue-600 text-white hover:bg-blue-700"
                             >
-                              <label
-                                style={{ fontSize: labelFontSize }}
-                                className="text-slate-500 leading-tight truncate"
-                                title={c.label}
-                              >
-                                {c.label}
-                                {isInvoiceLocked ? ' (Khóa)' : ''}
-                              </label>
-                              <input
-                                type="text"
-                                disabled={isInvoiceLocked}
-                                value={rawVal}
-                                style={{ fontSize: valueFontSize }}
-                                onChange={(e) => updateRowFromModal(item.id || '', c, e.target.value)}
-                                className={`w-full font-semibold mt-0.5 bg-transparent focus:outline-none ${
+                              Copy xuống tất cả {modalInvoiceRows.length} PO
+                            </button>
+                          )}
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: `repeat(${colsPerRow}, minmax(0, 1fr))`,
+                            gap: `${Math.max(6, Math.round(8 * Math.min(scaleFactor, 1.8)))}px`,
+                          }}
+                        >
+                          {sharedCols.map((c) => {
+                            const isInvoiceLocked = c.key === 'invoice_number';
+                            const rawVal =
+                              firstRow[c.key] === null || firstRow[c.key] === undefined
+                                ? ''
+                                : String(firstRow[c.key]);
+                            return (
+                              <div
+                                key={c.key}
+                                className={`border rounded px-2 py-1.5 flex flex-col justify-between min-w-0 ${
                                   isInvoiceLocked
-                                    ? 'text-blue-800 cursor-not-allowed'
-                                    : 'text-slate-900'
+                                    ? 'border-amber-300 bg-amber-50/70'
+                                    : 'border-slate-200 bg-slate-50/40 focus-within:border-blue-500 focus-within:bg-white'
                                 }`}
-                              />
-                            </div>
-                          );
-                        })}
+                              >
+                                <label
+                                  style={{ fontSize: labelFontSize }}
+                                  className="text-slate-500 leading-tight truncate"
+                                  title={c.label}
+                                >
+                                  {c.label}
+                                  {isInvoiceLocked ? ' (Khóa)' : ''}
+                                </label>
+                                <input
+                                  type="text"
+                                  disabled={isInvoiceLocked}
+                                  value={rawVal}
+                                  style={{ fontSize: valueFontSize }}
+                                  onChange={(e) =>
+                                    updateShipmentFieldForInvoice(selectedInvoiceModalNo, c, e.target.value)
+                                  }
+                                  className={`w-full font-semibold mt-0.5 bg-transparent focus:outline-none ${
+                                    isInvoiceLocked
+                                      ? 'text-blue-800 cursor-not-allowed'
+                                      : 'text-slate-900'
+                                  }`}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
+                    )}
+
+                    {/* KHU VỰC 2: Thông tin riêng của từng PO */}
+                    <div className="space-y-3 w-full">
+                      {modalInvoiceRows.map((item, idx) => (
+                        <div
+                          key={item.id || `${item.factory_po_number}-${idx}`}
+                          className="bg-white border border-slate-300 rounded-lg p-3 shadow-xs w-full"
+                        >
+                          <div
+                            style={{ fontSize: headerFontSize }}
+                            className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 px-3 py-1.5 rounded mb-2.5 font-bold text-slate-800"
+                          >
+                            <span>
+                              #{idx + 1} • Factory PO: {item.factory_po_number || ''}{' '}
+                              {item.po_number ? `(${item.po_number})` : ''}
+                            </span>
+                            <span>
+                              Qty: {item.quantity_prs ? item.quantity_prs.toLocaleString('en-US') : ''} prs • CTNS:{' '}
+                              {item.ctns !== null && item.ctns !== undefined ? item.ctns.toLocaleString('en-US') : ''} • CBM:{' '}
+                              {item.cbm !== null && item.cbm !== undefined ? item.cbm.toFixed(3) : ''}
+                            </span>
+                          </div>
+
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: `repeat(${colsPerRow}, minmax(0, 1fr))`,
+                              gap: `${Math.max(6, Math.round(8 * Math.min(scaleFactor, 1.8)))}px`,
+                            }}
+                          >
+                            {poSpecificCols.map((c) => {
+                              const rawVal =
+                                item[c.key] === null || item[c.key] === undefined ? '' : String(item[c.key]);
+                              return (
+                                <div
+                                  key={c.key}
+                                  className="border border-slate-200 bg-slate-50/40 focus-within:border-blue-500 focus-within:bg-white rounded px-2 py-1.5 flex flex-col justify-between min-w-0"
+                                >
+                                  <label
+                                    style={{ fontSize: labelFontSize }}
+                                    className="text-slate-500 leading-tight truncate"
+                                    title={c.label}
+                                  >
+                                    {c.label}
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={rawVal}
+                                    style={{ fontSize: valueFontSize }}
+                                    onChange={(e) => updateRowFromModal(item.id || '', c, e.target.value)}
+                                    className="w-full font-semibold mt-0.5 bg-transparent text-slate-900 focus:outline-none"
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                );
+              })()}
             </div>
-          </div>
-        </div>
-      )}
 
       {/* Modal Dán danh sách PO (giống Shipping Summary) */}
       {showPasteModal && (
