@@ -378,13 +378,16 @@ export default function LoadPlanPage() {
     if (openFilterCol === colKey) setOpenFilterCol(null);
   };
 
-  const filteredRows = useMemo(() => {
+const filteredRows = useMemo(() => {
     return rows.filter((r) => {
       if (poFilterList && poFilterList.length > 0) {
-        const fpo = (r.factory_po_number || '').toLowerCase();
-        const po = (r.po_number || '').toLowerCase();
-        const inv = (r.invoice_number || '').toLowerCase();
-        const ok = poFilterList.some((p) => fpo.includes(p) || po.includes(p) || inv.includes(p));
+        // Quét tất cả các trường thông tin trong dòng (PO, Factory PO, Invoice, Style, Container, B/L, Country...)
+        const rowValues = Object.values(r).map((v) => String(v ?? '').trim().toLowerCase());
+        const ok = poFilterList.some((p) => {
+          const token = p.trim().toLowerCase();
+          if (!token) return false;
+          return rowValues.some((val) => val.includes(token));
+        });
         if (!ok) return false;
       }
       if (searchText.trim()) {
@@ -1006,36 +1009,80 @@ export default function LoadPlanPage() {
       </div>
 
       {/* Thanh xuất báo cáo chuẩn template */}
-      <div className="flex flex-wrap items-center gap-2 mb-3 p-2.5 bg-white border border-slate-200 rounded-xl shadow-xs">
-        <span className="text-xs font-semibold text-slate-600 mr-1">Xuất báo cáo chuẩn template:</span>
-        <button
-          type="button"
-          onClick={() => exportFinalLoadPlan(filteredRows)}
-          className="px-2.5 py-1 text-xs font-medium rounded-md bg-emerald-600 text-white hover:bg-emerald-700"
-        >
-          Final Load Plan (.xlsx)
-        </button>
-        <button
-          type="button"
-          onClick={() => exportShipmentReport(filteredRows)}
-          className="px-2.5 py-1 text-xs font-medium rounded-md bg-amber-500 text-slate-950 font-semibold hover:bg-amber-600"
-        >
-          01. Shipment report
-        </button>
-        <button
-          type="button"
-          onClick={() => exportShipmentSchedule(filteredRows)}
-          className="px-2.5 py-1 text-xs font-medium rounded-md bg-teal-600 text-white hover:bg-teal-700"
-        >
-          02. Shipment schedule
-        </button>
-        <button
-          type="button"
-          onClick={() => exportWeeklyLoadingPlan(filteredRows)}
-          className="px-2.5 py-1 text-xs font-medium rounded-md bg-cyan-700 text-white hover:bg-cyan-800"
-        >
-          03. Weekly loading plan
-        </button>
+     {/* Thanh xuất báo cáo chuẩn template + Bộ lọc tìm kiếm nhanh & Paste PO list */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3 p-2.5 bg-white border border-slate-200 rounded-xl shadow-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-slate-600 mr-1">Xuất báo cáo chuẩn template:</span>
+          <button
+            type="button"
+            onClick={() => exportFinalLoadPlan(filteredRows)}
+            className="px-2.5 py-1 text-xs font-medium rounded-md bg-emerald-600 text-white hover:bg-emerald-700"
+          >
+            Final Load Plan (.xlsx)
+          </button>
+          <button
+            type="button"
+            onClick={() => exportShipmentReport(filteredRows)}
+            className="px-2.5 py-1 text-xs font-medium rounded-md bg-amber-500 text-slate-950 font-semibold hover:bg-amber-600"
+          >
+            01. Shipment report
+          </button>
+          <button
+            type="button"
+            onClick={() => exportShipmentSchedule(filteredRows)}
+            className="px-2.5 py-1 text-xs font-medium rounded-md bg-teal-600 text-white hover:bg-teal-700"
+          >
+            02. Shipment schedule
+          </button>
+          <button
+            type="button"
+            onClick={() => exportWeeklyLoadingPlan(filteredRows)}
+            className="px-2.5 py-1 text-xs font-medium rounded-md bg-cyan-700 text-white hover:bg-cyan-800"
+          >
+            03. Weekly loading plan
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 flex-1 min-w-[300px] max-w-[540px] justify-end">
+          <input
+            type="text"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="Tìm nhanh theo Invoice, PO, Factory PO, Style, Container..."
+            className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setPoPasteText(poFilterList ? poFilterList.join('\n').toUpperCase() : '');
+              setShowPasteModal(true);
+            }}
+            className={`px-3 py-1 text-xs font-semibold rounded-md border transition shrink-0 ${
+              poFilterList && poFilterList.length > 0
+                ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            {poFilterList && poFilterList.length > 0
+              ? `Filtered: ${poFilterList.length} POs`
+              : 'Paste PO list'}
+          </button>
+
+          {(searchText || activeFilterCount > 0 || (poFilterList && poFilterList.length > 0)) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchText('');
+                setColumnFilters({});
+                setPoFilterList(null);
+                setPoPasteText('');
+              }}
+              className="px-2.5 py-1 text-xs font-medium rounded-md bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 shrink-0"
+            >
+              Xóa lọc ({activeFilterCount + (poFilterList ? 1 : 0)})
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Bộ lọc tìm kiếm nhanh & dán danh sách PO */}
