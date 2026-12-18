@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LoadPlanRow,
   ImportedHeaderInfo,
@@ -183,8 +182,17 @@ export default function LoadPlanPage() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
-  // Highlight dòng & cột khi click chuột vào bất kỳ ô nào
+  // Highlight dòng & cột khi click chuột vào bất kỳ ô nào (dòng ngang đậm hơn cột dọc)
   const [activeCell, setActiveCell] = useState<{ rowIdx: number; colKey: keyof LoadPlanRow } | null>(null);
+
+  // Bôi đen chọn vùng ô kiểu Excel (hỗ trợ cả header rowIdx = -1)
+  const tableRef = useRef<HTMLTableElement>(null);
+  const selRef = useRef<{ start: { r: number; c: number } | null; end: { r: number; c: number } | null }>({
+    start: null,
+    end: null,
+  });
+  const isDraggingRef = useRef(false);
+  const [hasSelection, setHasSelection] = useState(false);
 
   // Modal chi tiết Invoice (mở rộng +30%, cho phép sửa trừ Invoice number, Zoom 50%–500% + nút Default)
   const [selectedInvoiceModalNo, setSelectedInvoiceModalNo] = useState<string | null>(null);
@@ -265,6 +273,11 @@ export default function LoadPlanPage() {
     const frozenKeys = new Set(frozenLeftCols.map((c) => c.key));
     return visibleColumns.filter((c) => !frozenKeys.has(c.key));
   }, [visibleColumns, frozenLeftCols]);
+
+  const orderedCols = useMemo(
+    () => [...frozenLeftCols, ...scrollableCols],
+    [frozenLeftCols, scrollableCols]
+  );
 
   const colWidths = useMemo(() => {
     const map: Record<string, number> = {};
@@ -393,7 +406,7 @@ export default function LoadPlanPage() {
     return Object.values(columnFilters).filter((v) => Array.isArray(v) && v.length > 0).length;
   }, [columnFilters]);
 
-  const handleSyncToShippingSummary = (targetRows: LoadPlanRow[], autoNotify = true) => {
+  const handleSyncToShippingSummary = (targetRows: LoadPlanRow[]) => {
     let existingSummary: Array<{
       factoryPoNumber?: string | null;
       quantityPrs?: number | null;
@@ -405,14 +418,7 @@ export default function LoadPlanPage() {
     } catch {
       existingSummary = [];
     }
-
-    const res = syncInvoicesToShippingSummary(targetRows, existingSummary);
-    if (autoNotify) {
-      setStatusMsg(
-        `Đã đồng bộ Invoice sang Shipping Summary (khóa Factory PO + Quantity): khớp ${res.matchedCount} dòng, cập nhật ${res.updatedInvoicesCount} số Invoice.`
-      );
-    }
-    return res;
+    return syncInvoicesToShippingSummary(targetRows, existingSummary);
   };
 
   const commitImportRows = (
@@ -427,10 +433,8 @@ export default function LoadPlanPage() {
     setBaselineHeaders(headers);
     setColumnFilters({});
     setPendingImport(null);
-    const syncRes = handleSyncToShippingSummary(normalized, false);
-    setStatusMsg(
-      `Đã nạp ${normalized.length} dòng từ "${fileName}" & đồng bộ ${syncRes.matchedCount} dòng Invoice sang Shipping Summary.`
-    );
+    handleSyncToShippingSummary(normalized);
+    setStatusMsg(`Đã nạp ${normalized.length} dòng từ "${fileName}".`);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -468,9 +472,139 @@ export default function LoadPlanPage() {
     setStatusMsg(`Đang lọc theo ${tokens.length} mã PO/Invoice.`);
   };
 
-  const handleCellClick = (rowIdx: number, col: ColumnDef) => {
-    setActiveCell({ rowIdx, colKey: col.key });
-  };
+  // Vẽ vùng bôi đen hình chữ nhật kiểu Excel (từ cột đầu đến cột cuối kéo chọn, hỗ trợ header row = -1)
+  const paintSelection = useCallback(() => {
+    const table = tableRef.current;
+    if (!table) return;
+    const { start, end } = selRef.current;
+
+    const prev = table.querySelectorAll('.cell-range-selected');
+    prev.forEach((el) =>
+      el.classList.remove('cell-range-selected', 'bg-blue-200/80', 'ring-1', 'ring-inset', 'ring-blue-500')
+    );
+
+    if (!start || !end) return;
+
+    const rMin = Math.min(start.r, end.r);
+    const rMax = Math.max(start.r, end.r);
+    const cMin = Math.min(start.c, end.c);
+    const cMax = Math.max(start.c, end.c);
+
+    if (rMin <= -1 && rMax >= -1 && table.tHead?.rows[0]) {
+      const headerRow = table.tHead.rows[0];
+      for (let c = cMin; c <= cMax; c++) {
+        const th = headerRow.cells[c];
+        if (th) {
+          th.classList.add('cell-range-selected', 'bg-blue-200/80', 'ring-1', 'ring-inset', 'ring-blue-500');
+        }
+      }
+    }
+
+    const tbody = table.tBodies[0];
+    if (!tbody) return;
+    for (let r = Math.max(0, rMin); r <= rMax; r++) {
+      const row = tbody.rows[r];
+      if (!row) continue;
+      for (let c = cMin; c <= cMax; c++) {
+        const cell = row.cells[c];
+        if (cell) {
+          cell.classList.add('cell-range-selected', 'bg-blue-200/80', 'ring-1', 'ring-inset', 'ring-blue-500');
+        }
+      }
+    }
+  }, []);
+
+  const copySelectedRange = useCallback(async () => {
+    const { start, end } = selRef.current;
+    if (!start || !end) return;
+    const rMin = Math.min(start.r, end.r);
+    const rMax = Math.max(start.r, end.r);
+    const cMin = Math.min(start.c, end.c);
+    const cMax = Math.max(start.c, end.c);
+
+    const lines: string[] = [];
+
+    if (rMin <= -1 && rMax >= -1) {
+      const hCols: string[] = [];
+      for (let c = cMin; c <= cMax; c++) {
+        const col = orderedCols[c];
+        hCols.push(col ? col.label : '');
+      }
+      lines.push(hCols.join('\t'));
+    }
+
+    for (let r = Math.max(0, rMin); r <= rMax; r++) {
+      const rowData = filteredRows[r];
+      if (!rowData) continue;
+      const cols: string[] = [];
+      for (let c = cMin; c <= cMax; c++) {
+        const col = orderedCols[c];
+        cols.push(col ? formatCellValue(rowData[col.key], col) : '');
+      }
+      lines.push(cols.join('\t'));
+    }
+
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setStatusMsg(`Đã copy vùng chọn (${rMax - rMin + 1} dòng × ${cMax - cMin + 1} cột).`);
+    } catch {
+      setStatusMsg('Copy thất bại — vui lòng thử lại.');
+    }
+  }, [filteredRows, orderedCols]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selRef.current.start && selRef.current.end) {
+        const tag = (document.activeElement?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea') return;
+        e.preventDefault();
+        copySelectedRange();
+      }
+      if (e.key === 'Escape') {
+        selRef.current = { start: null, end: null };
+        setHasSelection(false);
+        paintSelection();
+      }
+    };
+    const onMouseUp = () => {
+      isDraggingRef.current = false;
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('mouseup', onMouseUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, [copySelectedRange, paintSelection]);
+
+  const handleCellMouseDown = useCallback(
+    (r: number, visualC: number, col: ColumnDef, e: React.MouseEvent) => {
+      const tag = (e.target as HTMLElement).tagName.toLowerCase();
+      if (tag === 'input' || tag === 'button') return;
+
+      if (r >= 0) {
+        setActiveCell({ rowIdx: r, colKey: col.key });
+      }
+      if (e.shiftKey && selRef.current.start) {
+        selRef.current.end = { r, c: visualC };
+      } else {
+        selRef.current = { start: { r, c: visualC }, end: { r, c: visualC } };
+        isDraggingRef.current = true;
+      }
+      setHasSelection(true);
+      paintSelection();
+    },
+    [paintSelection]
+  );
+
+  const handleCellMouseEnter = useCallback(
+    (r: number, visualC: number) => {
+      if (!isDraggingRef.current) return;
+      selRef.current.end = { r, c: visualC };
+      paintSelection();
+    },
+    [paintSelection]
+  );
 
   const startEdit = (rowIdx: number, col: ColumnDef) => {
     setActiveCell({ rowIdx, colKey: col.key });
@@ -511,12 +645,11 @@ export default function LoadPlanPage() {
     });
 
     if (key === 'invoice_number' || key === 'quantity_prs') {
-      setTimeout(() => handleSyncToShippingSummary(nextRows, false), 0);
+      setTimeout(() => handleSyncToShippingSummary(nextRows), 0);
     }
     setEditingCell(null);
   };
 
-  // Cập nhật trực tiếp từ cửa sổ con Invoice (cho phép sửa tất cả trừ invoice_number)
   const updateRowFromModal = (rowId: string, col: ColumnDef, rawVal: string) => {
     if (col.key === 'invoice_number') return;
     let nextRows: LoadPlanRow[] = [];
@@ -542,7 +675,7 @@ export default function LoadPlanPage() {
     });
 
     if (col.key === 'quantity_prs' || col.key === 'factory_po_number') {
-      setTimeout(() => handleSyncToShippingSummary(nextRows, false), 0);
+      setTimeout(() => handleSyncToShippingSummary(nextRows), 0);
     }
   };
 
@@ -557,34 +690,6 @@ export default function LoadPlanPage() {
     if (!selectedInvoiceModalNo) return [];
     return rows.filter((r) => String(r.invoice_number ?? '').trim() === selectedInvoiceModalNo);
   }, [rows, selectedInvoiceModalNo]);
-
-  const exportSummaryXlsx = () => {
-    const ws = XLSX.utils.json_to_sheet(
-      filteredRows.map((r) => ({
-        'SWED month': r.swed_month ?? '',
-        'Invoice number': r.invoice_number ?? '',
-        'Invoice date': formatDateDisplay(r.invoice_date),
-        'PO Number': r.po_number ?? '',
-        'Factory PO Number': r.factory_po_number,
-        'Buyer Item Number': r.buyer_item_number ?? '',
-        'Color Description': r.color_description ?? '',
-        'Destination Country': r.destination_country ?? '',
-        'Warehouse Code': r.warehouse_code ?? '',
-        'Shipment method': r.shipment_method ?? '',
-        'Style Description': r.style_description ?? '',
-        Gender: r.gender ?? '',
-        'Order Type': r.order_type ?? '',
-        'Quantity (prs)': r.quantity_prs,
-        CTNS: r.ctns ?? '',
-        'N.W (kgs)': r.nw_kgs !== null ? Number(r.nw_kgs.toFixed(2)) : '',
-        'G.W (kgs)': r.gw_kgs !== null ? Number(r.gw_kgs.toFixed(2)) : '',
-        CBM: r.cbm !== null ? Number(r.cbm.toFixed(3)) : '',
-      }))
-    );
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Summary');
-    XLSX.writeFile(wb, `LoadPlan_Summary_${new Date().toISOString().slice(0, 10)}.xlsx`);
-  };
 
   const totals = useMemo(() => {
     let prs = 0, ctns = 0, nw = 0, gw = 0, cbm = 0, fob = 0;
@@ -664,12 +769,12 @@ export default function LoadPlanPage() {
     return formatCellValue(r[col.key], col);
   };
 
-  const renderHeaderCell = (col: ColumnDef, isFrozen: boolean) => {
+  const renderHeaderCell = (col: ColumnDef, visualIdx: number, isFrozen: boolean) => {
     const isFiltered = Array.isArray(columnFilters[col.key]) && columnFilters[col.key].length > 0;
     const isOpen = openFilterCol === col.key;
     const isActiveCol = activeCell?.colKey === col.key;
     const bgClass = isActiveCol
-      ? 'bg-blue-200 text-blue-950'
+      ? 'bg-blue-100 text-blue-950'
       : col.group === 'invoice'
       ? 'bg-amber-100/90 text-slate-900'
       : isFrozen
@@ -680,7 +785,9 @@ export default function LoadPlanPage() {
       <th
         key={col.key}
         style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
-        className={`relative border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-none transition-colors ${bgClass} ${
+        onMouseDown={(e) => handleCellMouseDown(-1, visualIdx, col, e)}
+        onMouseEnter={() => handleCellMouseEnter(-1, visualIdx)}
+        className={`relative border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-none cursor-cell transition-colors ${bgClass} ${
           isFrozen ? 'sticky z-20' : ''
         }`}
       >
@@ -815,11 +922,20 @@ export default function LoadPlanPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Load Plan &amp; Shipment Reports</h1>
           <p className="text-xs text-slate-500">
-            Click vào ô để highlight dòng &amp; cột, double-click để sửa trực tiếp, click Invoice xem &amp; sửa bảng chi tiết (Zoom tới 500%).
+            Click chọn ô để highlight dòng &amp; cột, kéo chuột / Shift+Click để bôi đen vùng ô (kể cả header) và nhấn Ctrl+C để copy.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {hasSelection && (
+            <button
+              type="button"
+              onClick={copySelectedRange}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-white hover:bg-amber-600 shadow-sm"
+            >
+              Copy vùng chọn
+            </button>
+          )}
           <input
             ref={fileInputRef}
             type="file"
@@ -833,13 +949,6 @@ export default function LoadPlanPage() {
             className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm"
           >
             Import Final Load Plan (.xlsx)
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSyncToShippingSummary(rows, true)}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"
-          >
-            Đồng bộ Invoice → Shipping Summary
           </button>
           <button
             type="button"
@@ -923,13 +1032,6 @@ export default function LoadPlanPage() {
           className="px-2.5 py-1 text-xs font-medium rounded-md bg-cyan-700 text-white hover:bg-cyan-800"
         >
           03. Weekly loading plan
-        </button>
-        <button
-          type="button"
-          onClick={exportSummaryXlsx}
-          className="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100"
-        >
-          Summary (.xlsx)
         </button>
       </div>
 
@@ -1021,12 +1123,14 @@ export default function LoadPlanPage() {
       </div>
 
       {/* Bảng Load Plan */}
-      <div className="bg-white border border-slate-300 rounded-xl shadow-xs overflow-x-auto max-h-[68vh]">
-        <table className="border-collapse w-max text-xs">
+      <div className="bg-white border border-slate-300 rounded-xl shadow-xs overflow-x-auto max-h-[68vh] select-none">
+        <table ref={tableRef} className="border-collapse w-max text-xs">
           <thead className="sticky top-0 z-30">
             <tr>
-              {frozenLeftCols.map((col) => renderHeaderCell(col, true))}
-              {scrollableCols.map((col) => renderHeaderCell(col, false))}
+              {frozenLeftCols.map((col, idx) => renderHeaderCell(col, idx, true))}
+              {scrollableCols.map((col, idx) =>
+                renderHeaderCell(col, frozenLeftCols.length + idx, false)
+              )}
             </tr>
           </thead>
           <tbody>
@@ -1044,49 +1148,32 @@ export default function LoadPlanPage() {
                 const isRowActive = activeCell?.rowIdx === rIdx;
                 return (
                   <tr key={r.id || `${r.factory_po_number}-${rIdx}`}>
-                    {frozenLeftCols.map((col) => {
+                    {orderedCols.map((col, visualIdx) => {
+                      const isFrozen = visualIdx < frozenLeftCols.length;
                       const isColActive = activeCell?.colKey === col.key;
                       const isExactCell = isRowActive && isColActive;
                       const alignClass =
-                        col.align === 'right' ? 'text-right' : col.align === 'left' ? 'text-left' : 'text-center';
+                        col.align === 'right'
+                          ? 'text-right'
+                          : col.align === 'left'
+                          ? 'text-left'
+                          : 'text-center';
+                      // Dòng ngang highlight đậm hơn cột dọc
                       const bgClass = isExactCell
                         ? 'bg-blue-200 ring-2 ring-inset ring-blue-600'
-                        : isRowActive || isColActive
-                        ? 'bg-blue-50'
+                        : isRowActive
+                        ? 'bg-blue-100'
+                        : isColActive
+                        ? 'bg-blue-50/70'
                         : 'bg-white';
                       return (
                         <td
                           key={col.key}
-                          onClick={() => handleCellClick(rIdx, col)}
+                          onMouseDown={(e) => handleCellMouseDown(rIdx, visualIdx, col, e)}
+                          onMouseEnter={() => handleCellMouseEnter(rIdx, visualIdx)}
                           onDoubleClick={() => startEdit(rIdx, col)}
                           style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
-                          className={`sticky z-10 border border-slate-200 px-2 py-1.5 whitespace-nowrap ${alignClass} ${bgClass} ${
-                            col.editable && !col.lockedKey ? 'cursor-pointer' : 'cursor-default'
-                          }`}
-                        >
-                          {renderCellContent(r, col, rIdx)}
-                        </td>
-                      );
-                    })}
-                    {scrollableCols.map((col) => {
-                      const isColActive = activeCell?.colKey === col.key;
-                      const isExactCell = isRowActive && isColActive;
-                      const alignClass =
-                        col.align === 'right' ? 'text-right' : col.align === 'left' ? 'text-left' : 'text-center';
-                      const bgClass = isExactCell
-                        ? 'bg-blue-200 ring-2 ring-inset ring-blue-600'
-                        : isRowActive || isColActive
-                        ? 'bg-blue-50'
-                        : 'bg-white';
-                      return (
-                        <td
-                          key={col.key}
-                          onClick={() => handleCellClick(rIdx, col)}
-                          onDoubleClick={() => startEdit(rIdx, col)}
-                          style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
-                          className={`border border-slate-200 px-2 py-1.5 whitespace-nowrap ${alignClass} ${bgClass} ${
-                            col.editable && !col.lockedKey ? 'cursor-pointer' : 'cursor-default'
-                          }`}
+                          className={`${isFrozen ? 'sticky z-10' : ''} border border-slate-200 px-2 py-1.5 whitespace-nowrap cursor-cell ${alignClass} ${bgClass}`}
                         >
                           {renderCellContent(r, col, rIdx)}
                         </td>
@@ -1151,7 +1238,6 @@ export default function LoadPlanPage() {
             onClick={(e) => e.stopPropagation()}
             className="bg-white border border-slate-300 rounded-xl shadow-2xl w-[96vw] max-w-[1460px] h-[94vh] flex flex-col"
           >
-            {/* Thanh công cụ cố định trên đầu cửa sổ con */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 px-5 py-3 bg-slate-50 rounded-t-xl shrink-0">
               <div>
                 <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
@@ -1166,7 +1252,6 @@ export default function LoadPlanPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 print:hidden">
-                {/* Bộ điều khiển Zoom tới 500% + nút Default */}
                 <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2 py-1">
                   <button
                     type="button"
@@ -1223,7 +1308,6 @@ export default function LoadPlanPage() {
               </div>
             </div>
 
-            {/* Vùng nội dung có thể cuộn ngang/dọc khi Zoom lớn */}
             <div className="flex-1 overflow-auto p-4 bg-slate-100/50">
               <div
                 style={{
