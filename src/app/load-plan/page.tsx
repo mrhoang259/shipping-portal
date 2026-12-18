@@ -816,24 +816,96 @@ export default function LoadPlanPage() {
           isFrozen ? 'sticky z-40 shadow-[1px_0_0_0_#cbd5e1]' : ''
         }`}
       >
-        <div className="flex items-center justify-center gap-1 text-center">
-          <span className="whitespace-normal leading-tight text-center">{col.label}</span>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              openColumnFilter(col.key);
-            }}
-            title={`Lọc cột ${col.label}`}
-            className={`shrink-0 inline-flex items-center justify-center w-5 h-5 rounded border text-[10px] transition ${
-              isFiltered
-                ? 'bg-blue-600 text-white border-blue-700'
-                : 'bg-white/80 text-slate-700 border-slate-300 hover:bg-blue-50'
-            }`}
-          >
-            ▼
-          </button>
-        </div>
+       <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 bg-slate-100/50">
+              <div className="space-y-4 w-full">
+                {modalInvoiceRows.map((item, idx) => {
+                  // Tự động giảm số cột khi zoom to để luôn vừa khít chiều ngang cửa sổ
+                  const colsPerRow =
+                    modalZoom >= 350
+                      ? 1
+                      : modalZoom >= 250
+                      ? 2
+                      : modalZoom >= 180
+                      ? 3
+                      : modalZoom >= 130
+                      ? 4
+                      : modalZoom >= 100
+                      ? 6
+                      : 8;
+                  const scaleFactor = modalZoom / 100;
+                  const labelFontSize = `${Math.max(9, Math.round(10 * scaleFactor))}px`;
+                  const valueFontSize = `${Math.max(10, Math.round(11 * scaleFactor))}px`;
+                  const headerFontSize = `${Math.max(11, Math.round(12 * scaleFactor))}px`;
+
+                  return (
+                    <div
+                      key={item.id || `${item.factory_po_number}-${idx}`}
+                      className="bg-white border border-slate-300 rounded-lg p-3 shadow-xs w-full"
+                    >
+                      <div
+                        style={{ fontSize: headerFontSize }}
+                        className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 px-3 py-1.5 rounded mb-2.5 font-bold text-slate-800"
+                      >
+                        <span>
+                          #{idx + 1} • Factory PO: {item.factory_po_number || ''}{' '}
+                          {item.po_number ? `(${item.po_number})` : ''}
+                        </span>
+                        <span>
+                          Qty: {item.quantity_prs ? item.quantity_prs.toLocaleString('en-US') : ''} prs • CTNS:{' '}
+                          {item.ctns !== null && item.ctns !== undefined ? item.ctns.toLocaleString('en-US') : ''} • CBM:{' '}
+                          {item.cbm !== null && item.cbm !== undefined ? item.cbm.toFixed(3) : ''}
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: `repeat(${colsPerRow}, minmax(0, 1fr))`,
+                          gap: `${Math.max(6, Math.round(8 * Math.min(scaleFactor, 1.8)))}px`,
+                        }}
+                      >
+                        {COLUMNS.map((c) => {
+                          const isInvoiceLocked = c.key === 'invoice_number';
+                          const rawVal =
+                            item[c.key] === null || item[c.key] === undefined ? '' : String(item[c.key]);
+                          return (
+                            <div
+                              key={c.key}
+                              className={`border rounded px-2 py-1.5 flex flex-col justify-between min-w-0 ${
+                                isInvoiceLocked
+                                  ? 'border-amber-300 bg-amber-50/70'
+                                  : 'border-slate-200 bg-slate-50/40 focus-within:border-blue-500 focus-within:bg-white'
+                              }`}
+                            >
+                              <label
+                                style={{ fontSize: labelFontSize }}
+                                className="text-slate-500 leading-tight truncate"
+                                title={c.label}
+                              >
+                                {c.label}
+                                {isInvoiceLocked ? ' (Khóa)' : ''}
+                              </label>
+                              <input
+                                type="text"
+                                disabled={isInvoiceLocked}
+                                value={rawVal}
+                                style={{ fontSize: valueFontSize }}
+                                onChange={(e) => updateRowFromModal(item.id || '', c, e.target.value)}
+                                className={`w-full font-semibold mt-0.5 bg-transparent focus:outline-none ${
+                                  isInvoiceLocked
+                                    ? 'text-blue-800 cursor-not-allowed'
+                                    : 'text-slate-900'
+                                }`}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
 
         {isOpen && (
           <div
