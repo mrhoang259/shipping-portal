@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
-import Sidebar from '@/components/Sidebar';
 import {
   LoadPlanRow,
   ImportedHeaderInfo,
@@ -267,13 +266,20 @@ export default function LoadPlanPage() {
 
   const colWidths = useMemo(() => {
     const map: Record<string, number> = {};
+    // 1pt ≈ 1.33px -> 15pt ≈ 20px; mỗi ký tự text-xs (12px) trung bình ≈ 6.5px
+    const EXTRA_PX = 20;
+    const CHAR_PX = 6.5;
+
     for (const c of COLUMNS) {
-      let maxLen = c.label.length;
+      let maxDataLen = 0;
       for (const r of rows) {
         const txt = formatCellValue(r[c.key], c);
-        if (txt.length > maxLen) maxLen = txt.length;
+        if (txt.length > maxDataLen) maxDataLen = txt.length;
       }
-      map[c.key] = Math.max(95, Math.min(maxLen * 8 + 38, 300));
+      // Nếu chưa có dữ liệu thì tạm lấy độ rộng gọn theo header (tối đa 12 ký tự mỗi dòng vì đã wrapText)
+      const effectiveLen = maxDataLen > 0 ? maxDataLen : Math.min(c.label.length, 12);
+      // Cột có nút filter ▼ thì cộng thêm ~24px để chữ không đè lên mũi tên ở header
+      map[c.key] = Math.round(effectiveLen * CHAR_PX + EXTRA_PX + 24);
     }
     return map;
   }, [rows]);
@@ -766,396 +772,392 @@ export default function LoadPlanPage() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
-      <Sidebar />
+    <main className="flex-1 min-w-0 p-4 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">Load Plan &amp; Shipment Reports</h1>
+          <p className="text-xs text-slate-500">
+            Bộ lọc từng cột như Excel, click Invoice xem bảng tổng hợp A4 ngang, xuất báo cáo chuẩn template &amp; đồng bộ Invoice sang Shipping Summary.
+          </p>
+        </div>
 
-      <main className="flex-1 min-w-0 p-4 md:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">Load Plan &amp; Shipment Reports</h1>
-            <p className="text-xs text-slate-500">
-              Bộ lọc từng cột như Excel, click Invoice xem bảng tổng hợp A4 ngang, xuất báo cáo chuẩn template &amp; đồng bộ Invoice sang Shipping Summary.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".xlsx,.xls"
-              onChange={handleFileChange}
-              className="hidden"
-            />
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm"
+          >
+            Import Final Load Plan (.xlsx)
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSyncToShippingSummary(rows, true)}
+            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"
+          >
+            Đồng bộ Invoice → Shipping Summary
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowInvoiceCols((v) => !v)}
+            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
+          >
+            {showInvoiceCols ? 'Ẩn nhóm cột Invoice/Booking' : 'Hiện nhóm cột Invoice/Booking'}
+          </button>
+          <div className="relative">
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm"
-            >
-              Import Final Load Plan (.xlsx)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSyncToShippingSummary(rows, true)}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"
-            >
-              Đồng bộ Invoice → Shipping Summary
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowInvoiceCols((v) => !v)}
+              onClick={() => setShowColumnMenu((v) => !v)}
               className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
             >
-              {showInvoiceCols ? 'Ẩn nhóm cột Invoice/Booking' : 'Hiện nhóm cột Invoice/Booking'}
+              Ẩn/Hiện cột ({COLUMNS.length - hiddenCols.length}/{COLUMNS.length})
             </button>
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowColumnMenu((v) => !v)}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
-              >
-                Ẩn/Hiện cột ({COLUMNS.length - hiddenCols.length}/{COLUMNS.length})
-              </button>
-              {showColumnMenu && (
-                <div className="absolute right-0 mt-1 z-40 w-72 max-h-80 overflow-y-auto bg-white border border-slate-300 rounded-lg shadow-xl p-2.5">
-                  <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-200 text-xs">
-                    <span className="font-semibold">Tùy chọn cột hiển thị</span>
-                    <button
-                      type="button"
-                      onClick={() => setHiddenCols([])}
-                      className="text-blue-600 hover:underline"
-                    >
-                      Hiện tất cả
-                    </button>
-                  </div>
-                  {COLUMNS.map((c) => {
-                    const checked = !hiddenCols.includes(c.key);
-                    return (
-                      <label key={c.key} className="flex items-center gap-2 text-xs py-0.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setHiddenCols((prev) => prev.filter((k) => k !== c.key));
-                            } else {
-                              setHiddenCols((prev) => [...prev, c.key]);
-                            }
-                          }}
-                        />
-                        <span className="truncate">{c.label}</span>
-                      </label>
-                    );
-                  })}
+            {showColumnMenu && (
+              <div className="absolute right-0 mt-1 z-40 w-72 max-h-80 overflow-y-auto bg-white border border-slate-300 rounded-lg shadow-xl p-2.5">
+                <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-200 text-xs">
+                  <span className="font-semibold">Tùy chọn cột hiển thị</span>
+                  <button
+                    type="button"
+                    onClick={() => setHiddenCols([])}
+                    className="text-blue-600 hover:underline"
+                  >
+                    Hiện tất cả
+                  </button>
                 </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Thanh xuất báo cáo chuẩn template */}
-        <div className="flex flex-wrap items-center gap-2 mb-3 p-2.5 bg-white border border-slate-200 rounded-xl shadow-xs">
-          <span className="text-xs font-semibold text-slate-600 mr-1">Xuất báo cáo chuẩn template:</span>
-          <button
-            type="button"
-            onClick={() => exportFinalLoadPlan(filteredRows)}
-            className="px-2.5 py-1 text-xs font-medium rounded-md bg-emerald-600 text-white hover:bg-emerald-700"
-          >
-            Final Load Plan (.xlsx)
-          </button>
-          <button
-            type="button"
-            onClick={() => exportShipmentReport(filteredRows)}
-            className="px-2.5 py-1 text-xs font-medium rounded-md bg-amber-500 text-slate-950 font-semibold hover:bg-amber-600"
-          >
-            01. Shipment report
-          </button>
-          <button
-            type="button"
-            onClick={() => exportShipmentSchedule(filteredRows)}
-            className="px-2.5 py-1 text-xs font-medium rounded-md bg-teal-600 text-white hover:bg-teal-700"
-          >
-            02. Shipment schedule
-          </button>
-          <button
-            type="button"
-            onClick={() => exportWeeklyLoadingPlan(filteredRows)}
-            className="px-2.5 py-1 text-xs font-medium rounded-md bg-cyan-700 text-white hover:bg-cyan-800"
-          >
-            03. Weekly loading plan
-          </button>
-          <button
-            type="button"
-            onClick={exportSummaryXlsx}
-            className="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100"
-          >
-            Summary (.xlsx)
-          </button>
-        </div>
-
-        {/* Bộ lọc tìm kiếm nhanh & dán danh sách PO */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-3">
-          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-2.5 flex items-center gap-2">
-            <input
-              type="text"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              placeholder="Tìm nhanh theo Invoice, PO, Factory PO, Style, Container..."
-              className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
-            />
-            {(searchText || activeFilterCount > 0 || poFilterList) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchText('');
-                  setColumnFilters({});
-                  setPoFilterList(null);
-                  setPoPasteText('');
-                }}
-                className="px-2.5 py-1 text-xs font-medium rounded-md bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 shrink-0"
-              >
-                Xóa mọi lọc ({activeFilterCount + (poFilterList ? 1 : 0)})
-              </button>
+                {COLUMNS.map((c) => {
+                  const checked = !hiddenCols.includes(c.key);
+                  return (
+                    <label key={c.key} className="flex items-center gap-2 text-xs py-0.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setHiddenCols((prev) => prev.filter((k) => k !== c.key));
+                          } else {
+                            setHiddenCols((prev) => [...prev, c.key]);
+                          }
+                        }}
+                      />
+                      <span className="truncate">{c.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
             )}
           </div>
+        </div>
+      </div>
 
-          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-2.5 flex items-center gap-2">
-            <input
-              type="text"
-              value={poPasteText}
-              onChange={(e) => setPoPasteText(e.target.value)}
-              placeholder="Dán danh sách Factory PO / PO / Invoice (cách nhau bởi dấu phẩy, xuống dòng, tab)..."
-              className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
-            />
+      {/* Thanh xuất báo cáo chuẩn template */}
+      <div className="flex flex-wrap items-center gap-2 mb-3 p-2.5 bg-white border border-slate-200 rounded-xl shadow-xs">
+        <span className="text-xs font-semibold text-slate-600 mr-1">Xuất báo cáo chuẩn template:</span>
+        <button
+          type="button"
+          onClick={() => exportFinalLoadPlan(filteredRows)}
+          className="px-2.5 py-1 text-xs font-medium rounded-md bg-emerald-600 text-white hover:bg-emerald-700"
+        >
+          Final Load Plan (.xlsx)
+        </button>
+        <button
+          type="button"
+          onClick={() => exportShipmentReport(filteredRows)}
+          className="px-2.5 py-1 text-xs font-medium rounded-md bg-amber-500 text-slate-950 font-semibold hover:bg-amber-600"
+        >
+          01. Shipment report
+        </button>
+        <button
+          type="button"
+          onClick={() => exportShipmentSchedule(filteredRows)}
+          className="px-2.5 py-1 text-xs font-medium rounded-md bg-teal-600 text-white hover:bg-teal-700"
+        >
+          02. Shipment schedule
+        </button>
+        <button
+          type="button"
+          onClick={() => exportWeeklyLoadingPlan(filteredRows)}
+          className="px-2.5 py-1 text-xs font-medium rounded-md bg-cyan-700 text-white hover:bg-cyan-800"
+        >
+          03. Weekly loading plan
+        </button>
+        <button
+          type="button"
+          onClick={exportSummaryXlsx}
+          className="px-2.5 py-1 text-xs font-medium rounded-md border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100"
+        >
+          Summary (.xlsx)
+        </button>
+      </div>
+
+      {/* Bộ lọc tìm kiếm nhanh & dán danh sách PO */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-3">
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-2.5 flex items-center gap-2">
+          <input
+            type="text"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="Tìm nhanh theo Invoice, PO, Factory PO, Style, Container..."
+            className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
+          />
+          {(searchText || activeFilterCount > 0 || poFilterList) && (
             <button
               type="button"
-              onClick={handleApplyPoPaste}
-              className="px-3 py-1 text-xs font-semibold rounded-md bg-slate-800 text-white hover:bg-slate-900 shrink-0"
+              onClick={() => {
+                setSearchText('');
+                setColumnFilters({});
+                setPoFilterList(null);
+                setPoPasteText('');
+              }}
+              className="px-2.5 py-1 text-xs font-medium rounded-md bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 shrink-0"
             >
-              Lọc PO
+              Xóa mọi lọc ({activeFilterCount + (poFilterList ? 1 : 0)})
             </button>
-          </div>
+          )}
         </div>
 
-        {statusMsg && (
-          <div className="mb-3 px-3 py-2 text-xs rounded-lg bg-blue-50 border border-blue-200 text-blue-900 flex items-center justify-between">
-            <span>{statusMsg}</span>
-            <button type="button" onClick={() => setStatusMsg(null)} className="text-blue-600 hover:underline ml-3">
-              Đóng
-            </button>
-          </div>
-        )}
-
-        {/* Thanh tổng hợp số liệu */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-3">
-          <div className="bg-white border border-slate-200 rounded-xl p-2.5">
-            <div className="text-[11px] text-slate-500">Số dòng hiển thị</div>
-            <div className="text-base font-bold text-slate-900">{filteredRows.length}</div>
-          </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-2.5">
-            <div className="text-[11px] text-slate-500">Tổng PRS</div>
-            <div className="text-base font-bold text-slate-900">{totals.prs.toLocaleString('en-US')}</div>
-          </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-2.5">
-            <div className="text-[11px] text-slate-500">Tổng CTNS</div>
-            <div className="text-base font-bold text-slate-900">{totals.ctns.toLocaleString('en-US')}</div>
-          </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-2.5">
-            <div className="text-[11px] text-slate-500">Tổng N.W (kgs)</div>
-            <div className="text-base font-bold text-slate-900">
-              {totals.nw.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-2.5">
-            <div className="text-[11px] text-slate-500">Tổng CBM</div>
-            <div className="text-base font-bold text-slate-900">
-              {totals.cbm.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
-            </div>
-          </div>
-          <div className="bg-white border border-slate-200 rounded-xl p-2.5">
-            <div className="text-[11px] text-slate-500">Tổng FOB (USD)</div>
-            <div className="text-base font-bold text-emerald-700">
-              {totals.fob.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </div>
-          </div>
-        </div>
-
-        {/* Bảng Load Plan */}
-        <div className="bg-white border border-slate-300 rounded-xl shadow-xs overflow-x-auto max-h-[68vh]">
-          <table className="border-collapse w-max text-xs">
-            <thead className="sticky top-0 z-30">
-              <tr>
-                {frozenLeftCols.map((col) => renderHeaderCell(col, true))}
-                {scrollableCols.map((col) => renderHeaderCell(col, false))}
-              </tr>
-            </thead>
-            <tbody>
-              {filteredRows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={visibleColumns.length || 1}
-                    className="py-10 text-center text-slate-500 border border-slate-200"
-                  >
-                    Chưa có dữ liệu Load Plan hoặc không có dòng nào khớp bộ lọc.
-                  </td>
-                </tr>
-              ) : (
-                filteredRows.map((r, rIdx) => (
-                  <tr key={r.id || `${r.factory_po_number}-${rIdx}`} className="hover:bg-blue-50/40">
-                    {frozenLeftCols.map((col) => {
-                      const alignClass =
-                        col.align === 'right' ? 'text-right' : col.align === 'left' ? 'text-left' : 'text-center';
-                      return (
-                        <td
-                          key={col.key}
-                          onClick={() => startEdit(rIdx, col)}
-                          style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
-                          className={`sticky z-10 bg-white border border-slate-200 px-2 py-1.5 whitespace-nowrap ${alignClass} ${
-                            col.editable && !col.lockedKey ? 'cursor-text' : ''
-                          }`}
-                        >
-                          {renderCellContent(r, col, rIdx)}
-                        </td>
-                      );
-                    })}
-                    {scrollableCols.map((col) => {
-                      const alignClass =
-                        col.align === 'right' ? 'text-right' : col.align === 'left' ? 'text-left' : 'text-center';
-                      return (
-                        <td
-                          key={col.key}
-                          onClick={() => startEdit(rIdx, col)}
-                          style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
-                          className={`border border-slate-200 px-2 py-1.5 whitespace-nowrap ${alignClass} ${
-                            col.editable && !col.lockedKey ? 'cursor-text' : ''
-                          }`}
-                        >
-                          {renderCellContent(r, col, rIdx)}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Xác nhận thay đổi cấu trúc cột khi import */}
-        {pendingImport && (
-          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-            <div className="bg-white rounded-xl border border-slate-300 shadow-2xl max-w-lg w-full p-5">
-              <h2 className="text-base font-bold text-slate-900 mb-2">
-                Phát hiện thay đổi cấu trúc cột trong file import
-              </h2>
-              <p className="text-xs text-slate-600 mb-3">
-                File: <strong>{pendingImport.fileName}</strong> (Sheet: {pendingImport.sheetName})
-              </p>
-              <ul className="list-disc pl-5 space-y-1 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4">
-                {pendingImport.schemaCheck.summaryLines.map((line, i) => (
-                  <li key={i}>{line}</li>
-                ))}
-              </ul>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPendingImport(null)}
-                  className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
-                >
-                  Hủy import
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    commitImportRows(
-                      pendingImport.rows,
-                      pendingImport.schemaCheck.importedHeaders,
-                      pendingImport.fileName
-                    )
-                  }
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700"
-                >
-                  Xác nhận vẫn nạp dữ liệu
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Bảng con tổng hợp toàn bộ thông tin lô hàng khi click vào Invoice (Khổ A4 ngang) */}
-        {selectedInvoiceModal && (
-          <div
-            onClick={() => setSelectedInvoiceModal(null)}
-            className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 overflow-y-auto"
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-2.5 flex items-center gap-2">
+          <input
+            type="text"
+            value={poPasteText}
+            onChange={(e) => setPoPasteText(e.target.value)}
+            placeholder="Dán danh sách Factory PO / PO / Invoice (cách nhau bởi dấu phẩy, xuống dòng, tab)..."
+            className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
+          />
+          <button
+            type="button"
+            onClick={handleApplyPoPaste}
+            className="px-3 py-1 text-xs font-semibold rounded-md bg-slate-800 text-white hover:bg-slate-900 shrink-0"
           >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white border border-slate-300 rounded-xl shadow-2xl w-full max-w-[1120px] p-5 my-auto"
-              style={{ aspectRatio: '297 / 210', maxHeight: '92vh', overflowY: 'auto' }}
-            >
-              <div className="flex items-center justify-between border-b border-slate-300 pb-2.5 mb-3">
-                <div>
-                  <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
-                    Bảng tổng hợp lô hàng theo Invoice • Khổ A4 Ngang (297mm × 210mm)
-                  </div>
-                  <h2 className="text-lg font-bold text-slate-900">
-                    Invoice: <span className="text-blue-700">{selectedInvoiceModal.invoiceNumber}</span>{' '}
-                    <span className="text-xs font-normal text-slate-500">
-                      ({selectedInvoiceModal.invoiceRows.length} dòng PO)
-                    </span>
-                  </h2>
-                </div>
-                <div className="flex items-center gap-2 print:hidden">
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900"
-                  >
-                    In / Lưu A4 ngang
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedInvoiceModal(null)}
-                    className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
-                  >
-                    Đóng
-                  </button>
-                </div>
-              </div>
+            Lọc PO
+          </button>
+        </div>
+      </div>
 
-              <div className="space-y-4">
-                {selectedInvoiceModal.invoiceRows.map((item, idx) => (
-                  <div key={item.id || `${item.factory_po_number}-${idx}`} className="border border-slate-300 rounded-lg p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 px-3 py-1.5 rounded mb-2.5 text-xs font-bold text-slate-800">
-                      <span>
-                        #{idx + 1} • Factory PO: {item.factory_po_number || ''} {item.po_number ? `(${item.po_number})` : ''}
-                      </span>
-                      <span>
-                        Qty: {item.quantity_prs ? item.quantity_prs.toLocaleString('en-US') : ''} prs • CTNS:{' '}
-                        {item.ctns !== null && item.ctns !== undefined ? item.ctns.toLocaleString('en-US') : ''} • CBM:{' '}
-                        {item.cbm !== null && item.cbm !== undefined ? item.cbm.toFixed(3) : ''}
-                      </span>
-                    </div>
+      {statusMsg && (
+        <div className="mb-3 px-3 py-2 text-xs rounded-lg bg-blue-50 border border-blue-200 text-blue-900 flex items-center justify-between">
+          <span>{statusMsg}</span>
+          <button type="button" onClick={() => setStatusMsg(null)} className="text-blue-600 hover:underline ml-3">
+            Đóng
+          </button>
+        </div>
+      )}
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 text-[11px]">
-                      {COLUMNS.map((c) => {
-                        const valText = formatCellValue(item[c.key], c);
-                        return (
-                          <div key={c.key} className="border border-slate-200 rounded px-2 py-1 bg-slate-50/50 min-h-[42px]">
-                            <div className="text-[10px] text-slate-500 leading-tight truncate" title={c.label}>
-                              {c.label}
-                            </div>
-                            <div className="font-semibold text-slate-900 mt-0.5 break-words">{valText}</div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
+      {/* Thanh tổng hợp số liệu */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+          <div className="text-[11px] text-slate-500">Số dòng hiển thị</div>
+          <div className="text-base font-bold text-slate-900">{filteredRows.length}</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+          <div className="text-[11px] text-slate-500">Tổng PRS</div>
+          <div className="text-base font-bold text-slate-900">{totals.prs.toLocaleString('en-US')}</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+          <div className="text-[11px] text-slate-500">Tổng CTNS</div>
+          <div className="text-base font-bold text-slate-900">{totals.ctns.toLocaleString('en-US')}</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+          <div className="text-[11px] text-slate-500">Tổng N.W (kgs)</div>
+          <div className="text-base font-bold text-slate-900">
+            {totals.nw.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+          <div className="text-[11px] text-slate-500">Tổng CBM</div>
+          <div className="text-base font-bold text-slate-900">
+            {totals.cbm.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
+          </div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-2.5">
+          <div className="text-[11px] text-slate-500">Tổng FOB (USD)</div>
+          <div className="text-base font-bold text-emerald-700">
+            {totals.fob.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </div>
+        </div>
+      </div>
+
+      {/* Bảng Load Plan */}
+      <div className="bg-white border border-slate-300 rounded-xl shadow-xs overflow-x-auto max-h-[68vh]">
+        <table className="border-collapse w-max text-xs">
+          <thead className="sticky top-0 z-30">
+            <tr>
+              {frozenLeftCols.map((col) => renderHeaderCell(col, true))}
+              {scrollableCols.map((col) => renderHeaderCell(col, false))}
+            </tr>
+          </thead>
+          <tbody>
+            {filteredRows.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={visibleColumns.length || 1}
+                  className="py-10 text-center text-slate-500 border border-slate-200"
+                >
+                  Chưa có dữ liệu Load Plan hoặc không có dòng nào khớp bộ lọc.
+                </td>
+              </tr>
+            ) : (
+              filteredRows.map((r, rIdx) => (
+                <tr key={r.id || `${r.factory_po_number}-${rIdx}`} className="hover:bg-blue-50/40">
+                  {frozenLeftCols.map((col) => {
+                    const alignClass =
+                      col.align === 'right' ? 'text-right' : col.align === 'left' ? 'text-left' : 'text-center';
+                    return (
+                      <td
+                        key={col.key}
+                        onClick={() => startEdit(rIdx, col)}
+                        style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
+                        className={`sticky z-10 bg-white border border-slate-200 px-2 py-1.5 whitespace-nowrap ${alignClass} ${
+                          col.editable && !col.lockedKey ? 'cursor-text' : ''
+                        }`}
+                      >
+                        {renderCellContent(r, col, rIdx)}
+                      </td>
+                    );
+                  })}
+                  {scrollableCols.map((col) => {
+                    const alignClass =
+                      col.align === 'right' ? 'text-right' : col.align === 'left' ? 'text-left' : 'text-center';
+                    return (
+                      <td
+                        key={col.key}
+                        onClick={() => startEdit(rIdx, col)}
+                        style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
+                        className={`border border-slate-200 px-2 py-1.5 whitespace-nowrap ${alignClass} ${
+                          col.editable && !col.lockedKey ? 'cursor-text' : ''
+                        }`}
+                      >
+                        {renderCellContent(r, col, rIdx)}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Xác nhận thay đổi cấu trúc cột khi import */}
+      {pendingImport && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-300 shadow-2xl max-w-lg w-full p-5">
+            <h2 className="text-base font-bold text-slate-900 mb-2">
+              Phát hiện thay đổi cấu trúc cột trong file import
+            </h2>
+            <p className="text-xs text-slate-600 mb-3">
+              File: <strong>{pendingImport.fileName}</strong> (Sheet: {pendingImport.sheetName})
+            </p>
+            <ul className="list-disc pl-5 space-y-1 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4">
+              {pendingImport.schemaCheck.summaryLines.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                Hủy import
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  commitImportRows(
+                    pendingImport.rows,
+                    pendingImport.schemaCheck.importedHeaders,
+                    pendingImport.fileName
+                  )
+                }
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+              >
+                Xác nhận vẫn nạp dữ liệu
+              </button>
             </div>
           </div>
-        )}
-      </main>
-    </div>
+        </div>
+      )}
+
+      {/* Bảng con tổng hợp toàn bộ thông tin lô hàng khi click vào Invoice (Khổ A4 ngang) */}
+      {selectedInvoiceModal && (
+        <div
+          onClick={() => setSelectedInvoiceModal(null)}
+          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 overflow-y-auto"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-slate-300 rounded-xl shadow-2xl w-full max-w-[1120px] p-5 my-auto"
+            style={{ aspectRatio: '297 / 210', maxHeight: '92vh', overflowY: 'auto' }}
+          >
+            <div className="flex items-center justify-between border-b border-slate-300 pb-2.5 mb-3">
+              <div>
+                <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+                  Bảng tổng hợp lô hàng theo Invoice • Khổ A4 Ngang (297mm × 210mm)
+                </div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Invoice: <span className="text-blue-700">{selectedInvoiceModal.invoiceNumber}</span>{' '}
+                  <span className="text-xs font-normal text-slate-500">
+                    ({selectedInvoiceModal.invoiceRows.length} dòng PO)
+                  </span>
+                </h2>
+              </div>
+              <div className="flex items-center gap-2 print:hidden">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900"
+                >
+                  In / Lưu A4 ngang
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedInvoiceModal(null)}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {selectedInvoiceModal.invoiceRows.map((item, idx) => (
+                <div key={item.id || `${item.factory_po_number}-${idx}`} className="border border-slate-300 rounded-lg p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 px-3 py-1.5 rounded mb-2.5 text-xs font-bold text-slate-800">
+                    <span>
+                      #{idx + 1} • Factory PO: {item.factory_po_number || ''} {item.po_number ? `(${item.po_number})` : ''}
+                    </span>
+                    <span>
+                      Qty: {item.quantity_prs ? item.quantity_prs.toLocaleString('en-US') : ''} prs • CTNS:{' '}
+                      {item.ctns !== null && item.ctns !== undefined ? item.ctns.toLocaleString('en-US') : ''} • CBM:{' '}
+                      {item.cbm !== null && item.cbm !== undefined ? item.cbm.toFixed(3) : ''}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 text-[11px]">
+                    {COLUMNS.map((c) => {
+                      const valText = formatCellValue(item[c.key], c);
+                      return (
+                        <div key={c.key} className="border border-slate-200 rounded px-2 py-1 bg-slate-50/50 min-h-[42px]">
+                          <div className="text-[10px] text-slate-500 leading-tight truncate" title={c.label}>
+                            {c.label}
+                          </div>
+                          <div className="font-semibold text-slate-900 mt-0.5 break-words">{valText}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
   );
 }
