@@ -108,6 +108,7 @@ const COLUMNS: ColumnDef[] = [
 
 const STORAGE_KEY = 'wsv_load_plan_state_v1';
 const BLANKS_TOKEN = '__BLANK__';
+
 // Các trường thông tin RIÊNG của từng PO (hiển thị theo từng thẻ PO bên dưới).
 // Mọi trường còn lại trong COLUMNS sẽ được gom lên khu "Thông tin chung lô hàng (Shipment)" chỉ hiển thị 1 lần.
 const PO_SPECIFIC_KEYS = new Set<keyof LoadPlanRow>([
@@ -769,14 +770,13 @@ export default function LoadPlanPage() {
         const patched: LoadPlanRow = { ...r };
         for (const c of COLUMNS) {
           if (c.key === 'invoice_number' || PO_SPECIFIC_KEYS.has(c.key)) continue;
-          (patched as Record<string, unknown>)[c.key] = template[c.key];
+          (patched as unknown as Record<string, unknown>)[c.key] = template[c.key];
         }
         return recalcRow(patched);
       })
     );
     setStatusMsg(`Đã đồng bộ thông tin chung lô hàng xuống toàn bộ ${groupRows.length} PO của Invoice ${invKey}.`);
   };
-
 
   const openInvoiceSummaryModal = (invoiceNo: string | null) => {
     const inv = String(invoiceNo ?? '').trim();
@@ -1343,7 +1343,7 @@ export default function LoadPlanPage() {
         </div>
       )}
 
-      {/* Cửa sổ con chi tiết lô hàng (auto-reflow cột vừa khít chiều ngang khi zoom 50%–500%, chỉ cuộn dọc) */}
+      {/* Cửa sổ con chi tiết lô hàng (Shipment Info 1 lần + PO Details riêng + auto-reflow khi zoom 50%–500%) */}
       {selectedInvoiceModalNo && (
         <div
           onClick={() => setSelectedInvoiceModalNo(null)}
@@ -1423,7 +1423,7 @@ export default function LoadPlanPage() {
               </div>
             </div>
 
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 bg-slate-100/50">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 bg-slate-100/50">
               {(() => {
                 const colsPerRow =
                   modalZoom >= 350
@@ -1582,6 +1582,9 @@ export default function LoadPlanPage() {
                 );
               })()}
             </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Dán danh sách PO (giống Shipping Summary) */}
       {showPasteModal && (
