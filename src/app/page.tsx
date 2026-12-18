@@ -188,6 +188,8 @@ interface ShippingRowProps {
   onRequestEdit: (r: ShippingRecord, origIdx: number, rawVal: string) => void;
   onCellMouseDown: (r: number, visualC: number, e: React.MouseEvent) => void;
   onCellMouseEnter: (r: number, visualC: number) => void;
+  onOpenPoModal: (row: ShippingRecord) => void;
+  activeColIdx?: number | null;
 }
 
 const ShippingRow = memo(function ShippingRow({
