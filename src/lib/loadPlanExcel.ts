@@ -662,6 +662,39 @@ const mediumTopBottomBorder: Partial<ExcelJS.Borders> = {
 };
 
 /**
+ * Helper tính chiều rộng cột theo đúng công thức: data dài nhất + 15.
+ * Header dài sẽ tự xuống dòng (wrapText) và căn giữa ô.
+ */
+function applyDataDrivenColumnWidths(
+  ws: ExcelJS.Worksheet,
+  headerRowIndex: number,
+  firstDataRow: number,
+  lastDataRow: number,
+  lastColIndex: number,
+  padding = 15,
+  startColIndex = 1
+) {
+  for (let c = startColIndex; c <= lastColIndex; c++) {
+    // Đảm bảo header luôn xuống dòng và căn giữa
+    const hCell = ws.getRow(headerRowIndex).getCell(c);
+    hCell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+
+    let maxDataLen = 0;
+    for (let r = firstDataRow; r <= lastDataRow; r++) {
+      const val = ws.getRow(r).getCell(c).value;
+      const text =
+        val && typeof val === 'object' && 'result' in val
+          ? String((val as { result?: unknown }).result ?? '')
+          : val === null || val === undefined
+          ? ''
+          : String(val);
+      if (text.length > maxDataLen) maxDataLen = text.length;
+    }
+    ws.getColumn(c).width = maxDataLen + padding;
+  }
+}
+
+/**
  * Helper áp dụng format chuẩn Xanh Navy cho Shipment Report & Shipment Schedule
  * (KHÔNG dùng cho exportWeeklyLoadingPlan vì Weekly là template cố định của khách hàng)
  */
@@ -729,9 +762,9 @@ function applyNavyReportStyle(
   tVi.alignment = { horizontal: 'center', vertical: 'middle' };
   ws.getRow(titleStartRow + 1).height = 18;
 
-  // 3. Dòng tiêu đề cột (nền Xanh Navy, chữ trắng, wrap text, cao 32pt)
+  // 3. Dòng tiêu đề cột (nền Xanh Navy, chữ trắng, wrap text, căn giữa)
   const hRow = ws.getRow(headerRowIndex);
-  hRow.height = 32;
+  hRow.height = 34;
   for (let c = 1; c <= lastColIndex; c++) {
     const cell = hRow.getCell(c);
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } };
@@ -801,22 +834,15 @@ function applyNavyReportStyle(
     }
   }
 
-  // 6. Tự động nới rộng cột theo chuỗi dài nhất + khoảng đệm
-  for (let c = 1; c <= lastColIndex; c++) {
-    let maxLen = 10;
-    for (let r = headerRowIndex; r <= (totalRowIndex ?? lastDataRow); r++) {
-      const val = ws.getRow(r).getCell(c).value;
-      const text =
-        val && typeof val === 'object' && 'result' in val
-          ? String((val as { result?: unknown }).result ?? '')
-          : val === null || val === undefined
-          ? ''
-          : String(val);
-      const len = r === headerRowIndex ? Math.min(text.length, 16) : text.length;
-      if (len > maxLen) maxLen = len;
-    }
-    ws.getColumn(c).width = Math.max(11, Math.min(34, maxLen + 4));
-  }
+  // 6. Chiều rộng cột = data dài nhất + 15, header dài tự xuống dòng căn giữa
+  applyDataDrivenColumnWidths(
+    ws,
+    headerRowIndex,
+    firstDataRow,
+    totalRowIndex ?? lastDataRow,
+    lastColIndex,
+    15
+  );
 
   // 7. Thiết lập trang in A4 ngang vừa 1 trang rộng
   ws.pageSetup = {
@@ -855,7 +881,7 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
   });
 
   const hRow = ws.addRow(headers);
-  hRow.height = 28;
+  hRow.height = 32;
   hRow.eachCell((cell) => {
     cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
@@ -940,10 +966,7 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
     });
   }
 
-  ws.columns.forEach((col, idx) => {
-    const headerLen = String(headers[idx] || '').length;
-    col.width = Math.max(12, Math.min(headerLen + 5, 28));
-  });
+  applyDataDrivenColumnWidths(ws, 1, 2, ws.rowCount, headers.length, 15);
 
   await triggerExcelDownload(wb, `Final_Load_Plan_${todayTag()}.xlsx`);
 }
@@ -1104,7 +1127,11 @@ export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
 }
 
 /**
- * PHỤ 4: Xuất 03.Weekly loading plan_YYYY.MM.DD.xlsx (Sheet 'Loading plan', 44 cột A -> AR, GIỮ NGUYÊN 100% template gốc của khách hàng)
+ * PHỤ 4: Xuất 03.Weekly loading plan_YYYY.MM.DD.xlsx (Sheet 'Loading plan', 44 cột A -> AR)
+ * - GIỮ NGUYÊN 100% màu sắc, font chữ, bố cục template gốc của khách hàng
+ * - Luôn ẩn 3 cột A, B, C (B1, B2, B3)
+ * - Chiều cao dòng dữ liệu = 19.5
+ * - Chiều rộng cột = data dài nhất + 15 (header dài tự xuống dòng căn giữa)
  */
 export async function exportWeeklyLoadingPlan(rows: LoadPlanRow[]) {
   const wb = new ExcelJS.Workbook();
@@ -1150,7 +1177,7 @@ export async function exportWeeklyLoadingPlan(rows: LoadPlanRow[]) {
       cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
       cell.border = thinBorder;
     } else {
-      cell.alignment = { horizontal: 'left', vertical: 'middle' };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
     }
   });
 
@@ -1166,7 +1193,7 @@ export async function exportWeeklyLoadingPlan(rows: LoadPlanRow[]) {
       formatDateSlash(r.actual_ship_date), formatDateTimeDisplay(r.cutoff_time), formatDateSlash(r.vessel_etd), formatDateSlash(r.vessel_atd),
       r.container_no ?? '', r.seal_no ?? '', r.invoice_number ?? '', r.order_type ?? '', r.season ?? '', r.vendor_name ?? 'WSV',
     ]);
-    dRow.height = 17;
+    dRow.height = 19.5;
     dRow.eachCell((cell, cIdx) => {
       cell.font = { name: 'Calibri', size: 8, color: { argb: 'FF0F172A' } };
       if (cIdx >= 4) {
@@ -1183,10 +1210,13 @@ export async function exportWeeklyLoadingPlan(rows: LoadPlanRow[]) {
     });
   }
 
-  ws.columns.forEach((col, idx) => {
-    const hLen = String(headers[idx] || '').length;
-    col.width = idx < 3 ? 8 : Math.max(10, Math.min(hLen + 4, 22));
-  });
+  // Luôn ẩn 3 cột A, B, C (B1, B2, B3)
+  ws.getColumn(1).hidden = true;
+  ws.getColumn(2).hidden = true;
+  ws.getColumn(3).hidden = true;
+
+  // Chiều rộng cột = data dài nhất + 15, header dài tự xuống dòng căn giữa
+  applyDataDrivenColumnWidths(ws, 2, 3, 2 + rows.length, headers.length, 15, 4);
 
   const tag = todayTag().replace(/-/g, '.');
   await triggerExcelDownload(wb, `03.Weekly loading plan_${tag}.xlsx`);
