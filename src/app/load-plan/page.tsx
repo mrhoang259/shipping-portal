@@ -177,6 +177,7 @@ export default function LoadPlanPage() {
   const [showColumnMenu, setShowColumnMenu] = useState(false);
   const [poPasteText, setPoPasteText] = useState('');
   const [poFilterList, setPoFilterList] = useState<string[] | null>(null);
+  const [showPasteModal, setShowPasteModal] = useState(false);
   const [editingCell, setEditingCell] = useState<{ rowIdx: number; key: keyof LoadPlanRow } | null>(null);
   const [editValue, setEditValue] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -460,16 +461,18 @@ export default function LoadPlanPage() {
 
   const handleApplyPoPaste = () => {
     const tokens = poPasteText
-      .split(/[\r\n,;|\t]+/)
+      .split(/[\r\n,;|\t\s]+/)
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean);
     if (tokens.length === 0) {
       setPoFilterList(null);
       setStatusMsg('Đã xóa bộ lọc danh sách PO/Invoice.');
-      return;
+    } else {
+      const unique = Array.from(new Set(tokens));
+      setPoFilterList(unique);
+      setStatusMsg(`Đang lọc theo ${unique.length} mã PO/Invoice.`);
     }
-    setPoFilterList(tokens);
-    setStatusMsg(`Đang lọc theo ${tokens.length} mã PO/Invoice.`);
+    setShowPasteModal(false);
   };
 
   // Vẽ vùng bôi đen hình chữ nhật kiểu Excel (từ cột đầu đến cột cuối kéo chọn, hỗ trợ header row = -1)
@@ -1036,8 +1039,9 @@ export default function LoadPlanPage() {
       </div>
 
       {/* Bộ lọc tìm kiếm nhanh & dán danh sách PO */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 mb-3">
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-2.5 flex items-center gap-2">
+     {/* Bộ lọc tìm kiếm nhanh & nút Paste PO list */}
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-2 flex items-center gap-2 flex-1 min-w-[260px]">
           <input
             type="text"
             value={searchText}
@@ -1045,7 +1049,24 @@ export default function LoadPlanPage() {
             placeholder="Tìm nhanh theo Invoice, PO, Factory PO, Style, Container..."
             className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
           />
-          {(searchText || activeFilterCount > 0 || poFilterList) && (
+          <button
+            type="button"
+            onClick={() => {
+              setPoPasteText(poFilterList ? poFilterList.join('\n').toUpperCase() : '');
+              setShowPasteModal(true);
+            }}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition shrink-0 ${
+              poFilterList && poFilterList.length > 0
+                ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            {poFilterList && poFilterList.length > 0
+              ? `Filtered: ${poFilterList.length} POs`
+              : 'Paste PO list'}
+          </button>
+
+          {(searchText || activeFilterCount > 0 || (poFilterList && poFilterList.length > 0)) && (
             <button
               type="button"
               onClick={() => {
@@ -1054,28 +1075,11 @@ export default function LoadPlanPage() {
                 setPoFilterList(null);
                 setPoPasteText('');
               }}
-              className="px-2.5 py-1 text-xs font-medium rounded-md bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 shrink-0"
+              className="px-2.5 py-1.5 text-xs font-medium rounded-md bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 shrink-0"
             >
               Xóa mọi lọc ({activeFilterCount + (poFilterList ? 1 : 0)})
             </button>
           )}
-        </div>
-
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-2.5 flex items-center gap-2">
-          <input
-            type="text"
-            value={poPasteText}
-            onChange={(e) => setPoPasteText(e.target.value)}
-            placeholder="Dán danh sách Factory PO / PO / Invoice (cách nhau bởi dấu phẩy, xuống dòng, tab)..."
-            className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
-          />
-          <button
-            type="button"
-            onClick={handleApplyPoPaste}
-            className="px-3 py-1 text-xs font-semibold rounded-md bg-slate-800 text-white hover:bg-slate-900 shrink-0"
-          >
-            Lọc PO
-          </button>
         </div>
       </div>
 
@@ -1372,6 +1376,69 @@ export default function LoadPlanPage() {
                     </div>
                   </div>
                 ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Modal Dán danh sách PO (giống Shipping Summary) */}
+      {showPasteModal && (
+        <div
+          onClick={() => setShowPasteModal(false)}
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-xl shadow-xl max-w-md w-full flex flex-col border border-slate-200"
+          >
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="font-bold text-base text-slate-900">Paste PO list</h2>
+              <button
+                type="button"
+                onClick={() => setShowPasteModal(false)}
+                className="text-slate-400 hover:text-slate-700 text-sm font-bold"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-4 space-y-2">
+              <textarea
+                rows={8}
+                autoFocus
+                value={poPasteText}
+                onChange={(e) => setPoPasteText(e.target.value)}
+                placeholder={'WSV26100138\nWSV26100141\nWSV26100146'}
+                className="w-full p-2.5 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <div className="p-4 border-t border-slate-200 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  setPoPasteText('');
+                  setPoFilterList(null);
+                  setShowPasteModal(false);
+                  setStatusMsg('Đã xóa bộ lọc danh sách PO/Invoice.');
+                }}
+                className="px-3 py-1.5 text-sm text-rose-600 hover:bg-rose-50 rounded-lg font-medium"
+              >
+                Clear
+              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPasteModal(false)}
+                  className="px-4 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-slate-50"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyPoPaste}
+                  className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
+                >
+                  Apply
+                </button>
               </div>
             </div>
           </div>
