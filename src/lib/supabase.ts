@@ -46,6 +46,7 @@ export interface ShippingRecord {
   final_destination_nxs: string | null;
   old_swed: string | null;
   remark: string | null;
+  updated_at?: string | null;
 }
 
 export function calcTotalFob(row: ShippingRecord): number {
