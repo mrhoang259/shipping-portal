@@ -1008,7 +1008,6 @@ const filteredRows = useMemo(() => {
         </div>
       </div>
 
-      {/* Thanh xuất báo cáo chuẩn template */}
      {/* Thanh xuất báo cáo chuẩn template + Bộ lọc tìm kiếm nhanh & Paste PO list */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3 p-2.5 bg-white border border-slate-200 rounded-xl shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
@@ -1085,50 +1084,8 @@ const filteredRows = useMemo(() => {
         </div>
       </div>
 
-      {/* Bộ lọc tìm kiếm nhanh & dán danh sách PO */}
      {/* Bộ lọc tìm kiếm nhanh & nút Paste PO list */}
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        <div className="bg-white border border-slate-200 rounded-xl p-2 flex items-center gap-2 flex-1 min-w-[260px]">
-          <input
-            type="text"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Tìm nhanh theo Invoice, PO, Factory PO, Style, Container..."
-            className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              setPoPasteText(poFilterList ? poFilterList.join('\n').toUpperCase() : '');
-              setShowPasteModal(true);
-            }}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md border transition shrink-0 ${
-              poFilterList && poFilterList.length > 0
-                ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            {poFilterList && poFilterList.length > 0
-              ? `Filtered: ${poFilterList.length} POs`
-              : 'Paste PO list'}
-          </button>
-
-          {(searchText || activeFilterCount > 0 || (poFilterList && poFilterList.length > 0)) && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchText('');
-                setColumnFilters({});
-                setPoFilterList(null);
-                setPoPasteText('');
-              }}
-              className="px-2.5 py-1.5 text-xs font-medium rounded-md bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 shrink-0"
-            >
-              Xóa mọi lọc ({activeFilterCount + (poFilterList ? 1 : 0)})
-            </button>
-          )}
-        </div>
-      </div>
+      
 
       {statusMsg && (
         <div className="mb-3 px-3 py-2 text-xs rounded-lg bg-blue-50 border border-blue-200 text-blue-900 flex items-center justify-between">
