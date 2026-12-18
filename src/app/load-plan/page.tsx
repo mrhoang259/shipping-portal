@@ -183,10 +183,12 @@ export default function LoadPlanPage() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
-  const [selectedInvoiceModal, setSelectedInvoiceModal] = useState<{
-    invoiceNumber: string;
-    invoiceRows: LoadPlanRow[];
-  } | null>(null);
+  // Highlight dòng & cột khi click chuột vào bất kỳ ô nào
+  const [activeCell, setActiveCell] = useState<{ rowIdx: number; colKey: keyof LoadPlanRow } | null>(null);
+
+  // Modal chi tiết Invoice (mở rộng +30%, cho phép sửa trừ Invoice number, Zoom 50%–500% + nút Default)
+  const [selectedInvoiceModalNo, setSelectedInvoiceModalNo] = useState<string | null>(null);
+  const [modalZoom, setModalZoom] = useState<number>(100);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const filterPopoverRef = useRef<HTMLDivElement>(null);
@@ -266,7 +268,6 @@ export default function LoadPlanPage() {
 
   const colWidths = useMemo(() => {
     const map: Record<string, number> = {};
-    // 1pt ≈ 1.33px -> 15pt ≈ 20px; mỗi ký tự text-xs (12px) trung bình ≈ 6.5px
     const EXTRA_PX = 20;
     const CHAR_PX = 6.5;
 
@@ -276,9 +277,7 @@ export default function LoadPlanPage() {
         const txt = formatCellValue(r[c.key], c);
         if (txt.length > maxDataLen) maxDataLen = txt.length;
       }
-      // Nếu chưa có dữ liệu thì tạm lấy độ rộng gọn theo header (tối đa 12 ký tự mỗi dòng vì đã wrapText)
       const effectiveLen = maxDataLen > 0 ? maxDataLen : Math.min(c.label.length, 12);
-      // Cột có nút filter ▼ thì cộng thêm ~24px để chữ không đè lên mũi tên ở header
       map[c.key] = Math.round(effectiveLen * CHAR_PX + EXTRA_PX + 24);
     }
     return map;
@@ -469,7 +468,12 @@ export default function LoadPlanPage() {
     setStatusMsg(`Đang lọc theo ${tokens.length} mã PO/Invoice.`);
   };
 
+  const handleCellClick = (rowIdx: number, col: ColumnDef) => {
+    setActiveCell({ rowIdx, colKey: col.key });
+  };
+
   const startEdit = (rowIdx: number, col: ColumnDef) => {
+    setActiveCell({ rowIdx, colKey: col.key });
     if (!col.editable || col.lockedKey) return;
     const r = filteredRows[rowIdx];
     if (!r) return;
@@ -512,16 +516,47 @@ export default function LoadPlanPage() {
     setEditingCell(null);
   };
 
+  // Cập nhật trực tiếp từ cửa sổ con Invoice (cho phép sửa tất cả trừ invoice_number)
+  const updateRowFromModal = (rowId: string, col: ColumnDef, rawVal: string) => {
+    if (col.key === 'invoice_number') return;
+    let nextRows: LoadPlanRow[] = [];
+    setRows((prev) => {
+      nextRows = prev.map((r) => {
+        if (r.id !== rowId) return r;
+        let parsedVal: unknown = rawVal.trim() === '' ? null : rawVal;
+        if (col.type === 'number') {
+          const cleaned = rawVal.replace(/,/g, '').trim();
+          if (cleaned === '') {
+            parsedVal =
+              col.key === 'quantity_prs' || col.key === 'unit_price_usd' || col.key === 'extra_cost_usd'
+                ? 0
+                : null;
+          } else {
+            const num = Number(cleaned);
+            parsedVal = Number.isFinite(num) ? num : r[col.key];
+          }
+        }
+        return recalcRow({ ...r, [col.key]: parsedVal });
+      });
+      return nextRows;
+    });
+
+    if (col.key === 'quantity_prs' || col.key === 'factory_po_number') {
+      setTimeout(() => handleSyncToShippingSummary(nextRows, false), 0);
+    }
+  };
+
   const openInvoiceSummaryModal = (invoiceNo: string | null) => {
     const inv = String(invoiceNo ?? '').trim();
     if (!inv) return;
-    const matched = filteredRows.filter((r) => String(r.invoice_number ?? '').trim() === inv);
-    const list = matched.length > 0 ? matched : rows.filter((r) => String(r.invoice_number ?? '').trim() === inv);
-    setSelectedInvoiceModal({
-      invoiceNumber: inv,
-      invoiceRows: list,
-    });
+    setSelectedInvoiceModalNo(inv);
+    setModalZoom(100);
   };
+
+  const modalInvoiceRows = useMemo(() => {
+    if (!selectedInvoiceModalNo) return [];
+    return rows.filter((r) => String(r.invoice_number ?? '').trim() === selectedInvoiceModalNo);
+  }, [rows, selectedInvoiceModalNo]);
 
   const exportSummaryXlsx = () => {
     const ws = XLSX.utils.json_to_sheet(
@@ -590,9 +625,10 @@ export default function LoadPlanPage() {
           type="button"
           onClick={(e) => {
             e.stopPropagation();
+            setActiveCell({ rowIdx, colKey: col.key });
             openInvoiceSummaryModal(invStr);
           }}
-          title="Xem bảng tổng hợp lô hàng theo Invoice (khổ A4 ngang)"
+          title="Xem & chỉnh sửa bảng tổng hợp lô hàng theo Invoice (khổ A4 ngang)"
           className="text-blue-700 hover:text-blue-900 underline decoration-blue-400 font-semibold cursor-pointer"
         >
           {invStr}
@@ -631,18 +667,20 @@ export default function LoadPlanPage() {
   const renderHeaderCell = (col: ColumnDef, isFrozen: boolean) => {
     const isFiltered = Array.isArray(columnFilters[col.key]) && columnFilters[col.key].length > 0;
     const isOpen = openFilterCol === col.key;
-    const bgClass =
-      col.group === 'invoice'
-        ? 'bg-amber-100/90 text-slate-900'
-        : isFrozen
-        ? 'bg-slate-200 text-slate-900'
-        : 'bg-slate-100 text-slate-900';
+    const isActiveCol = activeCell?.colKey === col.key;
+    const bgClass = isActiveCol
+      ? 'bg-blue-200 text-blue-950'
+      : col.group === 'invoice'
+      ? 'bg-amber-100/90 text-slate-900'
+      : isFrozen
+      ? 'bg-slate-200 text-slate-900'
+      : 'bg-slate-100 text-slate-900';
 
     return (
       <th
         key={col.key}
         style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
-        className={`relative border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-none ${bgClass} ${
+        className={`relative border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-none transition-colors ${bgClass} ${
           isFrozen ? 'sticky z-20' : ''
         }`}
       >
@@ -777,7 +815,7 @@ export default function LoadPlanPage() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Load Plan &amp; Shipment Reports</h1>
           <p className="text-xs text-slate-500">
-            Bộ lọc từng cột như Excel, click Invoice xem bảng tổng hợp A4 ngang, xuất báo cáo chuẩn template &amp; đồng bộ Invoice sang Shipping Summary.
+            Click vào ô để highlight dòng &amp; cột, double-click để sửa trực tiếp, click Invoice xem &amp; sửa bảng chi tiết (Zoom tới 500%).
           </p>
         </div>
 
@@ -1002,42 +1040,61 @@ export default function LoadPlanPage() {
                 </td>
               </tr>
             ) : (
-              filteredRows.map((r, rIdx) => (
-                <tr key={r.id || `${r.factory_po_number}-${rIdx}`} className="hover:bg-blue-50/40">
-                  {frozenLeftCols.map((col) => {
-                    const alignClass =
-                      col.align === 'right' ? 'text-right' : col.align === 'left' ? 'text-left' : 'text-center';
-                    return (
-                      <td
-                        key={col.key}
-                        onClick={() => startEdit(rIdx, col)}
-                        style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
-                        className={`sticky z-10 bg-white border border-slate-200 px-2 py-1.5 whitespace-nowrap ${alignClass} ${
-                          col.editable && !col.lockedKey ? 'cursor-text' : ''
-                        }`}
-                      >
-                        {renderCellContent(r, col, rIdx)}
-                      </td>
-                    );
-                  })}
-                  {scrollableCols.map((col) => {
-                    const alignClass =
-                      col.align === 'right' ? 'text-right' : col.align === 'left' ? 'text-left' : 'text-center';
-                    return (
-                      <td
-                        key={col.key}
-                        onClick={() => startEdit(rIdx, col)}
-                        style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
-                        className={`border border-slate-200 px-2 py-1.5 whitespace-nowrap ${alignClass} ${
-                          col.editable && !col.lockedKey ? 'cursor-text' : ''
-                        }`}
-                      >
-                        {renderCellContent(r, col, rIdx)}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))
+              filteredRows.map((r, rIdx) => {
+                const isRowActive = activeCell?.rowIdx === rIdx;
+                return (
+                  <tr key={r.id || `${r.factory_po_number}-${rIdx}`}>
+                    {frozenLeftCols.map((col) => {
+                      const isColActive = activeCell?.colKey === col.key;
+                      const isExactCell = isRowActive && isColActive;
+                      const alignClass =
+                        col.align === 'right' ? 'text-right' : col.align === 'left' ? 'text-left' : 'text-center';
+                      const bgClass = isExactCell
+                        ? 'bg-blue-200 ring-2 ring-inset ring-blue-600'
+                        : isRowActive || isColActive
+                        ? 'bg-blue-50'
+                        : 'bg-white';
+                      return (
+                        <td
+                          key={col.key}
+                          onClick={() => handleCellClick(rIdx, col)}
+                          onDoubleClick={() => startEdit(rIdx, col)}
+                          style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
+                          className={`sticky z-10 border border-slate-200 px-2 py-1.5 whitespace-nowrap ${alignClass} ${bgClass} ${
+                            col.editable && !col.lockedKey ? 'cursor-pointer' : 'cursor-default'
+                          }`}
+                        >
+                          {renderCellContent(r, col, rIdx)}
+                        </td>
+                      );
+                    })}
+                    {scrollableCols.map((col) => {
+                      const isColActive = activeCell?.colKey === col.key;
+                      const isExactCell = isRowActive && isColActive;
+                      const alignClass =
+                        col.align === 'right' ? 'text-right' : col.align === 'left' ? 'text-left' : 'text-center';
+                      const bgClass = isExactCell
+                        ? 'bg-blue-200 ring-2 ring-inset ring-blue-600'
+                        : isRowActive || isColActive
+                        ? 'bg-blue-50'
+                        : 'bg-white';
+                      return (
+                        <td
+                          key={col.key}
+                          onClick={() => handleCellClick(rIdx, col)}
+                          onDoubleClick={() => startEdit(rIdx, col)}
+                          style={{ width: colWidths[col.key], minWidth: colWidths[col.key] }}
+                          className={`border border-slate-200 px-2 py-1.5 whitespace-nowrap ${alignClass} ${bgClass} ${
+                            col.editable && !col.lockedKey ? 'cursor-pointer' : 'cursor-default'
+                          }`}
+                        >
+                          {renderCellContent(r, col, rIdx)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
@@ -1084,30 +1141,71 @@ export default function LoadPlanPage() {
         </div>
       )}
 
-      {/* Bảng con tổng hợp toàn bộ thông tin lô hàng khi click vào Invoice (Khổ A4 ngang) */}
-      {selectedInvoiceModal && (
+      {/* Cửa sổ con chi tiết lô hàng (mở rộng +30%, sửa trực tiếp trừ số Invoice, Zoom 50%–500% + nút Default) */}
+      {selectedInvoiceModalNo && (
         <div
-          onClick={() => setSelectedInvoiceModal(null)}
-          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 overflow-y-auto"
+          onClick={() => setSelectedInvoiceModalNo(null)}
+          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-2 overflow-hidden"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white border border-slate-300 rounded-xl shadow-2xl w-full max-w-[1120px] p-5 my-auto"
-            style={{ aspectRatio: '297 / 210', maxHeight: '92vh', overflowY: 'auto' }}
+            className="bg-white border border-slate-300 rounded-xl shadow-2xl w-[96vw] max-w-[1460px] h-[94vh] flex flex-col"
           >
-            <div className="flex items-center justify-between border-b border-slate-300 pb-2.5 mb-3">
+            {/* Thanh công cụ cố định trên đầu cửa sổ con */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 px-5 py-3 bg-slate-50 rounded-t-xl shrink-0">
               <div>
                 <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
-                  Bảng tổng hợp lô hàng theo Invoice • Khổ A4 Ngang (297mm × 210mm)
+                  Bảng tổng hợp lô hàng theo Invoice • Sửa trực tiếp (trừ số Invoice)
                 </div>
                 <h2 className="text-lg font-bold text-slate-900">
-                  Invoice: <span className="text-blue-700">{selectedInvoiceModal.invoiceNumber}</span>{' '}
+                  Invoice: <span className="text-blue-700">{selectedInvoiceModalNo}</span>{' '}
                   <span className="text-xs font-normal text-slate-500">
-                    ({selectedInvoiceModal.invoiceRows.length} dòng PO)
+                    ({modalInvoiceRows.length} dòng PO)
                   </span>
                 </h2>
               </div>
-              <div className="flex items-center gap-2 print:hidden">
+
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
+                {/* Bộ điều khiển Zoom tới 500% + nút Default */}
+                <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2 py-1">
+                  <button
+                    type="button"
+                    onClick={() => setModalZoom((z) => Math.max(50, z - 25))}
+                    className="w-6 h-6 rounded border border-slate-200 hover:bg-slate-100 text-sm font-bold leading-none"
+                    title="Thu nhỏ"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="range"
+                    min={50}
+                    max={500}
+                    step={10}
+                    value={modalZoom}
+                    onChange={(e) => setModalZoom(Number(e.target.value))}
+                    className="w-24 accent-blue-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setModalZoom((z) => Math.min(500, z + 25))}
+                    className="w-6 h-6 rounded border border-slate-200 hover:bg-slate-100 text-sm font-bold leading-none"
+                    title="Phóng to (tối đa 500%)"
+                  >
+                    +
+                  </button>
+                  <span className="text-xs font-semibold text-slate-700 w-11 text-center">
+                    {modalZoom}%
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setModalZoom(100)}
+                    className="px-2 py-0.5 text-xs font-semibold rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800"
+                    title="Đưa về kích thước mặc định 100%"
+                  >
+                    Default
+                  </button>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => window.print()}
@@ -1117,43 +1215,80 @@ export default function LoadPlanPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedInvoiceModal(null)}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
+                  onClick={() => setSelectedInvoiceModalNo(null)}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
                 >
                   Đóng
                 </button>
               </div>
             </div>
 
-            <div className="space-y-4">
-              {selectedInvoiceModal.invoiceRows.map((item, idx) => (
-                <div key={item.id || `${item.factory_po_number}-${idx}`} className="border border-slate-300 rounded-lg p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 px-3 py-1.5 rounded mb-2.5 text-xs font-bold text-slate-800">
-                    <span>
-                      #{idx + 1} • Factory PO: {item.factory_po_number || ''} {item.po_number ? `(${item.po_number})` : ''}
-                    </span>
-                    <span>
-                      Qty: {item.quantity_prs ? item.quantity_prs.toLocaleString('en-US') : ''} prs • CTNS:{' '}
-                      {item.ctns !== null && item.ctns !== undefined ? item.ctns.toLocaleString('en-US') : ''} • CBM:{' '}
-                      {item.cbm !== null && item.cbm !== undefined ? item.cbm.toFixed(3) : ''}
-                    </span>
-                  </div>
+            {/* Vùng nội dung có thể cuộn ngang/dọc khi Zoom lớn */}
+            <div className="flex-1 overflow-auto p-4 bg-slate-100/50">
+              <div
+                style={{
+                  transform: `scale(${modalZoom / 100})`,
+                  transformOrigin: 'top left',
+                  width: modalZoom < 100 ? `${(100 / modalZoom) * 100}%` : '100%',
+                }}
+                className="space-y-4"
+              >
+                {modalInvoiceRows.map((item, idx) => (
+                  <div
+                    key={item.id || `${item.factory_po_number}-${idx}`}
+                    className="bg-white border border-slate-300 rounded-lg p-3 shadow-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 px-3 py-1.5 rounded mb-2.5 text-xs font-bold text-slate-800">
+                      <span>
+                        #{idx + 1} • Factory PO: {item.factory_po_number || ''}{' '}
+                        {item.po_number ? `(${item.po_number})` : ''}
+                      </span>
+                      <span>
+                        Qty: {item.quantity_prs ? item.quantity_prs.toLocaleString('en-US') : ''} prs • CTNS:{' '}
+                        {item.ctns !== null && item.ctns !== undefined ? item.ctns.toLocaleString('en-US') : ''} • CBM:{' '}
+                        {item.cbm !== null && item.cbm !== undefined ? item.cbm.toFixed(3) : ''}
+                      </span>
+                    </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 text-[11px]">
-                    {COLUMNS.map((c) => {
-                      const valText = formatCellValue(item[c.key], c);
-                      return (
-                        <div key={c.key} className="border border-slate-200 rounded px-2 py-1 bg-slate-50/50 min-h-[42px]">
-                          <div className="text-[10px] text-slate-500 leading-tight truncate" title={c.label}>
-                            {c.label}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 text-[11px]">
+                      {COLUMNS.map((c) => {
+                        const isInvoiceLocked = c.key === 'invoice_number';
+                        const rawVal =
+                          item[c.key] === null || item[c.key] === undefined ? '' : String(item[c.key]);
+                        return (
+                          <div
+                            key={c.key}
+                            className={`border rounded px-2 py-1 min-h-[48px] flex flex-col justify-between ${
+                              isInvoiceLocked
+                                ? 'border-amber-300 bg-amber-50/70'
+                                : 'border-slate-200 bg-slate-50/40 focus-within:border-blue-500 focus-within:bg-white'
+                            }`}
+                          >
+                            <label
+                              className="text-[10px] text-slate-500 leading-tight truncate"
+                              title={c.label}
+                            >
+                              {c.label}
+                              {isInvoiceLocked ? ' (Khóa)' : ''}
+                            </label>
+                            <input
+                              type="text"
+                              disabled={isInvoiceLocked}
+                              value={rawVal}
+                              onChange={(e) => updateRowFromModal(item.id || '', c, e.target.value)}
+                              className={`w-full text-[11px] font-semibold mt-0.5 bg-transparent focus:outline-none ${
+                                isInvoiceLocked
+                                  ? 'text-blue-800 cursor-not-allowed'
+                                  : 'text-slate-900'
+                              }`}
+                            />
                           </div>
-                          <div className="font-semibold text-slate-900 mt-0.5 break-words">{valText}</div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
         </div>

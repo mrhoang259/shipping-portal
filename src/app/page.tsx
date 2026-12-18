@@ -1,5 +1,6 @@
 'use client';
 
+import { loadInvoicesFromLoadPlanStorage } from '@/lib/shippingSummarySync';
 import { useEffect, useState, useRef, useCallback, useMemo, memo } from 'react';
 import {
   Upload,
@@ -755,79 +756,55 @@ export default function ShippingSummaryPage() {
     }
   };
 
-  const handleLoadInvoiceFromLoadPlan = async () => {
+ const handleLoadInvoiceFromLoadPlan = async () => {
     setLoadingLoadPlan(true);
     try {
-      const { data: lpRows, error } = await supabase
-        .from('load_plans')
-        .select('factory_po_number, quantity_prs, invoice_number, invoice_date');
+      // Đọc dữ liệu từ localStorage của Load Plan và khớp theo khóa kép (Factory PO + Quantity)
+      const result = loadInvoicesFromLoadPlanStorage(records as unknown as Record<string, unknown>[]);
 
-      if (error) {
+      if (result.matchedCount === 0) {
         showToast(
           'err',
-          `Chưa đọc được bảng load_plans (${error.message}). Khi nào anh tạo bảng load_plans, nút này sẽ tự khớp theo khóa Factory PO + Quantity.`
+          'Không tìm thấy dữ liệu khớp từ Load Plan. Anh hãy mở trang Load Plan và Import file trước khi Load Invoice.'
         );
         return;
       }
 
-      if (!lpRows || lpRows.length === 0) {
-        showToast('err', 'Bảng load_plans hiện chưa có dữ liệu');
-        return;
-      }
+      // Cập nhật giao diện ngay lập tức
+      setRecords(result.updatedRows as unknown as ShippingRecord[]);
 
-      const lpMap = new Map<string, { invoice_number: string; invoice_date?: string | null }>();
-      for (const row of lpRows as Array<{
-        factory_po_number?: string | null;
-        quantity_prs?: number | null;
-        invoice_number?: string | null;
-        invoice_date?: string | null;
-      }>) {
-        const fpo = String(row.factory_po_number ?? '').trim().toLowerCase();
-        const qty = Number(row.quantity_prs ?? 0);
-        const inv = String(row.invoice_number ?? '').trim();
-        if (!fpo || !inv) continue;
-        lpMap.set(`${fpo}::${qty}`, {
-          invoice_number: inv,
-          invoice_date: row.invoice_date ?? null,
-        });
-      }
-
-      let updated = 0;
+      // Tìm các dòng có thay đổi số Invoice để lưu đồng bộ lên Supabase
       const updates: PromiseLike<unknown>[] = [];
-
-      for (const r of records) {
-        const key = `${r.factory_po_number.trim().toLowerCase()}::${Number(r.quantity_prs ?? 0)}`;
-        const match = lpMap.get(key);
-        if (!match) continue;
-
-        const needUpdateInv = (r.invoice_number ?? '').trim() !== match.invoice_number;
-        const needUpdateDate = match.invoice_date && (r.invoice_date ?? '') !== match.invoice_date;
-        if (!needUpdateInv && !needUpdateDate) continue;
-
-        const payload: Partial<ShippingRecord> = {
-          invoice_number: match.invoice_number,
-          updated_at: new Date().toISOString(),
-        };
-        if (match.invoice_date) payload.invoice_date = match.invoice_date;
-
-        updates.push(
-          supabase
-            .from('shipping_summary')
-            .update(payload)
-            .eq('factory_po_number', r.factory_po_number)
-        );
-        updated++;
+      for (let i = 0; i < records.length; i++) {
+        const oldInv = String(records[i].invoice_number ?? '').trim();
+        const newInv = String(result.updatedRows[i]?.invoice_number ?? '').trim();
+        if (newInv && newInv !== oldInv) {
+          updates.push(
+            supabase
+              .from('shipping_summary')
+              .update({
+                invoice_number: newInv,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('factory_po_number', records[i].factory_po_number)
+          );
+        }
       }
 
       if (updates.length > 0) {
         await Promise.all(updates);
-        await loadData();
-        showToast('ok', `Đã load số invoice cho ${updated} PO (khớp Factory PO + SL)!`);
+        showToast(
+          'ok',
+          `Đã Load Invoice thành công: khớp ${result.matchedCount} dòng, cập nhật & lưu ${updates.length} số Invoice mới!`
+        );
       } else {
-        showToast('ok', 'Không có số invoice mới nào cần cập nhật');
+        showToast(
+          'ok',
+          `Đã khớp ${result.matchedCount} dòng từ Load Plan (không có số Invoice mới nào cần cập nhật).`
+        );
       }
     } catch (err: unknown) {
-      showToast('err', err instanceof Error ? err.message : 'Load plan error');
+      showToast('err', err instanceof Error ? err.message : 'Lỗi Load Invoice từ Load Plan');
     } finally {
       setLoadingLoadPlan(false);
     }
