@@ -615,7 +615,7 @@ export async function parseFinalLoadPlanWithSchema(
       place_of_cfs_cy: toStr(g(row, cCfsPlace)),
       cfs_cy_cutoff: toDateTimeStr(g(row, cCfsCut)),
       exit_factory_datetime: toDateTimeStr(g(row, cExitFty)),
-      fi_di_schedule: toStr(g(row, cFiSched)),
+      fi_di_schedule: toDateStr(g(row, cFiSched)),
       actual_fi_date: toDateStr(g(row, cActFi)),
       inspection_status: toStr(g(row, cInspStat)),
       no_of_micro_pak: toNum(g(row, cMicroPak)),
@@ -918,7 +918,7 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
         r.po_category ?? '', r.season ?? '', r.vendor_name ?? 'WSV', r.buyer_name ?? '', r.final_destination_nxs ?? '',
         r.vessel_flight_no ?? '', formatDateDisplay(r.vessel_etd), formatDateDisplay(r.vessel_atd), r.container_no ?? '', r.seal_no ?? '',
         r.place_of_delivery ?? '', r.final_destination ?? '', formatDateTimeDisplay(r.si_vgm_cutoff), r.place_of_cfs_cy ?? '', formatDateTimeDisplay(r.cfs_cy_cutoff),
-        formatDateTimeDisplay(r.exit_factory_datetime), r.fi_di_schedule ?? '', formatDateDisplay(r.actual_fi_date), r.inspection_status ?? '', r.no_of_micro_pak ?? '',
+        formatDateTimeDisplay(r.exit_factory_datetime), formatDateDisplay(r.fi_di_schedule), formatDateDisplay(r.actual_fi_date), r.inspection_status ?? '', r.no_of_micro_pak ?? '',
       ]);
       dRow.height = 19;
       dRow.eachCell((cell, colNumber) => {
@@ -1099,7 +1099,7 @@ export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
       r.warehouse_code ?? '', r.shipment_method ?? '', r.style_description ?? '', r.gender ?? '', r.order_type ?? '', r.equip_type ?? '',
       r.quantity_prs, r.ctns ?? '', r.nw_kgs !== null ? Number(r.nw_kgs.toFixed(2)) : '', r.gw_kgs !== null ? Number(r.gw_kgs.toFixed(2)) : '', r.cbm !== null ? Number(r.cbm.toFixed(3)) : '',
       formatDateDisplay(r.rtd), formatDateDisplay(r.swed),
-      r.place_of_cfs_cy ?? '', '', r.fi_di_schedule ?? '', formatDateDisplay(r.actual_fi_date), r.inspection_status ?? '', r.no_of_micro_pak ?? '',
+      r.place_of_cfs_cy ?? '', '', formatDateDisplay(r.fi_di_schedule), formatDateDisplay(r.actual_fi_date), r.inspection_status ?? '', r.no_of_micro_pak ?? '',
     ]);
     dRow.eachCell((cell, cIdx) => {
       if ([21, 22, 33].includes(cIdx) && typeof cell.value === 'number') cell.numFmt = '#,##0';

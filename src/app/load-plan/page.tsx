@@ -100,7 +100,7 @@ const COLUMNS: ColumnDef[] = [
   { key: 'place_of_cfs_cy', label: 'Place of CFS/CY drop off', group: 'vessel', align: 'center', editable: true },
   { key: 'cfs_cy_cutoff', label: 'CFS/CY Cut-off date/time', group: 'vessel', align: 'center', editable: true, type: 'datetime' },
   { key: 'exit_factory_datetime', label: 'Exit Factory date/time', group: 'vessel', align: 'center', editable: true, type: 'datetime' },
-  { key: 'fi_di_schedule', label: 'FI/DI schedule', group: 'vessel', align: 'center', editable: true },
+  { key: 'fi_di_schedule', label: 'FI/DI schedule', group: 'vessel', align: 'center', editable: true, type: 'date' },
   { key: 'actual_fi_date', label: 'Actual FI Date', group: 'vessel', align: 'center', editable: true, type: 'date' },
   { key: 'inspection_status', label: 'Inspection Status', group: 'vessel', align: 'center', editable: true },
   { key: 'no_of_micro_pak', label: 'No. of Micro pak (strip)', group: 'vessel', align: 'right', editable: true, type: 'number', decimals: 0 },
