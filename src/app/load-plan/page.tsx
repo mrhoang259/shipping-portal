@@ -1,4 +1,5 @@
 'use client';
+import { supabase } from '@/lib/supabase';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -235,6 +236,47 @@ export default function LoadPlanPage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const filterPopoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('load_plan_state')
+          .select('rows, baseline_headers')
+          .eq('id', 'main')
+          .maybeSingle();
+        if (!error && data && active) {
+          if (Array.isArray(data.rows) && data.rows.length > 0) {
+            setRows(data.rows.map(recalcRow));
+          }
+          if (Array.isArray(data.baseline_headers) && data.baseline_headers.length > 0) {
+            setBaselineHeaders(data.baseline_headers);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load Load Plan from Supabase:', err);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated || rows.length === 0) return;
+    const timer = setTimeout(async () => {
+      try {
+        await supabase.from('load_plan_state').upsert({
+          id: 'main',
+          rows,
+          baseline_headers: baselineHeaders,
+          updated_at: new Date().toISOString(),
+        });
+      } catch (err) {
+        console.error('Failed to save Load Plan to Supabase:', err);
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [hydrated, rows, baselineHeaders]);
 
   useEffect(() => {
     try {
