@@ -198,6 +198,26 @@ function formatNum(val: number | null | undefined, digits = 0): string {
     : num.toLocaleString('en-US');
 }
 
+function estimateTextWidthPt(text: string): number {
+  let w = 0;
+  for (const ch of text) {
+    if (ch >= 'A' && ch <= 'Z') w += 7.2;
+    else if (ch >= '0' && ch <= '9') w += 6.2;
+    else if (ch === '.' || ch === ',' || ch === ':' || ch === ' ' || ch === '-') w += 3.5;
+    else w += 6.0;
+  }
+  return w;
+}
+
+function calcColumnWidthPt(values: string[]): number {
+  let maxW = 0;
+  for (const v of values) {
+    const w = estimateTextWidthPt(v || '');
+    if (w > maxW) maxW = w;
+  }
+  // Cong thuc: chuoi data dai nhat + 15pt (khong tinh header)
+  return Math.max(Math.ceil(maxW + 15), 32);
+}
 function sanitizeStorageFileName(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, '_');
 }
@@ -280,6 +300,22 @@ export default function PackingListPage() {
     });
   }, [rows, activeTab, search]);
 
+  const colWidths = useMemo(() => {
+    const list = filteredRows;
+    return {
+      stt: calcColumnWidthPt(list.map((_, i) => String(i + 1))),
+      po: calcColumnWidthPt(list.map((r) => r.po_number || '-')),
+      factoryPo: calcColumnWidthPt(list.map((r) => r.factory_po_number || '-')),
+      color: calcColumnWidthPt(list.map((r) => r.color || '-')),
+      qty: calcColumnWidthPt(list.map((r) => formatNum(r.qty, 0))),
+      ctns: calcColumnWidthPt(list.map((r) => formatNum(r.ctns, 0))),
+      nw: calcColumnWidthPt(list.map((r) => formatNum(r.nw, 2))),
+      gw: calcColumnWidthPt(list.map((r) => formatNum(r.gw, 2))),
+      cbm: calcColumnWidthPt(list.map((r) => formatNum(r.cbm, 3))),
+      fileName: calcColumnWidthPt(list.map((r) => r.file_name || '-')),
+      uploadedAt: calcColumnWidthPt(list.map((r) => formatDateTime(r.uploaded_at))),
+    };
+  }, [filteredRows]);
   const activeCount = useMemo(() => rows.filter((r) => r.status === 'active').length, [rows]);
   const archivedCount = useMemo(() => rows.filter((r) => r.status === 'archived').length, [rows]);
 
@@ -635,30 +671,54 @@ export default function PackingListPage() {
         </div>
 
         {/* Table */}
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-          <table className="w-full text-sm text-left border-collapse">
+        <div className="inline-block max-w-full bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto align-top">
+          <table className="text-xs text-left border-collapse table-fixed">
             <thead>
-              <tr className="bg-slate-800 text-white text-xs uppercase">
-                <th className="px-3 py-3 text-center w-10">
+              <tr className="bg-slate-800 text-white text-[11px] uppercase leading-tight">
+                <th className="px-1.5 py-2.5 text-center align-middle" style={{ width: '32pt' }}>
                   <input
                     type="checkbox"
                     checked={allFilteredSelected}
                     onChange={toggleSelectAll}
-                    className="w-4 h-4 accent-emerald-500 cursor-pointer"
+                    className="w-3.5 h-3.5 accent-emerald-500 cursor-pointer"
                   />
                 </th>
-                <th className="px-2.5 py-3 text-center whitespace-nowrap">STT</th>
-                <th className="px-2.5 py-3 text-center whitespace-nowrap">PO Number</th>
-                <th className="px-2.5 py-3 text-center whitespace-nowrap">Factory PO</th>
-                <th className="px-2.5 py-3 text-center whitespace-nowrap">Color</th>
-                <th className="px-2.5 py-3 text-center whitespace-nowrap">QTY</th>
-                <th className="px-2.5 py-3 text-center whitespace-nowrap">CTNS</th>
-                <th className="px-2.5 py-3 text-center whitespace-nowrap">N.W</th>
-                <th className="px-2.5 py-3 text-center whitespace-nowrap">G.W</th>
-                <th className="px-2.5 py-3 text-center whitespace-nowrap">CBM</th>
-                <th className="px-2.5 py-3 text-center whitespace-nowrap">Tên file</th>
-                <th className="px-2.5 py-3 text-center whitespace-nowrap">Ngày upload</th>
-                <th className="px-2.5 py-3 text-center whitespace-nowrap">Ghi chú</th>
+                <th className="px-1.5 py-2.5 text-center align-middle whitespace-normal break-words" style={{ width: `${colWidths.stt}pt` }}>
+                  STT
+                </th>
+                <th className="px-1.5 py-2.5 text-center align-middle whitespace-normal break-words" style={{ width: `${colWidths.po}pt` }}>
+                  PO Number
+                </th>
+                <th className="px-1.5 py-2.5 text-center align-middle whitespace-normal break-words" style={{ width: `${colWidths.factoryPo}pt` }}>
+                  Factory PO
+                </th>
+                <th className="px-1.5 py-2.5 text-center align-middle whitespace-normal break-words" style={{ width: `${colWidths.color}pt` }}>
+                  Color
+                </th>
+                <th className="px-1.5 py-2.5 text-center align-middle whitespace-normal break-words" style={{ width: `${colWidths.qty}pt` }}>
+                  QTY
+                </th>
+                <th className="px-1.5 py-2.5 text-center align-middle whitespace-normal break-words" style={{ width: `${colWidths.ctns}pt` }}>
+                  CTNS
+                </th>
+                <th className="px-1.5 py-2.5 text-center align-middle whitespace-normal break-words" style={{ width: `${colWidths.nw}pt` }}>
+                  N.W
+                </th>
+                <th className="px-1.5 py-2.5 text-center align-middle whitespace-normal break-words" style={{ width: `${colWidths.gw}pt` }}>
+                  G.W
+                </th>
+                <th className="px-1.5 py-2.5 text-center align-middle whitespace-normal break-words" style={{ width: `${colWidths.cbm}pt` }}>
+                  CBM
+                </th>
+                <th className="px-1.5 py-2.5 text-center align-middle whitespace-normal break-words" style={{ width: `${colWidths.fileName}pt` }}>
+                  Tên file
+                </th>
+                <th className="px-1.5 py-2.5 text-center align-middle whitespace-normal break-words" style={{ width: `${colWidths.uploadedAt}pt` }}>
+                  Ngày upload
+                </th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words w-auto min-w-[60pt]">
+                  Ghi chú
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -687,30 +747,32 @@ export default function PackingListPage() {
                       }`}
                     >
                       <td
-                        className="px-3 py-2.5 text-center"
+                        className="px-1.5 py-2 text-center"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <input
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => toggleSelectOne(row.id)}
-                          className="w-4 h-4 accent-emerald-500 cursor-pointer"
+                          className="w-3.5 h-3.5 accent-emerald-500 cursor-pointer"
                         />
                       </td>
-                      <td className="px-2.5 py-2.5 text-center text-slate-500 whitespace-nowrap">{idx + 1}</td>
-                      <td className="px-2.5 py-2.5 font-medium whitespace-nowrap">{row.po_number || '-'}</td>
-                      <td className="px-2.5 py-2.5 whitespace-nowrap">{row.factory_po_number || '-'}</td>
-                      <td className="px-2.5 py-2.5 whitespace-nowrap">{row.color || '-'}</td>
-                      <td className="px-2.5 py-2.5 text-right whitespace-nowrap">{formatNum(row.qty, 0)}</td>
-                      <td className="px-2.5 py-2.5 text-right whitespace-nowrap">{formatNum(row.ctns, 0)}</td>
-                      <td className="px-2.5 py-2.5 text-right whitespace-nowrap">{formatNum(row.nw, 2)}</td>
-                      <td className="px-2.5 py-2.5 text-right whitespace-nowrap">{formatNum(row.gw, 2)}</td>
-                      <td className="px-2.5 py-2.5 text-right whitespace-nowrap">{formatNum(row.cbm, 3)}</td>
-                      <td className="px-2.5 py-2.5 font-medium text-slate-800 whitespace-nowrap">{row.file_name}</td>
-                      <td className="px-2.5 py-2.5 text-slate-600 whitespace-nowrap">
+                      <td className="px-1.5 py-2 text-center text-slate-500 whitespace-nowrap">{idx + 1}</td>
+                      <td className="px-1.5 py-2 font-medium whitespace-nowrap">{row.po_number || '-'}</td>
+                      <td className="px-1.5 py-2 whitespace-nowrap">{row.factory_po_number || '-'}</td>
+                      <td className="px-1.5 py-2 whitespace-nowrap">{row.color || '-'}</td>
+                      <td className="px-1.5 py-2 text-right whitespace-nowrap">{formatNum(row.qty, 0)}</td>
+                      <td className="px-1.5 py-2 text-right whitespace-nowrap">{formatNum(row.ctns, 0)}</td>
+                      <td className="px-1.5 py-2 text-right whitespace-nowrap">{formatNum(row.nw, 2)}</td>
+                      <td className="px-1.5 py-2 text-right whitespace-nowrap">{formatNum(row.gw, 2)}</td>
+                      <td className="px-1.5 py-2 text-right whitespace-nowrap">{formatNum(row.cbm, 3)}</td>
+                      <td className="px-1.5 py-2 font-medium text-slate-800 whitespace-nowrap">{row.file_name}</td>
+                      <td className="px-1.5 py-2 text-slate-600 whitespace-nowrap">
                         {formatDateTime(row.uploaded_at)}
                       </td>
-                      <td className="px-2.5 py-2.5 text-slate-600 max-w-xs truncate">{row.note || '-'}</td>
+                      <td className="px-2 py-2 text-slate-600 whitespace-normal break-words">
+                        {row.note || '-'}
+                      </td>
                     </tr>
                   );
                 })
@@ -719,7 +781,6 @@ export default function PackingListPage() {
           </table>
         </div>
       </div>
-
       {/* Modal Upload */}
       {showUpload && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
