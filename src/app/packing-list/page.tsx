@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import ExcelJS from 'exceljs';
 import { supabase } from '@/lib/supabase';
 
 type PackingListRow = {
@@ -9,6 +10,12 @@ type PackingListRow = {
   invoice_number: string;
   po_number: string;
   factory_po_number: string;
+  color: string;
+  qty: number;
+  ctns: number;
+  nw: number;
+  gw: number;
+  cbm: number;
   file_name: string;
   file_path: string;
   file_size: number;
@@ -18,10 +25,155 @@ type PackingListRow = {
   updated_at: string;
 };
 
-function formatFileSize(bytes: number): string {
-  if (!bytes || bytes <= 0) return '0 KB';
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+type ParsedPklData = {
+  po_number: string;
+  factory_po_number: string;
+  color: string;
+  qty: number;
+  ctns: number;
+  nw: number;
+  gw: number;
+  cbm: number;
+};
+
+function getCellPrimitive(value: ExcelJS.CellValue): string | number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'object') {
+    if ('result' in value && value.result !== undefined && value.result !== null) {
+      return typeof value.result === 'number' || typeof value.result === 'string'
+        ? value.result
+        : String(value.result);
+    }
+    if ('richText' in value && Array.isArray(value.richText)) {
+      return value.richText.map((t) => t.text).join('');
+    }
+    if ('text' in value && value.text !== undefined) {
+      return String(value.text);
+    }
+    return null;
+  }
+  if (typeof value === 'number' || typeof value === 'string') return value;
+  return String(value);
+}
+
+function toNum(value: ExcelJS.CellValue): number {
+  const p = getCellPrimitive(value);
+  if (p === null || p === '') return 0;
+  if (typeof p === 'number') return Number.isFinite(p) ? p : 0;
+  const cleaned = String(p).replace(/,/g, '').trim();
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function toStr(value: ExcelJS.CellValue): string {
+  const p = getCellPrimitive(value);
+  if (p === null) return '';
+  return String(p).trim();
+}
+
+async function parsePackingListBuffer(buffer: ArrayBuffer): Promise<ParsedPklData> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+
+  const ws =
+    wb.getWorksheet('Template') ||
+    wb.worksheets.find((s) => s.name.trim().toLowerCase() === 'template') ||
+    wb.worksheets[0];
+
+  const result: ParsedPklData = {
+    po_number: '',
+    factory_po_number: '',
+    color: '',
+    qty: 0,
+    ctns: 0,
+    nw: 0,
+    gw: 0,
+    cbm: 0,
+  };
+
+  if (!ws) return result;
+
+  const maxRow = Math.min(ws.rowCount || 60, 120);
+  const maxCol = Math.min(ws.columnCount || 40, 60);
+
+  let poRow = 0;
+  let poCol = 0;
+  let factoryPoCol = 0;
+  let summaryHeaderRow = 0;
+  let totalCol = 0;
+  let labelCol = 4;
+  let colorRow = 0;
+  let colorCol = 0;
+
+  for (let r = 1; r <= maxRow; r++) {
+    const row = ws.getRow(r);
+    for (let c = 1; c <= maxCol; c++) {
+      const txt = toStr(row.getCell(c).value).toLowerCase();
+      if (!txt) continue;
+
+      if (!poRow && txt.includes('customer po')) {
+        poRow = r;
+        poCol = c;
+        summaryHeaderRow = r;
+      }
+      if (!factoryPoCol && txt.includes('factory po')) {
+        factoryPoCol = c;
+      }
+      if (summaryHeaderRow === r && !totalCol && txt === 'total') {
+        totalCol = c;
+      }
+      if (!labelCol && txt === 'size') {
+        labelCol = c;
+      }
+      if (!colorRow && txt === 'color') {
+        colorRow = r;
+        colorCol = c;
+      }
+    }
+  }
+
+  if (poRow > 0 && poCol > 0) {
+    result.po_number = toStr(ws.getRow(poRow + 1).getCell(poCol).value);
+  }
+  if (poRow > 0 && factoryPoCol > 0) {
+    result.factory_po_number = toStr(ws.getRow(poRow + 1).getCell(factoryPoCol).value);
+  }
+
+  if (summaryHeaderRow > 0 && totalCol > 0) {
+    for (let r = summaryHeaderRow + 1; r <= summaryHeaderRow + 8; r++) {
+      const label = toStr(ws.getRow(r).getCell(labelCol).value).toLowerCase();
+      const val = toNum(ws.getRow(r).getCell(totalCol).value);
+      if (label.includes('quantity')) result.qty = val;
+      else if (label.includes('carton')) result.ctns = val;
+      else if (label.includes('net weight')) result.nw = val;
+      else if (label.includes('gross weight')) result.gw = val;
+      else if (label.includes('volume') || label.includes('cbm')) result.cbm = val;
+    }
+  }
+
+  if (colorRow > 0 && colorCol > 0) {
+    for (let r = colorRow + 1; r <= maxRow; r++) {
+      const val = toStr(ws.getRow(r).getCell(colorCol).value);
+      if (val) {
+        result.color = val;
+        break;
+      }
+    }
+  }
+
+  if (!result.po_number) result.po_number = toStr(ws.getCell('A8').value);
+  if (!result.factory_po_number) result.factory_po_number = toStr(ws.getCell('B8').value);
+  if (!result.qty) result.qty = toNum(ws.getCell('AA8').value);
+  if (!result.ctns) result.ctns = toNum(ws.getCell('AA9').value);
+  if (!result.nw) result.nw = toNum(ws.getCell('AA10').value);
+  if (!result.gw) result.gw = toNum(ws.getCell('AA11').value);
+  if (!result.cbm) result.cbm = toNum(ws.getCell('AA12').value);
+
+  result.nw = Number(result.nw.toFixed(3));
+  result.gw = Number(result.gw.toFixed(3));
+  result.cbm = Number(result.cbm.toFixed(4));
+
+  return result;
 }
 
 function formatDateTime(iso: string): string {
@@ -37,6 +189,15 @@ function formatDateTime(iso: string): string {
   return `${dd}-${mmm}-${yyyy} ${hh}:${mm}`;
 }
 
+function formatNum(val: number | null | undefined, digits = 0): string {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return '-';
+  const num = Number(val);
+  if (num === 0) return '-';
+  return digits > 0
+    ? num.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    : num.toLocaleString('en-US');
+}
+
 function sanitizeStorageFileName(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, '_');
 }
@@ -46,23 +207,24 @@ export default function PackingListPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'active' | 'archived'>('active');
   const [search, setSearch] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [busyAction, setBusyAction] = useState(false);
 
-  // Modal Upload
   const [showUpload, setShowUpload] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [upInvoice, setUpInvoice] = useState('');
-  const [upPo, setUpPo] = useState('');
-  const [upFactoryPo, setUpFactoryPo] = useState('');
-  const [upNote, setUpNote] = useState('');
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Modal Edit (cho phep sua ca muc da luu tru)
   const [editingRow, setEditingRow] = useState<PackingListRow | null>(null);
-  const [editInvoice, setEditInvoice] = useState('');
   const [editPo, setEditPo] = useState('');
   const [editFactoryPo, setEditFactoryPo] = useState('');
+  const [editColor, setEditColor] = useState('');
+  const [editQty, setEditQty] = useState('');
+  const [editCtns, setEditCtns] = useState('');
+  const [editNw, setEditNw] = useState('');
+  const [editGw, setEditGw] = useState('');
+  const [editCbm, setEditCbm] = useState('');
   const [editNote, setEditNote] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
 
@@ -70,7 +232,7 @@ export default function PackingListPage() {
     setNotice({ type, text });
     window.setTimeout(() => {
       setNotice((curr) => (curr?.text === text ? null : curr));
-    }, 4500);
+    }, 5000);
   };
 
   const fetchRows = async () => {
@@ -82,6 +244,7 @@ export default function PackingListPage() {
         .order('uploaded_at', { ascending: false });
       if (error) throw error;
       setRows((data ?? []) as PackingListRow[]);
+      setSelectedIds([]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Không tải được danh sách Packing List';
       showNotice('err', msg);
@@ -94,155 +257,227 @@ export default function PackingListPage() {
     fetchRows();
   }, []);
 
+  // Ho tro tim 1 tu khoa hoac dan ca danh sach PO cach nhau boi dau phay / khoang trang / ;
   const filteredRows = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const raw = search.trim().toLowerCase();
+    const tokens = raw
+      ? raw.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean)
+      : [];
+
     return rows.filter((r) => {
       if (r.status !== activeTab) return false;
-      if (!q) return true;
-      return (
-        r.invoice_number.toLowerCase().includes(q) ||
-        r.po_number.toLowerCase().includes(q) ||
-        r.factory_po_number.toLowerCase().includes(q) ||
-        r.file_name.toLowerCase().includes(q) ||
-        r.note.toLowerCase().includes(q)
-      );
+      if (tokens.length === 0) return true;
+      const haystack = [
+        r.po_number || '',
+        r.factory_po_number || '',
+        r.color || '',
+        r.file_name || '',
+        r.note || '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return tokens.some((tok) => haystack.includes(tok));
     });
   }, [rows, activeTab, search]);
 
   const activeCount = useMemo(() => rows.filter((r) => r.status === 'active').length, [rows]);
   const archivedCount = useMemo(() => rows.filter((r) => r.status === 'archived').length, [rows]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0] ?? null;
-    setSelectedFile(file);
-    if (file) {
-      const invMatch = file.name.match(/ON-WSV\d+/i);
-      if (invMatch && !upInvoice) setUpInvoice(invMatch[0].toUpperCase());
-      const wsvPoMatch = file.name.match(/WSV\d+[A-Z]?/i);
-      if (wsvPoMatch && !upFactoryPo) setUpFactoryPo(wsvPoMatch[0].toUpperCase());
+  const allFilteredSelected =
+    filteredRows.length > 0 && filteredRows.every((r) => selectedIds.includes(r.id));
+
+  const selectedRows = useMemo(
+    () => rows.filter((r) => selectedIds.includes(r.id)),
+    [rows, selectedIds]
+  );
+
+  const toggleSelectAll = () => {
+    if (allFilteredSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(filteredRows.map((r) => r.id));
     }
   };
 
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleTabChange = (tab: 'active' | 'archived') => {
+    setActiveTab(tab);
+    setSelectedIds([]);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSelectedFiles(Array.from(e.target.files ?? []));
+  };
+
   const resetUploadModal = () => {
-    setSelectedFile(null);
-    setUpInvoice('');
-    setUpPo('');
-    setUpFactoryPo('');
-    setUpNote('');
+    setSelectedFiles([]);
     if (fileInputRef.current) fileInputRef.current.value = '';
     setShowUpload(false);
   };
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedFile) {
-      showNotice('err', 'Vui lòng chọn file Excel Packing List (.xlsx / .xls).');
+    if (selectedFiles.length === 0) {
+      showNotice('err', 'Vui lòng chọn ít nhất 1 file Excel Packing List (.xlsx).');
       return;
     }
     setUploading(true);
+    let okCount = 0;
+    const failedNames: string[] = [];
+
     try {
-      const timestamp = Date.now();
-      const safeName = sanitizeStorageFileName(selectedFile.name);
-      const storagePath = `${timestamp}_${safeName}`;
+      for (let i = 0; i < selectedFiles.length; i++) {
+        const file = selectedFiles[i];
+        try {
+          const buffer = await file.arrayBuffer();
+          const parsed = await parsePackingListBuffer(buffer);
 
-      const { error: upErr } = await supabase.storage
-        .from('packing-lists')
-        .upload(storagePath, selectedFile, {
-          cacheControl: '3600',
-          upsert: false,
-          contentType: selectedFile.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        });
-      if (upErr) throw upErr;
+          const timestamp = Date.now() + i;
+          const safeName = sanitizeStorageFileName(file.name);
+          const storagePath = `${timestamp}_${safeName}`;
 
-      const { error: dbErr } = await supabase.from('packing_lists').insert({
-        invoice_number: upInvoice.trim(),
-        po_number: upPo.trim(),
-        factory_po_number: upFactoryPo.trim(),
-        file_name: selectedFile.name,
-        file_path: storagePath,
-        file_size: selectedFile.size,
-        status: 'active',
-        note: upNote.trim(),
-      });
-      if (dbErr) throw dbErr;
+          const { error: upErr } = await supabase.storage
+            .from('packing-lists')
+            .upload(storagePath, file, {
+              cacheControl: '3600',
+              upsert: false,
+              contentType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            });
+          if (upErr) throw upErr;
 
-      showNotice('ok', `Đã tải lên "${selectedFile.name}".`);
+          const { error: dbErr } = await supabase.from('packing_lists').insert({
+            invoice_number: '',
+            po_number: parsed.po_number,
+            factory_po_number: parsed.factory_po_number,
+            color: parsed.color,
+            qty: parsed.qty,
+            ctns: parsed.ctns,
+            nw: parsed.nw,
+            gw: parsed.gw,
+            cbm: parsed.cbm,
+            file_name: file.name,
+            file_path: storagePath,
+            file_size: file.size,
+            status: 'active',
+            note: '',
+          });
+          if (dbErr) throw dbErr;
+          okCount++;
+        } catch {
+          failedNames.push(file.name);
+        }
+      }
+
+      if (failedNames.length === 0) {
+        showNotice('ok', `Đã tải lên và đọc dữ liệu thành công ${okCount} file Packing List.`);
+      } else {
+        showNotice('err', `Thành công ${okCount} file, lỗi ${failedNames.length} file: ${failedNames.join(', ')}`);
+      }
       resetUploadModal();
       setActiveTab('active');
       await fetchRows();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Upload thất bại.';
-      showNotice('err', msg);
     } finally {
       setUploading(false);
     }
   };
 
-  const handleDownload = async (row: PackingListRow) => {
+  const handleBulkDownload = async () => {
+    if (selectedRows.length === 0) return;
+    setBusyAction(true);
+    let okCount = 0;
     try {
-      const { data, error } = await supabase.storage
-        .from('packing-lists')
-        .download(row.file_path);
-      if (error) throw error;
-
-      const url = URL.createObjectURL(data);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = row.file_name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showNotice('ok', `Đang tải về "${row.file_name}".`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Tải file thất bại.';
-      showNotice('err', msg);
+      for (const row of selectedRows) {
+        try {
+          const { data, error } = await supabase.storage
+            .from('packing-lists')
+            .download(row.file_path);
+          if (error || !data) continue;
+          const url = URL.createObjectURL(data);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = row.file_name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          okCount++;
+          await new Promise((r) => setTimeout(r, 250));
+        } catch {
+          // Bo qua file loi don le
+        }
+      }
+      showNotice('ok', `Đã tải về ${okCount}/${selectedRows.length} file.`);
+    } finally {
+      setBusyAction(false);
     }
   };
 
-  const handleToggleStatus = async (row: PackingListRow) => {
-    const nextStatus = row.status === 'active' ? 'archived' : 'active';
+  const handleBulkToggleStatus = async () => {
+    if (selectedRows.length === 0) return;
+    const nextStatus = activeTab === 'active' ? 'archived' : 'active';
+    setBusyAction(true);
     try {
+      const ids = selectedRows.map((r) => r.id);
       const { error } = await supabase
         .from('packing_lists')
         .update({ status: nextStatus, updated_at: new Date().toISOString() })
-        .eq('id', row.id);
+        .in('id', ids);
       if (error) throw error;
 
       showNotice(
         'ok',
         nextStatus === 'archived'
-          ? `Đã chuyển "${row.file_name}" sang Lưu trữ.`
-          : `Đã khôi phục "${row.file_name}" về Đang theo dõi.`
+          ? `Đã chuyển ${ids.length} file sang Lưu trữ.`
+          : `Đã khôi phục ${ids.length} file về Đang theo dõi.`
       );
       await fetchRows();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Cập nhật trạng thái thất bại.';
       showNotice('err', msg);
+    } finally {
+      setBusyAction(false);
     }
   };
 
-  const handleDelete = async (row: PackingListRow) => {
-    const ok = window.confirm(`Xóa vĩnh viễn file "${row.file_name}"?`);
+  const handleBulkDelete = async () => {
+    if (selectedRows.length === 0) return;
+    const ok = window.confirm(`Xóa vĩnh viễn ${selectedRows.length} file Packing List đã chọn?`);
     if (!ok) return;
+    setBusyAction(true);
     try {
-      await supabase.storage.from('packing-lists').remove([row.file_path]);
-      const { error } = await supabase.from('packing_lists').delete().eq('id', row.id);
+      const paths = selectedRows.map((r) => r.file_path);
+      const ids = selectedRows.map((r) => r.id);
+      await supabase.storage.from('packing-lists').remove(paths);
+      const { error } = await supabase.from('packing_lists').delete().in('id', ids);
       if (error) throw error;
-      showNotice('ok', `Đã xóa "${row.file_name}".`);
+      showNotice('ok', `Đã xóa ${ids.length} file Packing List.`);
       await fetchRows();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Xóa thất bại.';
       showNotice('err', msg);
+    } finally {
+      setBusyAction(false);
     }
   };
 
-  const openEditModal = (row: PackingListRow) => {
+  const openEditSelected = () => {
+    if (selectedRows.length !== 1) return;
+    const row = selectedRows[0];
     setEditingRow(row);
-    setEditInvoice(row.invoice_number);
-    setEditPo(row.po_number);
-    setEditFactoryPo(row.factory_po_number);
-    setEditNote(row.note);
+    setEditPo(row.po_number || '');
+    setEditFactoryPo(row.factory_po_number || '');
+    setEditColor(row.color || '');
+    setEditQty(row.qty ? String(row.qty) : '');
+    setEditCtns(row.ctns ? String(row.ctns) : '');
+    setEditNw(row.nw ? String(row.nw) : '');
+    setEditGw(row.gw ? String(row.gw) : '');
+    setEditCbm(row.cbm ? String(row.cbm) : '');
+    setEditNote(row.note || '');
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -253,9 +488,14 @@ export default function PackingListPage() {
       const { error } = await supabase
         .from('packing_lists')
         .update({
-          invoice_number: editInvoice.trim(),
           po_number: editPo.trim(),
           factory_po_number: editFactoryPo.trim(),
+          color: editColor.trim(),
+          qty: Number(editQty) || 0,
+          ctns: Number(editCtns) || 0,
+          nw: Number(editNw) || 0,
+          gw: Number(editGw) || 0,
+          cbm: Number(editCbm) || 0,
           note: editNote.trim(),
           updated_at: new Date().toISOString(),
         })
@@ -275,9 +515,8 @@ export default function PackingListPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Banner Header */}
       <div className="bg-slate-900 text-white shadow">
-        <div className="max-w-7xl mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="max-w-[96vw] mx-auto px-5 py-4 flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-3 text-xs text-slate-300 mb-1">
               <Link href="/" className="hover:text-white underline-offset-2 hover:underline">
@@ -292,23 +531,20 @@ export default function PackingListPage() {
             </div>
             <h1 className="text-2xl font-bold tracking-wide">PACKING LIST</h1>
             <p className="text-sm text-slate-300">
-              Lưu trữ &amp; tải về nguyên bản file Excel Packing List gốc
+              Đọc dữ liệu trực tiếp từ sheet Template &amp; tải về nguyên bản file Excel gốc
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setShowUpload(true)}
-              className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold px-4 py-2.5 rounded-lg text-sm shadow transition cursor-pointer"
-            >
-              + Upload Packing List
-            </button>
-          </div>
+          <button
+            onClick={() => setShowUpload(true)}
+            className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold px-4 py-2.5 rounded-lg text-sm shadow transition cursor-pointer"
+          >
+            + Upload Packing List
+          </button>
         </div>
       </div>
 
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-6 py-6">
+      <div className="max-w-[96vw] mx-auto px-5 py-5">
         {notice && (
           <div
             className={`mb-4 px-4 py-2.5 rounded-lg text-sm font-medium border ${
@@ -321,11 +557,11 @@ export default function PackingListPage() {
           </div>
         )}
 
-        {/* Tabs & Search */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-          <div className="flex items-center gap-2">
+        {/* Tabs, Bulk Actions Bar & Search */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => setActiveTab('active')}
+              onClick={() => handleTabChange('active')}
               className={`px-4 py-2 rounded-lg text-sm font-semibold transition cursor-pointer ${
                 activeTab === 'active'
                   ? 'bg-slate-900 text-white'
@@ -335,7 +571,7 @@ export default function PackingListPage() {
               Đang theo dõi ({activeCount})
             </button>
             <button
-              onClick={() => setActiveTab('archived')}
+              onClick={() => handleTabChange('archived')}
               className={`px-4 py-2 rounded-lg text-sm font-semibold transition cursor-pointer ${
                 activeTab === 'archived'
                   ? 'bg-slate-900 text-white'
@@ -344,14 +580,57 @@ export default function PackingListPage() {
             >
               Lưu trữ ({archivedCount})
             </button>
+
+            {selectedRows.length > 0 && (
+              <div className="flex items-center gap-2 ml-2 pl-3 border-l border-slate-300">
+                <span className="text-xs font-semibold text-slate-700">
+                  Đã chọn {selectedRows.length}:
+                </span>
+                <button
+                  onClick={handleBulkDownload}
+                  disabled={busyAction}
+                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                >
+                  Tải về ({selectedRows.length})
+                </button>
+                <button
+                  onClick={openEditSelected}
+                  disabled={busyAction || selectedRows.length !== 1}
+                  title={selectedRows.length !== 1 ? 'Chỉ chọn 1 dòng để sửa' : 'Sửa thông tin'}
+                  className="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                >
+                  Sửa
+                </button>
+                <button
+                  onClick={handleBulkToggleStatus}
+                  disabled={busyAction}
+                  className="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                >
+                  {activeTab === 'active' ? 'Lưu trữ' : 'Khôi phục'}
+                </button>
+                <button
+                  onClick={handleBulkDelete}
+                  disabled={busyAction}
+                  className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                >
+                  Xóa
+                </button>
+                <button
+                  onClick={() => setSelectedIds([])}
+                  className="px-2 py-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Bỏ chọn
+                </button>
+              </div>
+            )}
           </div>
 
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm Invoice, PO, WSV PO, tên file..."
-            className="w-full sm:w-80 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+            placeholder="Tìm PO hoặc dán list PO (cách nhau dấu phẩy/cách)..."
+            className="w-full sm:w-96 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
           />
         </div>
 
@@ -360,76 +639,81 @@ export default function PackingListPage() {
           <table className="w-full text-sm text-left border-collapse">
             <thead>
               <tr className="bg-slate-800 text-white text-xs uppercase">
-                <th className="px-4 py-3 text-center whitespace-nowrap">STT</th>
-                <th className="px-4 py-3 whitespace-nowrap">Invoice Number</th>
-                <th className="px-4 py-3 whitespace-nowrap">PO Number</th>
-                <th className="px-4 py-3 whitespace-nowrap">WSV PO Number</th>
-                <th className="px-4 py-3 whitespace-nowrap">Tên file gốc</th>
-                <th className="px-4 py-3 text-right whitespace-nowrap">Dung lượng</th>
-                <th className="px-4 py-3 whitespace-nowrap">Ngày upload</th>
-                <th className="px-4 py-3 whitespace-nowrap">Ghi chú</th>
-                <th className="px-4 py-3 text-center whitespace-nowrap">Thao tác</th>
+                <th className="px-3 py-3 text-center w-10">
+                  <input
+                    type="checkbox"
+                    checked={allFilteredSelected}
+                    onChange={toggleSelectAll}
+                    className="w-4 h-4 accent-emerald-500 cursor-pointer"
+                  />
+                </th>
+                <th className="px-2.5 py-3 text-center whitespace-nowrap">STT</th>
+                <th className="px-2.5 py-3 text-center whitespace-nowrap">PO Number</th>
+                <th className="px-2.5 py-3 text-center whitespace-nowrap">Factory PO</th>
+                <th className="px-2.5 py-3 text-center whitespace-nowrap">Color</th>
+                <th className="px-2.5 py-3 text-center whitespace-nowrap">QTY</th>
+                <th className="px-2.5 py-3 text-center whitespace-nowrap">CTNS</th>
+                <th className="px-2.5 py-3 text-center whitespace-nowrap">N.W</th>
+                <th className="px-2.5 py-3 text-center whitespace-nowrap">G.W</th>
+                <th className="px-2.5 py-3 text-center whitespace-nowrap">CBM</th>
+                <th className="px-2.5 py-3 text-center whitespace-nowrap">Tên file</th>
+                <th className="px-2.5 py-3 text-center whitespace-nowrap">Ngày upload</th>
+                <th className="px-2.5 py-3 text-center whitespace-nowrap">Ghi chú</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={13} className="px-4 py-10 text-center text-slate-500">
                     Đang tải dữ liệu...
                   </td>
                 </tr>
               ) : filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-slate-500">
-                    Chưa có file Packing List nào trong mục{' '}
+                  <td colSpan={13} className="px-4 py-10 text-center text-slate-500">
+                    Chưa có file Packing List nào phù hợp trong mục{' '}
                     <strong>{activeTab === 'active' ? 'Đang theo dõi' : 'Lưu trữ'}</strong>.
                   </td>
                 </tr>
               ) : (
-                filteredRows.map((row, idx) => (
-                  <tr key={row.id} className="border-t border-slate-200 hover:bg-slate-50">
-                    <td className="px-4 py-3 text-center text-slate-500">{idx + 1}</td>
-                    <td className="px-4 py-3 font-medium whitespace-nowrap">{row.invoice_number || '-'}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">{row.po_number || '-'}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">{row.factory_po_number || '-'}</td>
-                    <td className="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">{row.file_name}</td>
-                    <td className="px-4 py-3 text-right text-slate-600 whitespace-nowrap">
-                      {formatFileSize(row.file_size)}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
-                      {formatDateTime(row.uploaded_at)}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600 max-w-xs truncate">{row.note || '-'}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="flex items-center justify-center gap-2">
-                        <button
-                          onClick={() => handleDownload(row)}
-                          className="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium cursor-pointer"
-                        >
-                          Tải về
-                        </button>
-                        <button
-                          onClick={() => openEditModal(row)}
-                          className="px-2.5 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-medium cursor-pointer"
-                        >
-                          Sửa
-                        </button>
-                        <button
-                          onClick={() => handleToggleStatus(row)}
-                          className="px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-medium cursor-pointer"
-                        >
-                          {row.status === 'active' ? 'Lưu trữ' : 'Khôi phục'}
-                        </button>
-                        <button
-                          onClick={() => handleDelete(row)}
-                          className="px-2.5 py-1 rounded bg-red-100 hover:bg-red-200 text-red-700 text-xs font-medium cursor-pointer"
-                        >
-                          Xóa
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                filteredRows.map((row, idx) => {
+                  const isSelected = selectedIds.includes(row.id);
+                  return (
+                    <tr
+                      key={row.id}
+                      onClick={() => toggleSelectOne(row.id)}
+                      className={`border-t border-slate-200 cursor-pointer transition ${
+                        isSelected ? 'bg-emerald-50/70' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <td
+                        className="px-3 py-2.5 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectOne(row.id)}
+                          className="w-4 h-4 accent-emerald-500 cursor-pointer"
+                        />
+                      </td>
+                      <td className="px-2.5 py-2.5 text-center text-slate-500 whitespace-nowrap">{idx + 1}</td>
+                      <td className="px-2.5 py-2.5 font-medium whitespace-nowrap">{row.po_number || '-'}</td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap">{row.factory_po_number || '-'}</td>
+                      <td className="px-2.5 py-2.5 whitespace-nowrap">{row.color || '-'}</td>
+                      <td className="px-2.5 py-2.5 text-right whitespace-nowrap">{formatNum(row.qty, 0)}</td>
+                      <td className="px-2.5 py-2.5 text-right whitespace-nowrap">{formatNum(row.ctns, 0)}</td>
+                      <td className="px-2.5 py-2.5 text-right whitespace-nowrap">{formatNum(row.nw, 2)}</td>
+                      <td className="px-2.5 py-2.5 text-right whitespace-nowrap">{formatNum(row.gw, 2)}</td>
+                      <td className="px-2.5 py-2.5 text-right whitespace-nowrap">{formatNum(row.cbm, 3)}</td>
+                      <td className="px-2.5 py-2.5 font-medium text-slate-800 whitespace-nowrap">{row.file_name}</td>
+                      <td className="px-2.5 py-2.5 text-slate-600 whitespace-nowrap">
+                        {formatDateTime(row.uploaded_at)}
+                      </td>
+                      <td className="px-2.5 py-2.5 text-slate-600 max-w-xs truncate">{row.note || '-'}</td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -440,61 +724,38 @@ export default function PackingListPage() {
       {showUpload && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-lg p-6">
-            <h2 className="text-lg font-bold mb-4">Upload Packing List</h2>
+            <h2 className="text-lg font-bold mb-1">Upload Packing List</h2>
+            <p className="text-xs text-slate-500 mb-4">
+              Chọn 1 hoặc nhiều file Excel (.xlsx). Dữ liệu được đọc trực tiếp từ bảng Summary (cột TOTAL) trong sheet <strong>Template</strong>.
+            </p>
             <form onSubmit={handleUpload} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1">Chọn file Excel (.xlsx / .xls) *</label>
                 <input
                   ref={fileInputRef}
                   type="file"
+                  multiple
                   accept=".xlsx,.xls,.xlsm"
                   onChange={handleFileChange}
                   required
-                  className="w-full text-sm border border-slate-300 rounded-lg p-2"
+                  className="w-full text-sm border border-slate-300 rounded-lg p-2.5 cursor-pointer"
                 />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium mb-1">Invoice Number</label>
-                  <input
-                    type="text"
-                    value={upInvoice}
-                    onChange={(e) => setUpInvoice(e.target.value)}
-                    placeholder="VD: ON-WSV260037"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                  />
+
+              {selectedFiles.length > 0 && (
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 max-h-48 overflow-y-auto">
+                  <div className="text-xs font-semibold text-slate-700 mb-1.5">
+                    Đã chọn {selectedFiles.length} file:
+                  </div>
+                  <ul className="space-y-1 text-xs text-slate-600">
+                    {selectedFiles.map((f, idx) => (
+                      <li key={`${f.name}-${idx}`} className="truncate">
+                        {idx + 1}. {f.name}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">WSV PO Number</label>
-                  <input
-                    type="text"
-                    value={upFactoryPo}
-                    onChange={(e) => setUpFactoryPo(e.target.value)}
-                    placeholder="VD: WSV26060018"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">PO Number</label>
-                <input
-                  type="text"
-                  value={upPo}
-                  onChange={(e) => setUpPo(e.target.value)}
-                  placeholder="VD: PO380107939"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Ghi chú</label>
-                <textarea
-                  rows={2}
-                  value={upNote}
-                  onChange={(e) => setUpNote(e.target.value)}
-                  placeholder="Ghi chú thêm (nếu có)"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                />
-              </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -505,10 +766,10 @@ export default function PackingListPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={uploading}
+                  disabled={uploading || selectedFiles.length === 0}
                   className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-60 cursor-pointer"
                 >
-                  {uploading ? 'Đang upload...' : 'Tải lên'}
+                  {uploading ? 'Đang đọc & tải lên...' : `Tải lên (${selectedFiles.length})`}
                 </button>
               </div>
             </form>
@@ -519,22 +780,22 @@ export default function PackingListPage() {
       {/* Modal Edit */}
       {editingRow && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg p-6">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-xl p-6 max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-1">Sửa thông tin Packing List</h2>
             <p className="text-xs text-slate-500 mb-4">{editingRow.file_name}</p>
             <form onSubmit={handleSaveEdit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium mb-1">Invoice Number</label>
+                  <label className="block text-sm font-medium mb-1">PO Number</label>
                   <input
                     type="text"
-                    value={editInvoice}
-                    onChange={(e) => setEditInvoice(e.target.value)}
+                    value={editPo}
+                    onChange={(e) => setEditPo(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1">WSV PO Number</label>
+                  <label className="block text-sm font-medium mb-1">Factory PO</label>
                   <input
                     type="text"
                     value={editFactoryPo}
@@ -544,13 +805,65 @@ export default function PackingListPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium mb-1">PO Number</label>
+                <label className="block text-sm font-medium mb-1">Color</label>
                 <input
                   type="text"
-                  value={editPo}
-                  onChange={(e) => setEditPo(e.target.value)}
+                  value={editColor}
+                  onChange={(e) => setEditColor(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div>
+                  <label className="block text-xs font-medium mb-1">QTY</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editQty}
+                    onChange={(e) => setEditQty(e.target.value)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">CTNS</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editCtns}
+                    onChange={(e) => setEditCtns(e.target.value)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">N.W</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editNw}
+                    onChange={(e) => setEditNw(e.target.value)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">G.W</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editGw}
+                    onChange={(e) => setEditGw(e.target.value)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">CBM</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={editCbm}
+                    onChange={(e) => setEditCbm(e.target.value)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block text-sm font-medium mb-1">Ghi chú</label>
