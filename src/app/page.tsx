@@ -960,8 +960,27 @@ export default function ShippingSummaryPage() {
     const cMin = Math.min(start.c, end.c);
     const cMax = Math.max(start.c, end.c);
 
-    if (rMin <= -1 && rMax >= -1 && table.tHead?.rows[0]) {
-      const headerRow = table.tHead.rows[0];
+        if (table.tHead?.rows[0]) {
+      const tr0 = table.tHead.rows[0];
+      for (let i = 0; i < tr0.cells.length; i++) {
+        tr0.cells[i].classList.remove("bg-blue-100", "ring-1", "ring-inset", "ring-blue-400");
+      }
+    }
+    if (table.tHead?.rows[1]) {
+      const tr1 = table.tHead.rows[1];
+      for (let i = 0; i < tr1.cells.length; i++) {
+        tr1.cells[i].classList.remove("bg-blue-100", "ring-1", "ring-inset", "ring-blue-400");
+      }
+    }
+    if (rMin <= -2 && rMax >= -2 && table.tHead?.rows[0]) {
+      const totalRow = table.tHead.rows[0];
+      for (let c = cMin; c <= cMax; c++) {
+        const cell = totalRow.cells[c + 1];
+        if (cell) cell.classList.add("bg-blue-100", "ring-1", "ring-inset", "ring-blue-400");
+      }
+    }
+    if (rMin <= -1 && rMax >= -1 && table.tHead?.rows[1]) {
+      const headerRow = table.tHead.rows[1] ?? table.tHead.rows[0];
       for (let c = cMin; c <= cMax; c++) {
         const th = headerRow.cells[c + 1];
         if (th) {
@@ -993,6 +1012,15 @@ export default function ShippingSummaryPage() {
     const cMax = Math.max(start.c, end.c);
 
     const lines: string[] = [];
+
+    if (rMin <= -2 && rMax >= -2 && tableRef.current?.tHead?.rows[0]) {
+      const tRow = tableRef.current.tHead.rows[0];
+      const tCols: string[] = [];
+      for (let c = cMin; c <= cMax; c++) {
+        tCols.push((tRow.cells[c + 1]?.textContent ?? '').trim());
+      }
+      lines.push(tCols.join('\t'));
+    }
 
     if (rMin <= -1 && rMax >= -1) {
       const hCols: string[] = [];
@@ -1507,6 +1535,38 @@ export default function ShippingSummaryPage() {
   const allVisibleSelected =
     visiblePopupVals.length > 0 && visiblePopupVals.every((v) => popupTempSelected.has(v));
 
+  const filteredTotals = useMemo(() => {
+    const totals: Record<number, number> = {};
+    let totalQty = 0;
+    let totalCtns = 0;
+    let totalNw = 0;
+    let totalGw = 0;
+    let totalCbm = 0;
+
+    for (const r of filtered) {
+      totalQty += Number(r.quantity_prs ?? 0) || 0;
+      totalCtns += Number((r as unknown as Record<string, unknown>).ctns ?? 0) || 0;
+      totalNw += Number((r as unknown as Record<string, unknown>).nw_kgs ?? (r as unknown as Record<string, unknown>).n_w ?? 0) || 0;
+      totalGw += Number((r as unknown as Record<string, unknown>).gw_kgs ?? (r as unknown as Record<string, unknown>).g_w ?? 0) || 0;
+      totalCbm += Number((r as unknown as Record<string, unknown>).cbm ?? 0) || 0;
+
+      const szMap = (r.sizes ?? {}) as Record<string, unknown>;
+      for (let idx = SZ_START; idx < SZ_END; idx++) {
+        const sizeName = ALL_HEADERS[idx];
+        const v = Number(szMap[sizeName] ?? 0);
+        if (Number.isFinite(v) && v !== 0) {
+          totals[idx] = (totals[idx] || 0) + v;
+        }
+      }
+    }
+    totals[SZ_END] = totalQty;
+    totals[SZ_END + 1] = totalCtns;
+    totals[SZ_END + 2] = totalNw;
+    totals[SZ_END + 3] = totalGw;
+    totals[SZ_END + 4] = totalCbm;
+    return totals;
+  }, [filtered]);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 p-4 md:p-6">
       <div className="max-w-full mx-auto space-y-3">
@@ -1762,10 +1822,57 @@ export default function ShippingSummaryPage() {
         <div className="bg-white rounded-xl shadow-sm border border-slate-300 overflow-auto max-h-[72vh] select-none">
           <table ref={tableRef} className="w-max min-w-full text-xs border-separate border-spacing-0 table-fixed">
             <thead className="bg-slate-100 text-slate-700 sticky top-0 z-20">
+              <tr className="bg-white text-[11px]">
+                <th
+                  style={{ width: CHECK_COL_WIDTH, minWidth: CHECK_COL_WIDTH, left: 0 }}
+                  className="p-1 bg-white sticky z-30"
+                />
+                {visibleColIndices.map((origIdx, visualIdx) => {
+                  const isSize = origIdx >= SZ_START && origIdx < SZ_END;
+                  const isQty = origIdx === SZ_END;
+                  const isCtns = origIdx === SZ_END + 1;
+                  const isNw = origIdx === SZ_END + 2;
+                  const isGw = origIdx === SZ_END + 3;
+                  const isCbm = origIdx === SZ_END + 4;
+                  const isTotalCol = isSize || isQty || isCtns || isNw || isGw || isCbm;
+                  const isFrozen = origIdx <= FREEZE_END_COL;
+                  const w = getColWidthPx(origIdx);
+                  const val = filteredTotals[origIdx] ?? 0;
+
+                  const tdStyle: React.CSSProperties = isFrozen
+                    ? { left: stickyLeftMap[origIdx], width: w, minWidth: w, maxWidth: w }
+                    : { width: w, minWidth: w, maxWidth: w };
+
+                  let displayText = '';
+                  if (isTotalCol && val !== 0) {
+                    if (isNw || isGw) {
+                      displayText = val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    } else if (isCbm) {
+                      displayText = val.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+                    } else {
+                      displayText = Math.round(val).toLocaleString('en-US');
+                    }
+                  }
+
+                  return (
+                    <th
+                      key={`total-${origIdx}`}
+                      style={tdStyle}
+                      onMouseDown={(e) => handleCellMouseDown(-2, visualIdx, e)}
+                      onMouseEnter={() => handleCellMouseEnter(-2, visualIdx)}
+                      className={`px-1.5 py-1 bg-white whitespace-nowrap cursor-cell select-none ${
+                        isTotalCol ? 'text-right font-bold text-blue-700' : ''
+                      } ${isFrozen ? 'sticky z-30' : ''}`}
+                    >
+                      {displayText}
+                    </th>
+                  );
+                })}
+              </tr>
               <tr>
                 <th
                   style={{ width: CHECK_COL_WIDTH, minWidth: CHECK_COL_WIDTH, left: 0 }}
-                  className="p-1 border-b border-r border-slate-300 bg-slate-200 text-center align-middle sticky top-0 z-30"
+                  className="p-1 border-t border-b border-r border-slate-300 bg-slate-200 text-center align-middle sticky top-0 z-30"
                 >
                   <input
                     type="checkbox"
@@ -1793,7 +1900,7 @@ export default function ShippingSummaryPage() {
                       style={thStyle}
                       onMouseDown={(e) => handleCellMouseDown(-1, visualIdx, e)}
                       onMouseEnter={() => handleCellMouseEnter(-1, visualIdx)}
-                      className={`p-1.5 border-b border-r border-slate-300 align-middle cursor-cell ${
+                      className={`p-1.5 border-t border-b border-r border-slate-300 align-middle cursor-cell ${
                         isSize ? 'bg-slate-200/80' : 'bg-slate-100'
                       } ${
                         isFrozen
