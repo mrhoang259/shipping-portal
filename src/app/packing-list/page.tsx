@@ -671,7 +671,7 @@ export default function PackingListPage() {
         </div>
 
         {/* Table */}
-        <div className="inline-block max-w-full bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto align-top">
+        <div className="flex justify-center"><div className="inline-block max-w-full bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto align-top">
           <table className="text-xs text-left border-collapse table-fixed">
             <thead>
               <tr className="bg-slate-800 text-white text-[11px] uppercase leading-tight">
@@ -779,6 +779,7 @@ export default function PackingListPage() {
               )}
             </tbody>
           </table>
+        </div>
         </div>
       </div>
       {/* Modal Upload */}
