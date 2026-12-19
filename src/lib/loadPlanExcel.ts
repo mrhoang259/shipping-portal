@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+﻿import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 
 export interface LoadPlanRow {
@@ -972,6 +972,61 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
 /**
  * PHỤ 2: Xuất 01.Shipment report.xlsx (Sheet 'Report', 15 cột A -> O, format Xanh Navy chuẩn)
  */
+function highlightChangesAndSaveSnapshot(
+  ws: ExcelJS.Worksheet,
+  storageKey: string,
+  rowKeys: string[],
+  firstDataRow: number,
+  lastColIndex: number
+) {
+  if (typeof window === 'undefined') return;
+  let prev: Record<string, string[]> | null = null;
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (raw) prev = JSON.parse(raw) as Record<string, string[]>;
+  } catch {
+    prev = null;
+  }
+
+  const next: Record<string, string[]> = {};
+  const highlightFill: ExcelJS.Fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FFFEF08A' }, // Vang nhat de nhin
+  };
+
+  rowKeys.forEach((key, idx) => {
+    const excelRow = ws.getRow(firstDataRow + idx);
+    const values: string[] = [];
+    for (let c = 1; c <= lastColIndex; c++) {
+      const v = excelRow.getCell(c).value;
+      const str = v === null || v === undefined ? '' : String(v).trim();
+      values.push(str);
+    }
+    next[key] = values;
+
+    if (!prev) return;
+    const prevVals = prev[key];
+    for (let c = 1; c <= lastColIndex; c++) {
+      const currStr = values[c - 1];
+      if (!prevVals) {
+        if (currStr !== '') excelRow.getCell(c).fill = highlightFill;
+      } else {
+        const oldStr = prevVals[c - 1] ?? '';
+        if (currStr !== oldStr && currStr !== '') {
+          excelRow.getCell(c).fill = highlightFill;
+        }
+      }
+    }
+  });
+
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(next));
+  } catch {
+    // Bo qua neu localStorage day
+  }
+}
+
 export async function exportShipmentReport(rows: LoadPlanRow[]) {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Report', {
@@ -1053,6 +1108,14 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     dateColIndexes: [1, 2, 12, 13],
   });
 
+  highlightChangesAndSaveSnapshot(
+    ws,
+    'wsv_snapshot_shipment_report',
+    rows.map((r) => `{String(r.factory_po_number ?? '').trim()}|{String(r.po_number ?? '').trim()}`),
+    startDataRow,
+    15
+  );
+
   await triggerExcelDownload(wb, `01.Shipment_report_${todayTag()}.xlsx`);
 }
 
@@ -1120,6 +1183,14 @@ export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
     qtyColIndexes: [21, 22, 23, 24, 25, 33],
     dateColIndexes: [1, 4, 6, 26, 27, 31],
   });
+
+  highlightChangesAndSaveSnapshot(
+    ws,
+    'wsv_snapshot_shipment_schedule',
+    rows.map((r) => `{String(r.factory_po_number ?? '').trim()}|{String(r.po_number ?? '').trim()}`),
+    7,
+    headers.length
+  );
 
   await triggerExcelDownload(wb, `02.Shipment_schedule_${todayTag()}.xlsx`);
 }
