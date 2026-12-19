@@ -972,6 +972,19 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
 /**
  * PHỤ 2: Xuất 01.Shipment report.xlsx (Sheet 'Report', 15 cột A -> O, format Xanh Navy chuẩn)
  */
+function calcArialVisualWidth(str: string): number {
+  let w = 0;
+  for (const ch of str) {
+    if (' iljt.,:;/|-()'.includes(ch)) w += 0.6;
+    else if (ch === ' ') w += 0.45;
+    else if ('WM'.includes(ch)) w += 1.45;
+    else if (ch >= 'A' && ch <= 'Z') w += 1.2;
+    else if (ch >= '0' && ch <= '9') w += 0.95;
+    else w += 1.0;
+  }
+  return w;
+}
+
 function applyCustomColumnWidths(
   ws: ExcelJS.Worksheet,
   headerRowIndex: number,
@@ -991,8 +1004,8 @@ function applyCustomColumnWidths(
       wrapText: true,
     };
 
-    // Chi tinh do dai data (khong tinh header)
-    let maxLen = 0;
+    // Chi tinh do rong hien thi thuc te cua data (khong tinh header)
+    let maxW = 0;
     for (let r = firstDataRow; r <= lastDataRow; r++) {
       const val = ws.getRow(r).getCell(c).value;
       if (val === null || val === undefined) continue;
@@ -1004,12 +1017,13 @@ function applyCustomColumnWidths(
       } else {
         str = String(val);
       }
-      if (str.length > maxLen) maxLen = str.length;
+      const vw = calcArialVisualWidth(str);
+      if (vw > maxW) maxW = vw;
     }
 
     const col = ws.getColumn(c);
     if (!col.hidden) {
-      col.width = Math.max(6, maxLen + 3);
+      col.width = Math.max(7, Math.ceil(maxW) + 2);
     }
   }
 }
@@ -1035,7 +1049,12 @@ function highlightChangesAndSaveSnapshot(
   const highlightFill: ExcelJS.Fill = {
     type: 'pattern',
     pattern: 'solid',
-    fgColor: { argb: 'FFFEF08A' }, // Vang nhat de nhin
+    fgColor: { argb: 'FFFEF08A' },
+  };
+  const whiteFill: ExcelJS.Fill = {
+    type: 'pattern',
+    pattern: 'solid',
+    fgColor: { argb: 'FFFFFFFF' },
   };
 
   rowKeys.forEach((key, idx) => {
@@ -1048,18 +1067,20 @@ function highlightChangesAndSaveSnapshot(
     }
     next[key] = values;
 
-    if (!prev) return;
-    const prevVals = prev[key];
     for (let c = 1; c <= lastColIndex; c++) {
       if (targetCols && !targetCols.includes(c)) continue;
+      const cell = excelRow.getCell(c);
+      if (!prev) {
+        cell.fill = whiteFill;
+        continue;
+      }
+      const prevVals = prev[key];
       const currStr = values[c - 1];
       if (!prevVals) {
-        if (currStr !== '') excelRow.getCell(c).fill = highlightFill;
+        cell.fill = currStr !== '' ? highlightFill : whiteFill;
       } else {
         const oldStr = prevVals[c - 1] ?? '';
-        if (currStr !== oldStr && currStr !== '') {
-          excelRow.getCell(c).fill = highlightFill;
-        }
+        cell.fill = currStr !== oldStr && currStr !== '' ? highlightFill : whiteFill;
       }
     }
   });
@@ -1070,7 +1091,6 @@ function highlightChangesAndSaveSnapshot(
     // Bo qua neu localStorage day
   }
 }
-
 export async function exportShipmentReport(rows: LoadPlanRow[]) {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Report', {
@@ -1154,12 +1174,19 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
 
   applyCustomColumnWidths(ws, 8, startDataRow, 8 + rows.length, 15);
 
+  // Ep nen trang cho cot A (Ex/Ft date)
+  for (let r = startDataRow; r <= 8 + rows.length; r++) {
+    ws.getRow(r).getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
+  }
+
+  // Chi highlight cot E (WSV PO Number / Factory PO = 5) cho cac PO moi them so voi lan xuat truoc
   highlightChangesAndSaveSnapshot(
     ws,
-    'wsv_snapshot_shipment_report',
-    rows.map((r) => `{String(r.factory_po_number ?? '').trim()}|{String(r.po_number ?? '').trim()}`),
+    'wsv_snapshot_shipment_report_v4',
+    rows.map((r) => String(r.factory_po_number ?? '').trim() + '|' + String(r.po_number ?? '').trim()),
     startDataRow,
-    15
+    15,
+    [5]
   );
 
   await triggerExcelDownload(wb, `01.Shipment_report_${todayTag()}.xlsx`);
@@ -1252,8 +1279,8 @@ export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
 
   highlightChangesAndSaveSnapshot(
     ws,
-    'wsv_snapshot_shipment_schedule',
-    rows.map((r) => `{String(r.factory_po_number ?? '').trim()}|{String(r.po_number ?? '').trim()}`),
+    'wsv_snapshot_shipment_schedule_v2',
+    rows.map((r) => String(r.factory_po_number ?? '').trim() + '|' + String(r.po_number ?? '').trim()),
     7,
     headers.length,
     [4]
