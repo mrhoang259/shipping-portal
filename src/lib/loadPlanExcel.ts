@@ -1009,7 +1009,7 @@ function applyCustomColumnWidths(
 
     const col = ws.getColumn(c);
     if (!col.hidden) {
-      col.width = Math.max(15, maxLen + 15);
+      col.width = Math.max(6, maxLen + 3);
     }
   }
 }
