@@ -1732,7 +1732,7 @@ export default function ShippingSummaryPage() {
         {/* Status Toast */}
         {statusMsg && (
           <div
-            className={`px-3 py-2 rounded-lg text-sm inline-flex items-center gap-2 ${
+            className={`fixed top-4 right-4 z-[9999] shadow-lg px-3.5 py-2 rounded-lg text-sm inline-flex items-center gap-2 ${
               statusMsg.type === 'ok'
                 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                 : 'bg-red-50 text-red-800 border border-red-200'

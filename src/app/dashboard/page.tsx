@@ -356,14 +356,13 @@ export default function DashboardPage() {
       const m = formatSwed(r.swed_month, r.ship_window_end_date);
       map.set(m, (map.get(m) || 0) + toNum(r.quantity_prs));
     }
-    const list = Array.from(map.entries())
-      .filter(([k]) => /^\d{2}\.\d{4}$/.test(k))
-      .sort((a, b) => {
-        const [ma, ya] = a[0].split('.');
-        const [mb, yb] = b[0].split('.');
-        return `${ya}-${ma}`.localeCompare(`${yb}-${mb}`);
-      })
-      .slice(-5);
+    const now = new Date();
+    const list: Array<[string, number]> = [];
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      const key = `${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+      list.push([key, map.get(key) || 0]);
+    }
     const maxVal = Math.max(1, ...list.map(([, v]) => v));
     return { list, maxVal };
   }, [openRows]);
@@ -913,7 +912,7 @@ export default function DashboardPage() {
                     </th>
                     <th className="px-2.5 py-2 text-right font-semibold whitespace-nowrap">CTNS</th>
                     <th className="px-2.5 py-2 text-center font-semibold whitespace-nowrap">
-                      Cut-off Date
+                      Exit Factory
                     </th>
                     <th className="px-2.5 py-2 text-left font-semibold whitespace-nowrap">
                       Shipment Method
