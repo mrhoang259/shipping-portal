@@ -1,4 +1,5 @@
-﻿import * as XLSX from 'xlsx';
+﻿import { supabase } from '@/lib/supabase';
+import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 
 export interface LoadPlanRow {
@@ -1028,7 +1029,7 @@ function applyCustomColumnWidths(
   }
 }
 
-function highlightChangesAndSaveSnapshot(
+async function highlightChangesAndSaveSnapshot(
   ws: ExcelJS.Worksheet,
   storageKey: string,
   rowKeys: string[],
@@ -1036,11 +1037,16 @@ function highlightChangesAndSaveSnapshot(
   lastColIndex: number,
   targetCols?: number[]
 ) {
-  if (typeof window === 'undefined') return;
   let prev: Record<string, string[]> | null = null;
   try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (raw) prev = JSON.parse(raw) as Record<string, string[]>;
+    const { data, error } = await supabase
+      .from('report_snapshots')
+      .select('snapshot')
+      .eq('report_key', storageKey)
+      .maybeSingle();
+    if (!error && data?.snapshot && typeof data.snapshot === 'object') {
+      prev = data.snapshot as Record<string, string[]>;
+    }
   } catch {
     prev = null;
   }
@@ -1086,9 +1092,18 @@ function highlightChangesAndSaveSnapshot(
   });
 
   try {
-    window.localStorage.setItem(storageKey, JSON.stringify(next));
+    await supabase
+      .from('report_snapshots')
+      .upsert(
+        {
+          report_key: storageKey,
+          snapshot: next,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'report_key' }
+      );
   } catch {
-    // Bo qua neu localStorage day
+    // Bo qua neu loi mang tam thoi
   }
 }
 export async function exportShipmentReport(rows: LoadPlanRow[]) {
@@ -1180,7 +1195,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   }
 
   // Chi highlight cot E (WSV PO Number / Factory PO = 5) cho cac PO moi them so voi lan xuat truoc
-  highlightChangesAndSaveSnapshot(
+  await highlightChangesAndSaveSnapshot(
     ws,
     'wsv_snapshot_shipment_report_v4',
     rows.map((r) => String(r.factory_po_number ?? '').trim() + '|' + String(r.po_number ?? '').trim()),
@@ -1277,7 +1292,7 @@ export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
 
   applyCustomColumnWidths(ws, 6, 7, 6 + rows.length, headers.length);
 
-  highlightChangesAndSaveSnapshot(
+  await highlightChangesAndSaveSnapshot(
     ws,
     'wsv_snapshot_shipment_schedule_v2',
     rows.map((r) => String(r.factory_po_number ?? '').trim() + '|' + String(r.po_number ?? '').trim()),
