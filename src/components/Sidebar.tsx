@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -16,14 +16,13 @@ import {
 
 const MODULES = [
   { href: '/dashboard', label: 'Dashboard', desc: 'Tổng quan', icon: LayoutDashboard },
-  { href: '/', label: '1. Order Summary', desc: 'Import & Shipping Summary', icon: FileSpreadsheet },
-  { href: '/packing-list', label: '2. Packing List', desc: 'Tạo PL theo đơn hàng', icon: Package },
-  { href: '/load-plan', label: '3. Load Plan', desc: 'Kế hoạch đóng hàng', icon: Truck },
-  { href: '/shipping-docs', label: '4. Shipping Docs', desc: 'Invoice & PL nhà máy', icon: Files },
-  { href: '/load-plan-reports', label: '5. Load Plan Reports', desc: 'Báo cáo từ Load Plan', icon: BarChart3 },
-  { href: '/equipment-inspection', label: '6. Equipment Inspection', desc: 'Kiểm tra phương tiện', icon: ClipboardCheck },
-  { href: '/delivery-note', label: '7. Delivery Note', desc: 'Phiếu giao hàng', icon: FileText },
-  { href: '/payment-tracking', label: '8. Payment Tracking', desc: 'Theo dõi thanh toán', icon: CreditCard },
+  { href: '/', label: '1. Orders Summary', desc: 'Import & Shipping Summary', icon: FileSpreadsheet },
+  { href: '/load-plan', label: '2. Load Plan', desc: 'Kế hoạch đóng hàng', icon: Truck },
+  { href: '/packing-list', label: '3. Packing List', desc: 'Tạo PL theo đơn hàng', icon: Package },
+  { href: '/shipping-docs', label: '4. Shipping Documents', desc: 'Invoice & PL nhà máy', icon: Files },
+  { href: '/equipment-inspection', label: '5. Equipment Inspection', desc: 'Kiểm tra phương tiện', icon: ClipboardCheck },
+  { href: '/delivery-note', label: '6. Delivery Note', desc: 'Phiếu giao hàng', icon: FileText },
+  { href: '/payment-tracking', label: '7. Payment Tracking', desc: 'Theo dõi thanh toán', icon: CreditCard },
 ];
 
 export default function Sidebar() {

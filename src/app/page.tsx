@@ -395,6 +395,36 @@ export default function ShippingSummaryPage() {
   const [diffItems, setDiffItems] = useState<DiffItem[] | null>(null);
   const [selectedPOs, setSelectedPOs] = useState<Record<string, boolean>>({});
   const [savingDiff, setSavingDiff] = useState(false);
+  const [plPreviewOpen, setPlPreviewOpen] = useState(false);
+  const [plPreviewRows, setPlPreviewRows] = useState<Array<{
+    factory_po_number: string;
+    recordId: string | number | null;
+    ssQty: number;
+    plQty: number;
+    ctns: number | null;
+    nw: number | null;
+    gw: number | null;
+    cbm: number | null;
+    status: 'match' | 'qty_mismatch' | 'size_mismatch' | 'missing_pl';
+    note: string;
+    fileName?: string | null;
+  }>>([]);
+  const [plSyncing, setPlSyncing] = useState(false);
+  const [shippedModalOpen, setShippedModalOpen] = useState(false);
+  const [shippedLoading, setShippedLoading] = useState(false);
+  const [shippedSyncing, setShippedSyncing] = useState(false);
+  const [shippedComment, setShippedComment] = useState('');
+  const [shippedSelected, setShippedSelected] = useState<Set<string>>(new Set());
+  const [shippedPreviewRows, setShippedPreviewRows] = useState<Array<{
+    factory_po_number: string;
+    invoice_number: string;
+    ssQty: number;
+    lpQty: number;
+    lpStatus: string;
+    actualShipDate: string;
+    sourceSheet: string;
+    status: 'match' | 'qty_mismatch';
+  }>>([]);
 
   const visibleColIndices = useMemo(() => {
     const arr: number[] = [];
@@ -1093,95 +1123,385 @@ export default function ShippingSummaryPage() {
     setSavingDiff(false);
   };
 
-  const handlePackingListUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const allFiles = Array.from(e.target.files || []);
-    const files = allFiles.filter(
-      (f) =>
-        /^PP_/i.test(f.name) &&
-        /\.(xlsx|xls|xlsm)$/i.test(f.name) &&
-        !f.name.startsWith('~$')
-    );
+  const handleSyncFromPackingLists = async () => {
+    try {
+      const { data: plRows, error: plErr } = await supabase
+        .from('packing_lists')
+        .select('factory_po_number, qty, ctns, nw, gw, cbm, size_breakdown, file_name, status')
+        .eq('status', 'active');
 
-    if (files.length === 0) {
-      showToast('err', 'Không tìm thấy file Excel nào bắt đầu bằng PP_');
-      e.target.value = '';
+      if (plErr) throw plErr;
+      if (!plRows || plRows.length === 0) {
+        showToast('err', 'Chưa có Packing List nào đang theo dõi trên hệ thống.');
+        return;
+      }
+
+      const plMap = new Map<string, (typeof plRows)[number]>();
+      for (const pl of plRows) {
+        const key = (pl.factory_po_number || '').trim().toLowerCase();
+        if (key) plMap.set(key, pl);
+      }
+
+      const tickedKeys = Array.from(checkedPOs).map((k) => String(k).trim().toLowerCase());
+      const useFilteredSelection = tickedKeys.length > 0 && tickedKeys.length < records.length;
+
+      const preview: Array<{
+        factory_po_number: string;
+        recordId: string | number | null;
+        ssQty: number;
+        plQty: number;
+        ctns: number | null;
+        nw: number | null;
+        gw: number | null;
+        cbm: number | null;
+        status: 'match' | 'qty_mismatch' | 'size_mismatch' | 'missing_pl';
+        note: string;
+        fileName?: string | null;
+      }> = [];
+
+      if (useFilteredSelection) {
+        for (const key of tickedKeys) {
+          const target = records.find((r) => r.factory_po_number.trim().toLowerCase() === key);
+          if (!target) continue;
+          const pl = plMap.get(key);
+          if (!pl) {
+            preview.push({
+              factory_po_number: target.factory_po_number,
+              recordId: target.id ?? null,
+              ssQty: Number(target.quantity_prs ?? 0),
+              plQty: 0,
+              ctns: null,
+              nw: null,
+              gw: null,
+              cbm: null,
+              status: 'missing_pl',
+              note: 'Chưa có Packing List',
+            });
+            continue;
+          }
+          const ssQty = Number(target.quantity_prs ?? 0);
+          const plQty = Number(pl.qty ?? 0);
+          if (ssQty !== plQty) {
+            preview.push({
+              factory_po_number: target.factory_po_number,
+              recordId: target.id ?? null,
+              ssQty,
+              plQty,
+              ctns: pl.ctns ?? null,
+              nw: pl.nw ?? null,
+              gw: pl.gw ?? null,
+              cbm: pl.cbm ?? null,
+              status: 'qty_mismatch',
+              note: `Lệch tổng SL (${ssQty} ≠ ${plQty})`,
+              fileName: pl.file_name,
+            });
+            continue;
+          }
+          const plSizes = (pl.size_breakdown && typeof pl.size_breakdown === 'object' ? pl.size_breakdown : {}) as Record<string, number>;
+          const dbSizes = target.sizes || {};
+          const allSizeKeys = Array.from(new Set([...Object.keys(dbSizes), ...Object.keys(plSizes)]));
+          const diffSizes: string[] = [];
+          for (const sz of allSizeKeys) {
+            const vDb = Number(dbSizes[sz] ?? 0);
+            const vPl = Number(plSizes[sz] ?? 0);
+            if (vDb !== vPl) diffSizes.push(`${sz}: ${vDb}≠${vPl}`);
+          }
+          if (diffSizes.length > 0) {
+            preview.push({
+              factory_po_number: target.factory_po_number,
+              recordId: target.id ?? null,
+              ssQty,
+              plQty,
+              ctns: pl.ctns ?? null,
+              nw: pl.nw ?? null,
+              gw: pl.gw ?? null,
+              cbm: pl.cbm ?? null,
+              status: 'size_mismatch',
+              note: `Lệch size: ${diffSizes.slice(0, 4).join(', ')}${diffSizes.length > 4 ? '...' : ''}`,
+              fileName: pl.file_name,
+            });
+          } else {
+            preview.push({
+              factory_po_number: target.factory_po_number,
+              recordId: target.id ?? null,
+              ssQty,
+              plQty,
+              ctns: pl.ctns ?? null,
+              nw: pl.nw ?? null,
+              gw: pl.gw ?? null,
+              cbm: pl.cbm ?? null,
+              status: 'match',
+              note: 'Khớp',
+              fileName: pl.file_name,
+            });
+          }
+        }
+      } else {
+        for (const pl of plRows) {
+          const fpo = (pl.factory_po_number || '').trim();
+          if (!fpo) continue;
+          const target = records.find((r) => r.factory_po_number.trim().toLowerCase() === fpo.toLowerCase());
+          if (!target) continue;
+          const ssQty = Number(target.quantity_prs ?? 0);
+          const plQty = Number(pl.qty ?? 0);
+          if (ssQty !== plQty) {
+            preview.push({
+              factory_po_number: target.factory_po_number,
+              recordId: target.id ?? null,
+              ssQty,
+              plQty,
+              ctns: pl.ctns ?? null,
+              nw: pl.nw ?? null,
+              gw: pl.gw ?? null,
+              cbm: pl.cbm ?? null,
+              status: 'qty_mismatch',
+              note: `Lệch tổng SL (${ssQty} ≠ ${plQty})`,
+              fileName: pl.file_name,
+            });
+            continue;
+          }
+          const plSizes = (pl.size_breakdown && typeof pl.size_breakdown === 'object' ? pl.size_breakdown : {}) as Record<string, number>;
+          const dbSizes = target.sizes || {};
+          const allSizeKeys = Array.from(new Set([...Object.keys(dbSizes), ...Object.keys(plSizes)]));
+          const diffSizes: string[] = [];
+          for (const sz of allSizeKeys) {
+            const vDb = Number(dbSizes[sz] ?? 0);
+            const vPl = Number(plSizes[sz] ?? 0);
+            if (vDb !== vPl) diffSizes.push(`${sz}: ${vDb}≠${vPl}`);
+          }
+          if (diffSizes.length > 0) {
+            preview.push({
+              factory_po_number: target.factory_po_number,
+              recordId: target.id ?? null,
+              ssQty,
+              plQty,
+              ctns: pl.ctns ?? null,
+              nw: pl.nw ?? null,
+              gw: pl.gw ?? null,
+              cbm: pl.cbm ?? null,
+              status: 'size_mismatch',
+              note: `Lệch size: ${diffSizes.slice(0, 4).join(', ')}${diffSizes.length > 4 ? '...' : ''}`,
+              fileName: pl.file_name,
+            });
+          } else {
+            preview.push({
+              factory_po_number: target.factory_po_number,
+              recordId: target.id ?? null,
+              ssQty,
+              plQty,
+              ctns: pl.ctns ?? null,
+              nw: pl.nw ?? null,
+              gw: pl.gw ?? null,
+              cbm: pl.cbm ?? null,
+              status: 'match',
+              note: 'Khớp',
+              fileName: pl.file_name,
+            });
+          }
+        }
+      }
+
+      if (preview.length === 0) {
+        showToast('err', 'Không có PO nào khớp giữa Summary Shipping và Packing List.');
+        return;
+      }
+
+      setPlPreviewRows(preview);
+      setPlPreviewOpen(true);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      showToast('err', 'Lỗi tải dữ liệu Packing List: ' + msg);
+    }
+  };
+
+  const handleOpenSyncShippedModal = async () => {
+    setShippedLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('load_plan_state')
+        .select('rows')
+        .eq('id', 'main')
+        .maybeSingle();
+
+      if (error) throw error;
+      const lpRows = Array.isArray(data?.rows) ? data.rows : [];
+      if (lpRows.length === 0) {
+        showToast('err', 'Chưa có dữ liệu Load Plan trên hệ thống.');
+        return;
+      }
+
+      // Quet ca 2 sheet (Dang theo doi va Luu tru) - khong loc bo theo archived/tab
+      const lpShippedMap = new Map<string, {
+        factory_po_number: string;
+        qty: number;
+        lpStatus: string;
+        actualShipDate: string;
+        sourceSheet: string;
+      }>();
+
+      for (const raw of lpRows) {
+        const r = raw as Record<string, unknown>;
+        const rawStatus = String(r.shipment_status ?? r.status ?? '').trim();
+        if (!rawStatus.toLowerCase().includes('shipped')) continue;
+
+        const fpo = String(r.factory_po_number ?? '').trim();
+        if (!fpo) continue;
+        const key = fpo.toLowerCase();
+
+        const rawQty = r.quantity_prs ?? r.qty ?? r.quantity ?? 0;
+        const qty = Number(String(rawQty).replace(/,/g, '')) || 0;
+        const actualShipDate = String(r.actual_ship_date ?? '').trim();
+        const isArchived = Boolean(r.archived || r.is_archived || String(r.tab ?? '').toLowerCase().includes('archiv') || String(r.sheet ?? '').toLowerCase().includes('lưu'));
+        const sourceSheet = isArchived ? 'Lưu trữ' : 'Đang theo dõi';
+
+        const prev = lpShippedMap.get(key);
+        if (prev) {
+          lpShippedMap.set(key, {
+            ...prev,
+            qty: prev.qty + qty,
+            actualShipDate: actualShipDate || prev.actualShipDate,
+          });
+        } else {
+          lpShippedMap.set(key, {
+            factory_po_number: fpo,
+            qty,
+            lpStatus: rawStatus,
+            actualShipDate,
+            sourceSheet,
+          });
+        }
+      }
+
+      if (lpShippedMap.size === 0) {
+        showToast('err', 'Không tìm thấy PO nào có trạng thái Shipped trên Load Plan (cả Đang theo dõi & Lưu trữ).');
+        return;
+      }
+
+      // Chi lay cac PO dang nam o tab Shipping Summary (chua Shipped va chua Cancelled)
+      const candidates = records.filter(
+        (r) => r.old_swed !== 'Shipped' && r.old_swed !== 'Cancelled'
+      );
+
+      const preview: typeof shippedPreviewRows = [];
+      const defaultSelected = new Set<string>();
+
+      for (const ss of candidates) {
+        const fpo = (ss.factory_po_number || '').trim();
+        if (!fpo) continue;
+        const lp = lpShippedMap.get(fpo.toLowerCase());
+        if (!lp) continue;
+
+        const ssQty = Number(ss.quantity_prs ?? 0);
+        const lpQty = lp.qty;
+        const isMatch = ssQty === lpQty;
+
+        preview.push({
+          factory_po_number: fpo,
+          invoice_number: String(ss.invoice_number ?? ''),
+          ssQty,
+          lpQty,
+          lpStatus: lp.lpStatus,
+          actualShipDate: lp.actualShipDate,
+          sourceSheet: lp.sourceSheet,
+          status: isMatch ? 'match' : 'qty_mismatch',
+        });
+
+        if (isMatch) {
+          defaultSelected.add(fpo);
+        }
+      }
+
+      if (preview.length === 0) {
+        showToast('ok', 'Tất cả PO Shipped trên Load Plan đã được chuyển sang Orders Shipped rồi.');
+        return;
+      }
+
+      const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-');
+      setShippedComment(`Synced as Shipped from Load Plan on ${todayStr}`);
+      setShippedPreviewRows(preview);
+      setShippedSelected(defaultSelected);
+      setShippedModalOpen(true);
+    } catch (err: unknown) {
+      const e = err as { message?: string } | null;
+      showToast('err', 'Lỗi tải dữ liệu Load Plan: ' + (e?.message || String(err)));
+    } finally {
+      setShippedLoading(false);
+    }
+  };
+
+  const handleConfirmSyncShipped = async () => {
+    const selectedList = Array.from(shippedSelected);
+    if (selectedList.length === 0) {
+      showToast('err', 'Vui lòng chọn ít nhất 1 PO để chuyển sang Shipped.');
       return;
     }
 
-    let updated = 0;
-    const notFound: string[] = [];
-    const qtyMismatch: string[] = [];
-    const sizeMismatch: string[] = [];
+    setShippedSyncing(true);
+    try {
+      const note = shippedComment.trim();
+      const nowIso = new Date().toISOString();
 
-    for (const file of files) {
-      const pl = await parsePackingListWithSizes(file);
-      if (!pl) continue;
+      for (const fpo of selectedList) {
+        const current = records.find((r) => r.factory_po_number === fpo);
+        const oldRemark = String(current?.remark ?? '').trim();
+        const newRemark = note
+          ? (oldRemark ? `${oldRemark} | [SHIPPED] ${note}` : `[SHIPPED] ${note}`)
+          : oldRemark;
 
-      const target = records.find(
-        (r) => r.factory_po_number.trim().toLowerCase() === pl.factory_po_number.trim().toLowerCase()
-      );
-      if (!target) {
-        notFound.push(`${pl.factory_po_number} (${file.name})`);
-        continue;
+        const { error } = await supabase
+          .from('shipping_summary')
+          .update({
+            old_swed: 'Shipped',
+            remark: newRemark || null,
+            updated_at: nowIso,
+          })
+          .eq('factory_po_number', fpo);
+        if (error) throw error;
       }
 
-      const dbQty = Number(target.quantity_prs ?? 0);
-      const plQty = Number(pl.total_qty ?? 0);
-      if (pl.total_qty === null || dbQty !== plQty) {
-        qtyMismatch.push(`${pl.factory_po_number} (SS: ${dbQty} ≠ PL: ${pl.total_qty ?? '?'})`);
-        continue;
-      }
-
-      const plSizeKeys = Object.keys(pl.sizes);
-      if (plSizeKeys.length > 0) {
-        const dbSizes = target.sizes || {};
-        const allSizeKeys = new Set<string>([
-          ...Object.keys(dbSizes),
-          ...plSizeKeys,
-        ]);
-
-        const diffSizes: string[] = [];
-        for (const sz of allSizeKeys) {
-          const vDb = Number(dbSizes[sz] ?? 0);
-          const vPl = Number(pl.sizes[sz] ?? 0);
-          if (vDb !== vPl) {
-            diffSizes.push(`${sz}: ${vDb}≠${vPl}`);
-          }
-        }
-
-        if (diffSizes.length > 0) {
-          sizeMismatch.push(`${pl.factory_po_number} [${diffSizes.join(', ')}]`);
-          continue;
-        }
-      }
-
-      const { error } = await supabase
-        .from('shipping_summary')
-        .update({
-          ctns: pl.ctns,
-          nw_kgs: pl.nw_kgs,
-          gw_kgs: pl.gw_kgs,
-          cbm: pl.cbm,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('factory_po_number', target.factory_po_number);
-
-      if (!error) updated++;
+      setShippedModalOpen(false);
+      await loadData();
+      showToast('ok', `Đã chuyển ${selectedList.length} PO sang Orders Shipped.`);
+    } catch (err: unknown) {
+      const e = err as { message?: string; details?: string } | null;
+      showToast('err', 'Lỗi cập nhật Orders Shipped: ' + (e?.message || e?.details || JSON.stringify(err)));
+    } finally {
+      setShippedSyncing(false);
     }
-
-    const warnings: string[] = [];
-    if (notFound.length > 0) warnings.push(`Không thấy PO: ${notFound.join(', ')}`);
-    if (qtyMismatch.length > 0) warnings.push(`Lệch tổng SL: ${qtyMismatch.join('; ')}`);
-    if (sizeMismatch.length > 0) warnings.push(`Lệch size: ${sizeMismatch.join('; ')}`);
-
-    if (warnings.length > 0) {
-      showToast('err', `Đã cập nhật ${updated}/${files.length} file PP_. Bỏ qua -> ${warnings.join(' | ')}`);
-    } else {
-      showToast('ok', `Đã cập nhật ${updated}/${files.length} file PP_ (khớp SL)!`);
+  };
+  const handleConfirmSyncPackingLists = async () => {
+    const matched = plPreviewRows.filter((r) => r.status === 'match' && r.recordId);
+    if (matched.length === 0) {
+      showToast('err', 'Không có PO nào khớp để cập nhật.');
+      return;
     }
-
-    await loadData();
-    e.target.value = '';
+    setPlSyncing(true);
+    try {
+      let updated = 0;
+      for (const row of matched) {
+        const { error } = await supabase
+          .from('shipping_summary')
+          .update({
+            ctns: row.ctns,
+            nw_kgs: row.nw,
+            gw_kgs: row.gw,
+            cbm: row.cbm,
+          })
+          .eq('factory_po_number', row.factory_po_number);
+        if (error) throw error;
+        updated++;
+      }
+      setPlPreviewOpen(false);
+      await loadData();
+      showToast('ok', `Đã cập nhật ${updated} PO từ Packing List.`);
+    } catch (err: unknown) {
+      const e = err as { message?: string; details?: string; hint?: string } | null;
+      const msg = e?.message || e?.details || e?.hint || JSON.stringify(err);
+      console.error('Sync PL error:', err);
+      showToast('err', 'Lỗi cập nhật Packing Data: ' + msg);
+    } finally {
+      setPlSyncing(false);
+    }
   };
 
   const allVisibleSelected =
@@ -1218,6 +1538,14 @@ export default function ShippingSummaryPage() {
               <FileSpreadsheet className="w-4 h-4" />
               {loadingLoadPlan ? 'Loading...' : 'Load Invoice'}
             </button>
+            <button
+              onClick={handleOpenSyncShippedModal}
+              disabled={shippedLoading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium normal-case transition bg-teal-600 hover:bg-teal-700 text-white shadow-sm disabled:opacity-50 cursor-pointer"
+              title="Dò PO Shipped từ cả 2 sheet Đang theo dõi & Lưu trữ trên Load Plan"
+            >
+              {shippedLoading ? 'Đang quét...' : 'Sync Shipped'}
+            </button>
 
             <input ref={tbInputRef} type="file" accept=".xlsx,.xlsm,.xls" onChange={handleTotalBalanceUpload} className="hidden" />
             <button
@@ -1227,19 +1555,11 @@ export default function ShippingSummaryPage() {
               <Upload className="w-4 h-4" /> Import Total Balance
             </button>
 
-            <input
-              ref={plInputRef}
-              type="file"
-              accept=".xlsx,.xls,.xlsm"
-              multiple
-              onChange={handlePackingListUpload}
-              className="hidden"
-            />
             <button
-              onClick={() => plInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
+              onClick={handleSyncFromPackingLists}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 cursor-pointer"
             >
-              <Package className="w-4 h-4" /> Import Packing List
+              <Package className="w-4 h-4" /> Load Packing Data
             </button>
 
             <button
@@ -1285,6 +1605,7 @@ export default function ShippingSummaryPage() {
             >
               Orders Shipped ({shippedCount})
             </button>
+
             <button
               onClick={() => setActiveTab('cancelled')}
               className={`px-4 py-2 rounded-lg text-sm font-semibold transition ${
@@ -1446,29 +1767,13 @@ export default function ShippingSummaryPage() {
                   style={{ width: CHECK_COL_WIDTH, minWidth: CHECK_COL_WIDTH, left: 0 }}
                   className="p-1 border-b border-r border-slate-300 bg-slate-200 text-center align-middle sticky top-0 z-30"
                 >
-                  {checkedPOs.size > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCheckedPOs(new Set());
-                        lastCheckedIdxRef.current = null;
-                      }}
-                      title={`Bỏ chọn ${checkedPOs.size} dòng`}
-                      className="w-full py-0.5 rounded bg-rose-100 text-rose-700 hover:bg-rose-200 text-[10px] font-bold leading-tight transition"
-                    >
-                      Clear
-                    </button>
-                  ) : pastedPoList.length > 0 ? (
-                    <input
-                      type="checkbox"
-                      className="w-4 h-4 accent-blue-600 cursor-pointer"
-                      checked={allFilteredChecked}
-                      onChange={toggleCheckAll}
-                      title="Tick All"
-                    />
-                  ) : (
-                    <span className="text-[10px] font-bold text-slate-500">✓</span>
-                  )}
+                  <input
+                    type="checkbox"
+                    checked={allFilteredChecked}
+                    onChange={toggleCheckAll}
+                    title={allFilteredChecked ? 'Bỏ chọn tất cả' : 'Chọn tất cả dòng đang hiển thị'}
+                    className="w-3.5 h-3.5 accent-emerald-500 cursor-pointer"
+                  />
                 </th>
 
                 {visibleColIndices.map((origIdx, visualIdx) => {
@@ -2002,6 +2307,201 @@ export default function ShippingSummaryPage() {
           </div>
         </div>
       )}
-    </div>
+
+      {plPreviewOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-4xl rounded-xl bg-white shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">Đối chiếu Packing Data</h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Tổng: <b>{plPreviewRows.length}</b> PO | Khớp: <b className="text-emerald-700">{plPreviewRows.filter((r) => r.status === 'match').length}</b> | Lệch/Thiếu: <b className="text-red-600">{plPreviewRows.filter((r) => r.status !== 'match').length}</b>
+                </p>
+              </div>
+              <button
+                onClick={() => setPlPreviewOpen(false)}
+                className="text-slate-400 hover:text-slate-700 text-xl leading-none cursor-pointer px-2"
+              >
+                ×
+              </button>
+            </div>
+            <div className="overflow-auto flex-1">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="sticky top-0 bg-slate-100 text-slate-700 border-b border-slate-200">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Factory PO</th>
+                    <th className="px-3 py-2 font-semibold text-right">SL Summary</th>
+                    <th className="px-3 py-2 font-semibold text-right">SL Packing</th>
+                    <th className="px-3 py-2 font-semibold text-right">CTNS</th>
+                    <th className="px-3 py-2 font-semibold text-right">N.W</th>
+                    <th className="px-3 py-2 font-semibold text-right">G.W</th>
+                    <th className="px-3 py-2 font-semibold text-right">CBM</th>
+                    <th className="px-3 py-2 font-semibold">Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {plPreviewRows.map((row) => (
+                    <tr key={row.factory_po_number} className={row.status === 'match' ? 'hover:bg-slate-50' : 'bg-red-50/40'}>
+                      <td className="px-3 py-2 font-medium text-slate-900">{row.factory_po_number}</td>
+                      <td className="px-3 py-2 text-right">{row.ssQty}</td>
+                      <td className="px-3 py-2 text-right">{row.status === 'missing_pl' ? '-' : row.plQty}</td>
+                      <td className="px-3 py-2 text-right">{row.ctns ?? '-'}</td>
+                      <td className="px-3 py-2 text-right">{row.nw ?? '-'}</td>
+                      <td className="px-3 py-2 text-right">{row.gw ?? '-'}</td>
+                      <td className="px-3 py-2 text-right">{row.cbm ?? '-'}</td>
+                      <td className="px-3 py-2">
+                        {row.status === 'match' ? (
+                          <span className="inline-flex px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-medium">Khớp</span>
+                        ) : (
+                          <span className="inline-flex px-2 py-0.5 rounded bg-red-100 text-red-700 font-medium">{row.note}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50">
+              <button
+                onClick={() => setPlPreviewOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                Đóng
+              </button>
+              <button
+                onClick={handleConfirmSyncPackingLists}
+                disabled={plSyncing || plPreviewRows.filter((r) => r.status === 'match').length === 0}
+                className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+              >
+                {plSyncing ? 'Đang cập nhật...' : `Xác nhận cập nhật (${plPreviewRows.filter((r) => r.status === 'match').length} PO)`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {shippedModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-4xl rounded-xl bg-white shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  Xác nhận chuyển PO Shipped từ Load Plan
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Quét từ cả Đang theo dõi &amp; Lưu trữ • Tìm thấy: <b>{shippedPreviewRows.length}</b> PO |
+                  Khớp SL: <b className="text-emerald-700">{shippedPreviewRows.filter((r) => r.status === 'match').length}</b> |
+                  Lệch SL: <b className="text-rose-600">{shippedPreviewRows.filter((r) => r.status === 'qty_mismatch').length}</b>
+                </p>
+              </div>
+              <button
+                onClick={() => setShippedModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700 text-xl leading-none cursor-pointer px-2"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="px-5 py-3 border-b border-slate-200 bg-white">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Comment / Remark ghi kèm khi chuyển sang Orders Shipped:
+              </label>
+              <input
+                type="text"
+                value={shippedComment}
+                onChange={(e) => setShippedComment(e.target.value)}
+                placeholder="VD: Synced as Shipped from Load Plan on 19-Dec-2026 hoặc lý do chuyển Shipped..."
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+            </div>
+
+            <div className="overflow-auto flex-1">
+              <table className="w-full text-xs border-collapse">
+                <thead className="sticky top-0 bg-slate-100 text-slate-700">
+                  <tr>
+                    <th className="p-2.5 text-center w-10">
+                      <input
+                        type="checkbox"
+                        checked={shippedPreviewRows.length > 0 && shippedSelected.size === shippedPreviewRows.length}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setShippedSelected(new Set(shippedPreviewRows.map((r) => r.factory_po_number)));
+                          } else {
+                            setShippedSelected(new Set());
+                          }
+                        }}
+                        className="w-3.5 h-3.5 accent-emerald-600 cursor-pointer"
+                      />
+                    </th>
+                    <th className="p-2.5 text-left font-semibold">Factory PO</th>
+                    <th className="p-2.5 text-left font-semibold">Invoice</th>
+                    <th className="p-2.5 text-right font-semibold">SL SS</th>
+                    <th className="p-2.5 text-right font-semibold">SL Load Plan</th>
+                    <th className="p-2.5 text-center font-semibold">Sheet LP</th>
+                    <th className="p-2.5 text-center font-semibold">Ship Date</th>
+                    <th className="p-2.5 text-left font-semibold">Đối chiếu</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {shippedPreviewRows.map((r) => {
+                    const checked = shippedSelected.has(r.factory_po_number);
+                    return (
+                      <tr key={r.factory_po_number} className={checked ? 'bg-emerald-50/50' : 'hover:bg-slate-50'}>
+                        <td className="p-2.5 text-center">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              setShippedSelected((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(r.factory_po_number)) next.delete(r.factory_po_number);
+                                else next.add(r.factory_po_number);
+                                return next;
+                              });
+                            }}
+                            className="w-3.5 h-3.5 accent-emerald-600 cursor-pointer"
+                          />
+                        </td>
+                        <td className="p-2.5 font-semibold text-slate-900">{r.factory_po_number}</td>
+                        <td className="p-2.5 text-slate-600">{r.invoice_number || '-'}</td>
+                        <td className="p-2.5 text-right">{r.ssQty}</td>
+                        <td className="p-2.5 text-right">{r.lpQty}</td>
+                        <td className="p-2.5 text-center text-slate-600">{r.sourceSheet}</td>
+                        <td className="p-2.5 text-center text-slate-600">{r.actualShipDate || '-'}</td>
+                        <td className="p-2.5">
+                          {r.status === 'match' ? (
+                            <span className="inline-flex px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-medium">
+                              Khớp ({r.lpStatus})
+                            </span>
+                          ) : (
+                            <span className="inline-flex px-2 py-0.5 rounded bg-rose-100 text-rose-700 font-medium">
+                              Lệch SL ({r.ssQty} ≠ {r.lpQty})
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50">
+              <button
+                onClick={() => setShippedModalOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                onClick={handleConfirmSyncShipped}
+                disabled={shippedSyncing || shippedSelected.size === 0}
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+              >
+                {shippedSyncing ? 'Đang chuyển...' : `Xác nhận chuyển Shipped (${shippedSelected.size} PO)`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}    </div>
   );
 }

@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+﻿import * as XLSX from 'xlsx';
 import { ShippingRecord, SIZE_COLUMNS, calcTotalFob, calcNexusInvoice } from './supabase';
 
 export interface DiffChange {
@@ -265,15 +265,34 @@ export async function parseTotalBalance(file: File): Promise<Partial<ShippingRec
     sizeLookup.set(normKey(sz), sz);
     sizeLookup.set(normKey(sz).replace(/\s+/g, ''), sz);
   }
+  // Uu tien dong header size UK (so thuan: 3, 3.5, 4, ..., 13.5) nam cung hoac ngay duoi headerRowIdx
+  let sizeHeaderRowIdx = headerRowIdx;
+  let bestNumericCount = 0;
+  for (let r = headerRowIdx; r <= Math.min(rows.length - 1, headerRowIdx + 3); r++) {
+    const candidateRow = rows[r] || [];
+    let numCount = 0;
+    for (let c = 0; c < candidateRow.length; c++) {
+      const k = normKey(candidateRow[c]).replace(/\s+/g, '');
+      if (/^\d+(\.\d+)?$/.test(k) && (sizeLookup.has(k) || sizeLookup.has(normKey(candidateRow[c])))) {
+        numCount++;
+      }
+    }
+    if (numCount > bestNumericCount) {
+      bestNumericCount = numCount;
+      sizeHeaderRowIdx = r;
+    }
+  }
+  const sizeHeaderRow = rows[sizeHeaderRowIdx] || headerRow;
+
   const sizeCols: Array<{ col: number; sizeKey: string }> = [];
-  for (let c = 0; c < headerRow.length; c++) {
-    const k = normKey(headerRow[c]);
+  for (let c = 0; c < sizeHeaderRow.length; c++) {
+    const k = normKey(sizeHeaderRow[c]);
     const matched = sizeLookup.get(k) || sizeLookup.get(k.replace(/\s+/g, ''));
     if (matched) sizeCols.push({ col: c, sizeKey: matched });
   }
 
   const results: Partial<ShippingRecord>[] = [];
-  for (let r = headerRowIdx + 1; r < rows.length; r++) {
+  for (let r = sizeHeaderRowIdx + 1; r < rows.length; r++) {
     const row = rows[r] || [];
     const fpo = cFactoryPo !== -1 ? String(row[cFactoryPo] ?? '').trim() : '';
     if (!fpo) continue;
@@ -383,6 +402,31 @@ export function diffTotalBalance(
         changes.push({ label, oldVal: oVal || '(empty)', newVal: nVal || '(empty)' });
       }
     }
+
+      if (inc.sizes !== undefined) {
+        const oldSizes = old.sizes || {};
+        const newSizes = inc.sizes || {};
+        const allSizeKeys = Array.from(new Set([...Object.keys(oldSizes), ...Object.keys(newSizes)])).sort(
+          (a, b) => Number(a) - Number(b)
+        );
+        const diffOld: string[] = [];
+        const diffNew: string[] = [];
+        for (const sz of allSizeKeys) {
+          const ov = Number(oldSizes[sz] ?? 0);
+          const nv = Number(newSizes[sz] ?? 0);
+          if (ov !== nv) {
+            diffOld.push(`${sz}:${ov}`);
+            diffNew.push(`${sz}:${nv}`);
+          }
+        }
+        if (diffOld.length > 0) {
+          changes.push({
+            label: 'Sizes',
+            oldVal: diffOld.join(', '),
+            newVal: diffNew.join(', '),
+          });
+        }
+      }
 
     items.push({
       factory_po_number: fpo,
