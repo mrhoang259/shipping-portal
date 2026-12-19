@@ -977,7 +977,8 @@ function highlightChangesAndSaveSnapshot(
   storageKey: string,
   rowKeys: string[],
   firstDataRow: number,
-  lastColIndex: number
+  lastColIndex: number,
+  targetCols?: number[]
 ) {
   if (typeof window === 'undefined') return;
   let prev: Record<string, string[]> | null = null;
@@ -1008,6 +1009,7 @@ function highlightChangesAndSaveSnapshot(
     if (!prev) return;
     const prevVals = prev[key];
     for (let c = 1; c <= lastColIndex; c++) {
+      if (targetCols && !targetCols.includes(c)) continue;
       const currStr = values[c - 1];
       if (!prevVals) {
         if (currStr !== '') excelRow.getCell(c).fill = highlightFill;
@@ -1184,12 +1186,31 @@ export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
     dateColIndexes: [1, 4, 6, 26, 27, 31],
   });
 
+  // Dua SHIPMENT SCHEDULE va KE HOACH XUAT HANG ve ngay phia tren cot Invoice Number (cot E = 5)
+  try {
+    ws.unMergeCells(3, 1, 3, headers.length);
+    ws.unMergeCells(4, 1, 4, headers.length);
+  } catch {
+    // Bo qua neu chua merge
+  }
+  const tEn = ws.getCell(3, 5);
+  const tVi = ws.getCell(4, 5);
+  ws.getCell(3, 1).value = null;
+  ws.getCell(4, 1).value = null;
+  tEn.value = 'SHIPMENT SCHEDULE';
+  tEn.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF1E3A5F' } };
+  tEn.alignment = { horizontal: 'center', vertical: 'middle' };
+  tVi.value = 'KẾ HOẠCH XUẤT HÀNG';
+  tVi.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF4B5563' } };
+  tVi.alignment = { horizontal: 'center', vertical: 'middle' };
+
   highlightChangesAndSaveSnapshot(
     ws,
     'wsv_snapshot_shipment_schedule',
     rows.map((r) => `{String(r.factory_po_number ?? '').trim()}|{String(r.po_number ?? '').trim()}`),
     7,
-    headers.length
+    headers.length,
+    [4]
   );
 
   await triggerExcelDownload(wb, `02.Shipment_schedule_${todayTag()}.xlsx`);
