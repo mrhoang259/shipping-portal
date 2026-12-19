@@ -972,6 +972,48 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
 /**
  * PHỤ 2: Xuất 01.Shipment report.xlsx (Sheet 'Report', 15 cột A -> O, format Xanh Navy chuẩn)
  */
+function applyCustomColumnWidths(
+  ws: ExcelJS.Worksheet,
+  headerRowIndex: number,
+  firstDataRow: number,
+  lastDataRow: number,
+  lastColIndex: number
+) {
+  const headerRow = ws.getRow(headerRowIndex);
+  for (let c = 1; c <= lastColIndex; c++) {
+    // Header dai tu xuong dong va can giua
+    const hCell = headerRow.getCell(c);
+    const currAlign = hCell.alignment ?? {};
+    hCell.alignment = {
+      ...currAlign,
+      horizontal: 'center',
+      vertical: 'middle',
+      wrapText: true,
+    };
+
+    // Chi tinh do dai data (khong tinh header)
+    let maxLen = 0;
+    for (let r = firstDataRow; r <= lastDataRow; r++) {
+      const val = ws.getRow(r).getCell(c).value;
+      if (val === null || val === undefined) continue;
+      let str = '';
+      if (typeof val === 'object' && 'result' in val && val.result !== undefined) {
+        str = String(val.result);
+      } else if (typeof val === 'object' && 'richText' in val && Array.isArray(val.richText)) {
+        str = val.richText.map((t) => t.text).join('');
+      } else {
+        str = String(val);
+      }
+      if (str.length > maxLen) maxLen = str.length;
+    }
+
+    const col = ws.getColumn(c);
+    if (!col.hidden) {
+      col.width = Math.max(15, maxLen + 15);
+    }
+  }
+}
+
 function highlightChangesAndSaveSnapshot(
   ws: ExcelJS.Worksheet,
   storageKey: string,
@@ -1110,6 +1152,8 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     dateColIndexes: [1, 2, 12, 13],
   });
 
+  applyCustomColumnWidths(ws, 8, startDataRow, 8 + rows.length, 15);
+
   highlightChangesAndSaveSnapshot(
     ws,
     'wsv_snapshot_shipment_report',
@@ -1203,6 +1247,8 @@ export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
   tVi.value = 'KẾ HOẠCH XUẤT HÀNG';
   tVi.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF4B5563' } };
   tVi.alignment = { horizontal: 'center', vertical: 'middle' };
+
+  applyCustomColumnWidths(ws, 6, 7, 6 + rows.length, headers.length);
 
   highlightChangesAndSaveSnapshot(
     ws,
