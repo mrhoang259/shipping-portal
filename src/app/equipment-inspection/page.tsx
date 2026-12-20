@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
+import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import {
   Plus,
   Search,
@@ -36,6 +38,7 @@ interface LoadPlanRow {
   factory_po?: string;
   nexus_po?: string;
   po_number?: string;
+  buyer_item_number?: string | null;
   buyer_item?: string;
   art_no?: string;
   sku?: string;
@@ -253,6 +256,377 @@ const compressImageToDataUrl = (file: File): Promise<string> =>
     reader.readAsDataURL(file);
   });
 
+function EirPrintStyles() {
+  return (
+    <style jsx global>{`
+      @media print {
+        @page {
+          size: A4 portrait;
+          margin: 8mm;
+        }
+        body * {
+          visibility: hidden !important;
+        }
+        #eir-print-root,
+        #eir-print-root * {
+          visibility: visible !important;
+        }
+        #eir-print-root {
+          position: absolute !important;
+          left: 0 !important;
+          top: 0 !important;
+          width: 100% !important;
+          max-width: none !important;
+          max-height: none !important;
+          overflow: visible !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          box-shadow: none !important;
+          border: none !important;
+          background: #ffffff !important;
+        }
+        .no-print {
+          display: none !important;
+        }
+        .print-break-avoid {
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+      }
+    `}</style>
+  );
+}
+
+function EirTemplatePreview({
+  report,
+  templateTitle,
+  onClose,
+}: {
+  report: EquipmentReport;
+  templateTitle: string;
+  onClose: () => void;
+}) {
+  const equipParts = (report.equipment_no_seal || '').split(' | ');
+  const equipSealText = equipParts.filter(Boolean).join(' / ') || '—';
+
+  return (
+    <div className="fixed inset-0 z-[1000] bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
+      <div
+        id="eir-print-root"
+        className="bg-white rounded-xl max-w-4xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-3 text-slate-900 shadow-2xl"
+      >
+        <div className="sticky -top-6 z-20 -mx-6 -mt-6 mb-3 px-6 pt-4 pb-3 bg-white border-b shadow-sm rounded-t-xl flex justify-between items-center no-print">
+          <h3 className="font-bold text-slate-900">Preview: {report.invoice_no}</h3>
+          <div className="flex gap-2">
+            <button
+              onClick={() => window.print()}
+              className="px-3 py-1.5 rounded-lg bg-[#365F91] hover:bg-[#2b4d77] text-white text-xs font-semibold inline-flex items-center gap-1"
+            >
+              <Printer className="w-4 h-4" /> In / Xuất PDF
+            </button>
+            <button
+              onClick={onClose}
+              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50"
+            >
+              Đóng
+            </button>
+          </div>
+        </div>
+
+        {/* HEADER GIONG TEMPLATE EXCEL */}
+        <div className="bg-[#365F91] text-white text-center py-2.5 px-4 font-bold text-base tracking-wide">
+          {templateTitle || 'EQUIPMENT INSPECTION REPORT FORM'}
+        </div>
+
+                {/* I. SHIPMENT & CONTAINER INFORMATION */}
+        <div className="border border-slate-700 print-break-avoid">
+          <div className="bg-[#365F91] text-white text-[11px] font-bold px-2 py-1">
+            I. SHIPMENT &amp; CONTAINER INFORMATION
+          </div>
+          <table className="w-full text-[10.5px] border-collapse table-fixed">
+            <tbody>
+              <tr>
+                <td className="bg-[#D9E1F2] p-1.5 border border-slate-400 w-[18%]">
+                  <div className="font-bold">Manufacturer Name:</div>
+                  <div className="italic text-[9.5px] text-slate-600">Tên nhà máy</div>
+                </td>
+                <td className="p-1.5 border border-slate-400 w-[32%]">{report.manufacturer_name}</td>
+                <td className="bg-[#D9E1F2] p-1.5 border border-slate-400 w-[18%] font-bold">Final Destination</td>
+                <td className="p-1.5 border border-slate-400 w-[32%]">{report.final_destination || ''}</td>
+              </tr>
+              <tr>
+                <td className="bg-[#D9E1F2] p-1.5 border border-slate-400">
+                  <div className="font-bold">Driver Name &amp; Tel#</div>
+                  <div className="italic text-[9.5px] text-slate-600">Tên tài xế / sđt</div>
+                </td>
+                <td className="p-1.5 border border-slate-400">{report.driver_name_tel || ''}</td>
+                <td className="bg-[#D9E1F2] p-1.5 border border-slate-400 font-bold">Country</td>
+                <td className="p-1.5 border border-slate-400">{report.country || ''}</td>
+              </tr>
+              <tr>
+                <td className="bg-[#D9E1F2] p-1.5 border border-slate-400">
+                  <div className="font-bold">Trailer No.:</div>
+                  <div className="italic text-[9.5px] text-slate-600">Số xe / số đầu kéo</div>
+                </td>
+                <td className="p-1.5 border border-slate-400">{report.trailer_no || ''}</td>
+                <td className="bg-[#D9E1F2] p-1.5 border border-slate-400 font-bold">Vendor Booking # / TP #</td>
+                <td className="p-1.5 border border-slate-400">{[report.vendor_booking_no, report.tp_number].filter(Boolean).join(' / ')}</td>
+              </tr>
+              <tr>
+                <td className="bg-[#D9E1F2] p-1.5 border border-slate-400">
+                  <div className="font-bold">Equipment # &amp; Seal #:</div>
+                  <div className="italic text-[9.5px] text-slate-600">Số cont / seal</div>
+                </td>
+                <td className="p-1.5 border border-slate-400">{equipSealText === '—' ? '' : equipSealText}</td>
+                <td className="bg-[#D9E1F2] p-1.5 border border-slate-400 font-bold">Ex-Factory Date</td>
+                <td className="p-1.5 border border-slate-400">{report.ex_factory_date || ''}</td>
+              </tr>
+              <tr>
+                <td className="bg-[#D9E1F2] p-1.5 border border-slate-400">
+                  <div className="font-bold">Equipment Type: 20DC / 40DC / 40HC / Truck</div>
+                </td>
+                <td className="p-1.5 border border-slate-400 font-semibold">{report.equipment_type}</td>
+                <td className="bg-[#D9E1F2] p-1.5 border border-slate-400 font-bold">Remark</td>
+                <td className="p-1.5 border border-slate-400">{report.remark || ''}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* II. EQUIPMENT INSPECTION CHECKLIST (2 COT PASS | FAIL) */}
+        <div className="border border-slate-700 print-break-avoid">
+          <table className="w-full text-[10px] border-collapse">
+            <thead>
+              <tr className="bg-[#365F91] text-white">
+                <th className="border border-slate-700 p-1.5 text-left w-[46%]">
+                  <div className="font-bold">II. Equipment Inspection Checklist</div>
+                  <div className="text-[9px] font-normal">If any item FAILS, reject the container/truck and request a replacement</div>
+                </th>
+                <th className="border border-slate-700 p-1.5 w-14 text-center">PASS</th>
+                <th className="border border-slate-700 p-1.5 w-14 text-center">FAIL</th>
+                <th className="border border-slate-700 p-1.5 text-left">Remark</th>
+              </tr>
+            </thead>
+            <tbody>
+              {CHECKLIST_II.map((item) => {
+                const st = report.checklist_ii?.[item.id] || { status: 'PASS', remark: '' };
+                const isWaterTest = item.id === 'c3';
+                return (
+                  <tr key={item.id}>
+                    <td className="border border-slate-500 p-1.5">
+                      <div className="font-semibold whitespace-pre-line">{(item as any).en || (item as any).label}</div>
+                      {(item as any).vi && <div className="italic text-slate-500 whitespace-pre-line">{(item as any).vi}</div>}
+                    </td>
+                    <td className="border border-slate-500 p-1.5 text-center font-bold text-blue-700 text-sm">
+                      {st.status === 'PASS' ? '✓' : ''}
+                    </td>
+                    <td className="border border-slate-500 p-1.5 text-center font-bold text-red-600 text-sm">
+                      {st.status === 'FAIL' ? '✗' : ''}
+                    </td>
+                    <td className="border border-slate-500 p-1.5 text-[9.5px]">
+                      {st.remark || (isWaterTest ? <span className="italic text-slate-500">Not required for truck (Không áp dụng đối với xe tải)</span> : '')}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* III. POST-LOADING CHECKLIST */}
+        <div className="border border-slate-700 print-break-avoid">
+          <table className="w-full text-[10px] border-collapse">
+            <thead>
+              <tr className="bg-[#365F91] text-white">
+                <th className="border border-slate-700 p-1.5 text-left w-[46%]">
+                  <div className="font-bold">III. Post-loading checklist (before equipment leaves the factory)</div>
+                  <div className="text-[9px] font-normal italic">Tất cả mục bên dưới phải đạt trước khi hàng ra khỏi nhà máy</div>
+                </th>
+                <th className="border border-slate-700 p-1.5 w-14 text-center">PASS</th>
+                <th className="border border-slate-700 p-1.5 w-14 text-center">FAIL</th>
+                <th className="border border-slate-700 p-1.5 text-left">
+                  <div className="font-bold">IF FAIL, follow the steps below:</div>
+                  <div className="text-[9px] font-normal italic">Nếu có mục nào không đạt, làm theo hướng dẫn bên dưới</div>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {CHECKLIST_III.map((item) => {
+                const st = report.checklist_iii?.[item.id] || { status: 'PASS', remark: '' };
+                return (
+                  <tr key={item.id}>
+                    <td className="border border-slate-500 p-1.5">
+                      <div className="font-semibold whitespace-pre-line">{(item as any).en || (item as any).label}</div>
+                      {(item as any).vi && <div className="italic text-slate-500 whitespace-pre-line">{(item as any).vi}</div>}
+                    </td>
+                    <td className="border border-slate-500 p-1.5 text-center font-bold text-blue-700 text-sm">
+                      {st.status === 'PASS' ? '✓' : ''}
+                    </td>
+                    <td className="border border-slate-500 p-1.5 text-center font-bold text-red-600 text-sm">
+                      {st.status === 'FAIL' ? '✗' : ''}
+                    </td>
+                    <td className="border border-slate-500 p-1.5 text-[9.5px] text-slate-600">
+                      {st.remark || (item as any).failAction || ''}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+                {/* IV. EMPTY EQUIPMENT INSPECTION PHOTOS */}
+        <div className="border border-slate-700 print-break-avoid">
+          <div className="bg-[#365F91] text-white text-[11px] font-bold px-2 py-1">
+            IV. EMPTY EQUIPMENT INSPECTION PHOTOS
+          </div>
+          <div className="grid grid-cols-4 border-t border-slate-700">
+            {PHOTO_GROUPS.slice(0, 8).map((g, gIdx) => {
+              const pair = report.photos?.[g.id] || ['', ''];
+              const hasImg = pair.some(Boolean);
+              return (
+                <div
+                  key={g.id}
+                  className={`flex flex-col border-slate-500 ${gIdx % 4 !== 3 ? 'border-r' : ''} ${gIdx < 4 ? 'border-b' : ''}`}
+                >
+                  <div className="bg-[#D9E1F2] px-1.5 py-1 text-center border-b border-slate-400 min-h-[34px] flex flex-col justify-center">
+                    <div className="text-[9.5px] font-bold leading-tight">{g.label}</div>
+                    {(g as any).vi && <div className="text-[8.5px] italic text-slate-600 leading-tight">{(g as any).vi}</div>}
+                  </div>
+                  <div className="p-1 flex-1 min-h-[110px] flex items-center justify-center bg-white">
+                    {hasImg ? (
+                      <div className={`grid w-full h-full gap-1 ${pair.filter(Boolean).length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                        {pair.filter(Boolean).map((u, idx) => (
+                          <img key={idx} src={u} className="w-full h-24 object-cover rounded border border-slate-200" />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-center text-[9px] italic text-slate-400">
+                        <div>[Insert Photo]</div>
+                        <div>(chèn hình ảnh)</div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* V. EQUIPMENT LOADING PHOTOS */}
+        <div className="border border-slate-700 print-break-avoid">
+          <div className="bg-[#365F91] text-white text-[11px] font-bold px-2 py-1">
+            V. EQUIPMENT LOADING PHOTOS
+          </div>
+          <div className="grid grid-cols-4 border-t border-slate-700">
+            {PHOTO_GROUPS.slice(8, 12).map((g, gIdx) => {
+              const pair = report.photos?.[g.id] || ['', ''];
+              const hasImg = pair.some(Boolean);
+              return (
+                <div
+                  key={g.id}
+                  className={`flex flex-col border-slate-500 ${gIdx % 4 !== 3 ? 'border-r' : ''}`}
+                >
+                  <div className="bg-[#D9E1F2] px-1.5 py-1 text-center border-b border-slate-400 min-h-[34px] flex flex-col justify-center">
+                    <div className="text-[9.5px] font-bold leading-tight">{g.label}</div>
+                    {(g as any).vi && <div className="text-[8.5px] italic text-slate-600 leading-tight">{(g as any).vi}</div>}
+                  </div>
+                  <div className="p-1 flex-1 min-h-[110px] flex items-center justify-center bg-white">
+                    {hasImg ? (
+                      <div className={`grid w-full h-full gap-1 ${pair.filter(Boolean).length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                        {pair.filter(Boolean).map((u, idx) => (
+                          <img key={idx} src={u} className="w-full h-24 object-cover rounded border border-slate-200" />
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-center text-[9px] italic text-slate-400">
+                        <div>[Insert Photo]</div>
+                        <div>(chèn hình ảnh)</div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+                        {/* VI. SHIPMENT INFORMATION */}
+        <div className="border border-slate-700 print-break-avoid">
+          <div className="bg-[#365F91] text-white text-xs font-bold px-3 py-1.5">VI. SHIPMENT INFORMATION</div>
+          <table className="w-full text-[10px] border-collapse">
+            <thead>
+              <tr className="bg-[#95B3D7] text-slate-900">
+                <th className="border border-slate-500 p-1 w-10 text-center">No</th>
+                <th className="border border-slate-500 p-1 text-center">Factory PO#</th>
+                <th className="border border-slate-500 p-1 text-center">Nexus PO#</th>
+                <th className="border border-slate-500 p-1 text-center">Buyer Item</th>
+                <th className="border border-slate-500 p-1 text-center">Quantity</th>
+                <th className="border border-slate-500 p-1 text-center">Carton Quantity</th>
+                <th className="border border-slate-500 p-1 text-center">Customer PO (DS)</th>
+                <th className="border border-slate-500 p-1 text-center">Customer Buyer Item (DS)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Array.from({ length: (report.po_items || []).length + 1 }).map((_, i) => {
+                const p = (report.po_items || [])[i];
+                return (
+                  <tr key={i} className="h-[20px]">
+                    <td className="border border-slate-400 p-1 text-center">{i + 1}</td>
+                    <td className="border border-slate-400 p-1">{p?.factory_po || ''}</td>
+                    <td className="border border-slate-400 p-1">{p?.nexus_po || ''}</td>
+                    <td className="border border-slate-400 p-1">{p?.buyer_item || ''}</td>
+                    <td className="border border-slate-400 p-1 text-center">{p ? p.quantity.toLocaleString('en-US') : ''}</td>
+                    <td className="border border-slate-400 p-1 text-center">{p ? p.ctns.toLocaleString('en-US') : ''}</td>
+                    <td className="border border-slate-400 p-1">{(p as any)?.customer_po || ''}</td>
+                    <td className="border border-slate-400 p-1">{(p as any)?.customer_buyer_item || ''}</td>
+                  </tr>
+                );
+              })}
+              <tr className="bg-[#D9E1F2] font-bold">
+                <td colSpan={4} className="border border-slate-500 p-1 text-left">TOTAL</td>
+                <td className="border border-slate-500 p-1 text-center">
+                  {(report.po_items || []).reduce((sum, p) => sum + (Number(p.quantity) || 0), 0).toLocaleString('en-US')}
+                </td>
+                <td className="border border-slate-500 p-1 text-center">
+                  {(report.po_items || []).reduce((sum, p) => sum + (Number(p.ctns) || 0), 0).toLocaleString('en-US')}
+                </td>
+                <td className="border border-slate-500 p-1"></td>
+                <td className="border border-slate-500 p-1"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* VII. SIGN-OFF & CONFIRMATION */}
+        <div className="grid grid-cols-3 border border-slate-700 text-[10px] print-break-avoid">
+          {[
+            { key: 'inspector', title: 'INSPECTOR SIGN-OFF & CONFIRMATION', sub: 'NGƯỜI KIỂM TRA XÁC NHẬN VÀ KÝ TÊN', nameLabel: 'Checker Name / Người kiểm tra' },
+            { key: 'warehouse', title: 'WAREHOUSE CONFIRMATION', sub: 'THÔNG TIN KHO THÀNH PHẨM', nameLabel: 'Confirmed by / Người xác nhận' },
+            { key: 'security', title: 'SECURITY CONFIRMATION', sub: 'THÔNG TIN BỘ PHẬN AN NINH', nameLabel: 'Confirmed by / Người xác nhận' },
+          ].map((col, idx) => {
+            const sig = ((report.checklist_iii as any)?.['__sig_' + col.key] || { date: '', name: '', position: '', signature: '' });
+            return (
+              <div key={col.key} className={idx < 2 ? 'border-r border-slate-600' : ''}>
+                <div className="bg-[#365F91] text-white px-2 py-1.5 font-bold">
+                  <div>{col.title}</div>
+                  <div className="text-[8.5px] font-normal italic text-blue-100">{col.sub}</div>
+                </div>
+                <div className="divide-y divide-slate-400">
+                  <div className="grid grid-cols-5"><span className="col-span-2 bg-[#D9E1F2] p-1 font-semibold border-r border-slate-400">Inspection Date:</span><span className="col-span-3 p-1">{sig.date || ''}</span></div>
+                  <div className="grid grid-cols-5"><span className="col-span-2 bg-[#D9E1F2] p-1 font-semibold border-r border-slate-400">{col.nameLabel.split(' / ')[0]}:</span><span className="col-span-3 p-1">{sig.name || ''}</span></div>
+                  <div className="grid grid-cols-5"><span className="col-span-2 bg-[#D9E1F2] p-1 font-semibold border-r border-slate-400">Position:</span><span className="col-span-3 p-1">{sig.position || ''}</span></div>
+                  <div className="grid grid-cols-5 min-h-[38px]"><span className="col-span-2 bg-[#D9E1F2] p-1 font-semibold border-r border-slate-400">Signature:</span><span className="col-span-3 p-1">{sig.signature || ''}</span></div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function EquipmentReportPage() {
   const [lpRows, setLpRows] = useState<LoadPlanRow[]>([]);
   const [reports, setReports] = useState<EquipmentReport[]>([]);
@@ -272,6 +646,44 @@ export default function EquipmentReportPage() {
   const [previewReport, setPreviewReport] = useState<EquipmentReport | null>(null);
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const [templateTitle, setTemplateTitle] = useState('EQUIPMENT INSPECTION REPORT FORM');
+  const [templateFileName, setTemplateFileName] = useState('');
+
+  useEffect(() => {
+    try {
+      const savedTpl = localStorage.getItem('eir_template_config_v1');
+      if (savedTpl) {
+        const parsed = JSON.parse(savedTpl);
+        if (parsed.title) setTemplateTitle(parsed.title);
+        if (parsed.fileName) setTemplateFileName(parsed.fileName);
+      }
+    } catch {}
+  }, []);
+
+  const handleImportTemplate = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const firstSheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json<any[]>(firstSheet, { header: 1 });
+      let foundTitle = 'EQUIPMENT INSPECTION REPORT FORM';
+      for (const row of rows.slice(0, 10)) {
+        const text = (row || []).map((c: any) => String(c || '').trim()).find((s: string) => /EQUIPMENT\s+INSPECTION/i.test(s));
+        if (text) { foundTitle = text; break; }
+      }
+      setTemplateTitle(foundTitle);
+      setTemplateFileName(file.name);
+      localStorage.setItem('eir_template_config_v1', JSON.stringify({ title: foundTitle, fileName: file.name, updatedAt: new Date().toISOString() }));
+      localStorage.setItem('eir_template_file_v1', arrayBufferToBase64(buf));
+      showToast('ok', 'Đã cập nhật template từ file "' + file.name + '"');
+    } catch {
+      showToast('err', 'Không thể đọc file Excel template.');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const showToast = (type: 'ok' | 'err', text: string) => {
     setToast({ type, text });
@@ -418,7 +830,7 @@ export default function EquipmentReportPage() {
     const poItems: PoItem[] = rows.map((r) => ({
       factory_po: String(r.factory_po_number ?? r.factory_po ?? ''),
       nexus_po: String(r.nexus_po ?? r.po_number ?? ''),
-      buyer_item: String((r as any).buyer_item ?? (r as any).buyer_item_no ?? (r as any).art_no ?? (r as any).sku ?? (r as any).style ?? (r as any).style_no ?? (r as any).item_no ?? ''),
+      buyer_item: String((r as any).buyer_item_number ?? (r as any)['Buyer Item Number'] ?? (r as any).buyer_item ?? (r as any).buyer_item_no ?? (r as any).art_no ?? (r as any).sku ?? (r as any).style ?? (r as any).style_no ?? (r as any).item_no ?? ''),
       quantity: toNum(r.quantity_prs ?? r.qty),
       ctns: toNum(r.carton_qty ?? r.ctns),
       customer_po: String(r.customer_po ?? ''),
@@ -455,6 +867,15 @@ export default function EquipmentReportPage() {
     setIsDirty(false);
     setEditingReport(newRep);
     setLookupOpen(false);
+  };
+
+  const handleExportExcel = async (rep: EquipmentReport) => {
+    try {
+      await exportReportWithTemplate(rep);
+      showToast('ok', 'Đã xuất file Excel theo template gốc: EIR_' + rep.invoice_no + '.xlsx');
+    } catch (err: any) {
+      showToast('err', err?.message || 'Lỗi xuất file Excel template.');
+    }
   };
 
   const handleSaveReport = async (targetStatus: 'Draft' | 'Completed') => {
@@ -976,49 +1397,8 @@ export default function EquipmentReportPage() {
         </div>
 
         {/* Preview Modal */}
-        {previewReport && (
-          <div className="fixed inset-0 z-[1000] bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-            <div className="bg-white rounded-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
-              <div className="flex justify-between items-center border-b pb-3 print:hidden">
-                <h3 className="font-bold text-slate-900">Preview: {previewReport.invoice_no}</h3>
-                <div className="flex gap-2">
-                  <button onClick={() => window.print()} className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold inline-flex items-center gap-1">
-                    <Printer className="w-4 h-4" /> In / Xuất PDF
-                  </button>
-                  <button onClick={() => setPreviewReport(null)} className="px-3 py-1.5 rounded-lg border text-xs">Đóng</button>
-                </div>
-              </div>
-              <div className="text-center font-bold text-lg">EQUIPMENT INSPECTION REPORT FORM</div>
-              <div className="grid grid-cols-2 gap-2 text-xs border p-3 rounded">
-                <div><b>Manufacturer:</b> {previewReport.manufacturer_name}</div>
-                <div><b>Final Destination:</b> {previewReport.final_destination}</div>
-                <div><b>Driver & Tel#:</b> {previewReport.driver_name_tel || '—'}</div>
-                <div><b>Country:</b> {previewReport.country}</div>
-                <div><b>Trailer No.:</b> {previewReport.trailer_no || '—'}</div>
-                <div><b>Vendor Booking # / TP #:</b> {[previewReport.vendor_booking_no, previewReport.tp_number].filter(Boolean).join(' / ') || '—'}</div>
-                <div><b>Equipment # & Seal #:</b> {previewReport.equipment_no_seal || '—'}</div>
-                <div><b>Ex-Factory Date:</b> {previewReport.ex_factory_date || '—'}</div>
-                <div><b>Equipment Type:</b> {previewReport.equipment_type}</div>
-                <div><b>Remark:</b> {previewReport.remark || '—'}</div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                {PHOTO_GROUPS.map((g) => {
-                  const pair = previewReport.photos?.[g.id] || ['', ''];
-                  return (
-                    <div key={g.id} className="border rounded p-2 text-xs">
-                      <div className="mb-1"><div className="font-semibold">{g.label}</div><div className="text-[10px] italic text-slate-500">{(g as any).vi}</div></div>
-                      <div className="grid grid-cols-2 gap-1">
-                        {pair.map((u, idx) =>
-                          u ? <img key={idx} src={u} className="w-full h-24 object-cover rounded" /> : <div key={idx} className="h-24 bg-slate-100 rounded flex items-center justify-center text-[10px] text-slate-400">Chưa có ảnh</div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
+        <EirPrintStyles />
+        {previewReport && <EirTemplatePreview report={{ ...previewReport, po_items: (previewReport.po_items || []).map((p) => { if (p.buyer_item) return p; const match = lpRows.find((r) => (p.factory_po && String(r.factory_po_number ?? r.factory_po ?? '').trim() === p.factory_po.trim()) || (p.nexus_po && String(r.po_number ?? r.nexus_po ?? '').trim() === p.nexus_po.trim())); return { ...p, buyer_item: String(match?.buyer_item_number ?? (match as any)?.buyer_item ?? '') }; }) }} templateTitle={templateTitle} onClose={() => setPreviewReport(null)} />}
       </div>
     );
   }
@@ -1039,17 +1419,23 @@ export default function EquipmentReportPage() {
               <h1 className="text-xl font-bold text-slate-900">Equipment Inspection Overview (EIR)</h1>
               <p className="text-xs text-slate-500">Load Plan hiện tại: <b>{currentLpMonth}</b></p>
             </div>
-            <button
-              onClick={() => {
-                setLookupQuery('');
-                setLookupMatch(null);
-                setLookupError('');
-                setLookupOpen(true);
-              }}
-              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" /> Tạo báo cáo mới
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="cursor-pointer px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium inline-flex items-center gap-1.5">
+                <Upload className="w-4 h-4" /> {templateFileName ? ('Template: ' + templateFileName) : 'Import Template (.xlsx)'}
+                <input type="file" accept=".xlsx,.xls" className="hidden" onChange={handleImportTemplate} />
+              </label>
+              <button
+                onClick={() => {
+                  setLookupQuery('');
+                  setLookupMatch(null);
+                  setLookupError('');
+                  setLookupOpen(true);
+                }}
+                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" /> Tạo báo cáo mới
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1185,12 +1571,12 @@ export default function EquipmentReportPage() {
                 value={lookupQuery}
                 onChange={(e) => setLookupQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
-                placeholder="Nhập full (ON-WSV260016) hoặc 4 số cuối (0016)"
+                placeholder="Nhập full (ON-WSV260001) hoặc 4 số cuối (0001)"
                 className="flex-1 rounded-lg border-2 border-blue-500 px-3 py-2 text-base font-semibold focus:outline-none"
                 autoFocus
               />
               <button onClick={handleLookup} className="px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold">
-                Lookup
+                Tìm kiếm
               </button>
             </div>
             <p className="text-xs text-slate-500">Format: ON-WSVyyxxxx / WSVyyxxxx hoặc 4 chữ số cuối (0001–9999).</p>
@@ -1234,7 +1620,7 @@ export default function EquipmentReportPage() {
                         <tr key={idx} className="border-t">
                           <td className="p-2">{r.factory_po_number || r.factory_po}</td>
                           <td className="p-2">{r.nexus_po || r.po_number}</td>
-                          <td className="p-2">{(r as any).buyer_item || (r as any).buyer_item_no || (r as any).art_no || (r as any).sku || (r as any).style || (r as any).style_no || '—'}</td>
+                          <td className="p-2">{(r as any).buyer_item_number || (r as any)['Buyer Item Number'] || (r as any).buyer_item || (r as any).buyer_item_no || (r as any).art_no || (r as any).sku || (r as any).style || (r as any).style_no || '—'}</td>
                           <td className="p-2 text-right">{toNum(r.quantity_prs ?? r.qty)}</td>
                           <td className="p-2 text-right">{toNum(r.carton_qty ?? r.ctns)}</td>
                         </tr>
@@ -1252,49 +1638,8 @@ export default function EquipmentReportPage() {
       )}
 
       {/* Preview Modal from List */}
-      {previewReport && !editingReport && (
-        <div className="fixed inset-0 z-[1000] bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
-            <div className="flex justify-between items-center border-b pb-3 print:hidden">
-              <h3 className="font-bold text-slate-900">Preview: {previewReport.invoice_no}</h3>
-              <div className="flex gap-2">
-                <button onClick={() => window.print()} className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold inline-flex items-center gap-1">
-                  <Printer className="w-4 h-4" /> In / Xuất PDF
-                </button>
-                <button onClick={() => setPreviewReport(null)} className="px-3 py-1.5 rounded-lg border text-xs">Đóng</button>
-              </div>
-            </div>
-            <div className="text-center font-bold text-lg">EQUIPMENT INSPECTION REPORT FORM</div>
-            <div className="grid grid-cols-2 gap-2 text-xs border p-3 rounded">
-              <div><b>Manufacturer:</b> {previewReport.manufacturer_name}</div>
-              <div><b>Final Destination:</b> {previewReport.final_destination}</div>
-              <div><b>Driver & Tel#:</b> {previewReport.driver_name_tel || '—'}</div>
-              <div><b>Country:</b> {previewReport.country}</div>
-              <div><b>Trailer No.:</b> {previewReport.trailer_no || '—'}</div>
-              <div><b>Vendor Booking # / TP #:</b> {[previewReport.vendor_booking_no, previewReport.tp_number].filter(Boolean).join(' / ') || '—'}</div>
-              <div><b>Equipment # & Seal #:</b> {previewReport.equipment_no_seal || '—'}</div>
-              <div><b>Ex-Factory Date:</b> {previewReport.ex_factory_date || '—'}</div>
-              <div><b>Equipment Type:</b> {previewReport.equipment_type}</div>
-              <div><b>Remark:</b> {previewReport.remark || '—'}</div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              {PHOTO_GROUPS.map((g) => {
-                const pair = previewReport.photos?.[g.id] || ['', ''];
-                return (
-                  <div key={g.id} className="border rounded p-2 text-xs">
-                    <div className="mb-1"><div className="font-semibold">{g.label}</div><div className="text-[10px] italic text-slate-500">{(g as any).vi}</div></div>
-                    <div className="grid grid-cols-2 gap-1">
-                      {pair.map((u, idx) =>
-                        u ? <img key={idx} src={u} className="w-full h-24 object-cover rounded" /> : <div key={idx} className="h-24 bg-slate-100 rounded flex items-center justify-center text-[10px] text-slate-400">Chưa có ảnh</div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      <EirPrintStyles />
+      {previewReport && !editingReport && <EirTemplatePreview report={{ ...previewReport, po_items: (previewReport.po_items || []).map((p) => { if (p.buyer_item) return p; const match = lpRows.find((r) => (p.factory_po && String(r.factory_po_number ?? r.factory_po ?? '').trim() === p.factory_po.trim()) || (p.nexus_po && String(r.po_number ?? r.nexus_po ?? '').trim() === p.nexus_po.trim())); return { ...p, buyer_item: String(match?.buyer_item_number ?? (match as any)?.buyer_item ?? '') }; }) }} templateTitle={templateTitle} onClose={() => setPreviewReport(null)} />}
     </div>
   );
 }
