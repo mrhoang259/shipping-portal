@@ -627,6 +627,81 @@ function EirTemplatePreview({
   );
 }
 
+function arrayBufferToBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const binary = atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+async function exportReportWithTemplate(rep: EquipmentReport): Promise<void> {
+  const repRec = rep as unknown as Record<string, unknown>;
+  const wb = new ExcelJS.Workbook();
+  const savedB64 = typeof window !== 'undefined' ? localStorage.getItem('eir_template_file_v1') : null;
+
+  if (savedB64) {
+    const buf = base64ToArrayBuffer(savedB64);
+    await wb.xlsx.load(buf);
+    const ws = wb.worksheets[0];
+    if (ws) {
+      ws.eachRow((row) => {
+        row.eachCell((cell) => {
+          const val = typeof cell.value === 'string' ? cell.value : '';
+          if (!val) return;
+          cell.value = val
+            .replace(/\{\{\s*invoice_no\s*\}\}/gi, rep.invoice_no || '')
+            .replace(/\{\{\s*status\s*\}\}/gi, rep.status || '')
+            .replace(/\{\{\s*inspection_date\s*\}\}/gi, String(repRec.inspection_date ?? repRec.date ?? ''));
+        });
+      });
+    }
+  } else {
+    const ws = wb.addWorksheet('EIR Report');
+    ws.addRow(['EQUIPMENT INSPECTION REPORT']);
+    ws.addRow(['Invoice No', rep.invoice_no || '', 'Status', rep.status || '']);
+    ws.addRow(['Inspection Date', String(repRec.inspection_date ?? repRec.date ?? ''), 'Updated At', rep.updated_at || '']);
+    ws.addRow([]);
+    ws.addRow(['PO Items']);
+    ws.addRow(['Factory PO', 'Nexus PO', 'Buyer Item', 'Qty (Prs)', 'CTNS']);
+    for (const item of rep.po_items || []) {
+      const anyItem = item as unknown as Record<string, unknown>;
+      ws.addRow([
+        String(anyItem.factory_po_number ?? anyItem.factory_po ?? ''),
+        String(anyItem.nexus_po ?? anyItem.po_number ?? ''),
+        String(anyItem.buyer_item_number ?? anyItem.buyer_item ?? ''),
+        Number(anyItem.quantity_prs ?? 0),
+        Number(anyItem.ctns ?? 0),
+      ]);
+    }
+  }
+
+  const outBuf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([outBuf], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const safeInv = String(rep.invoice_no || 'report').replace(/[^a-zA-Z0-9_-]/g, '_');
+  a.href = url;
+  a.download = `EIR_${safeInv}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 export default function EquipmentReportPage() {
   const [lpRows, setLpRows] = useState<LoadPlanRow[]>([]);
   const [reports, setReports] = useState<EquipmentReport[]>([]);
