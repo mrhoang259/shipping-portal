@@ -1,4 +1,5 @@
 ﻿'use client';
+import DateTime24Picker from '@/components/DateTime24Picker';
 import { supabase } from '@/lib/supabase';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -165,6 +166,8 @@ function recalcRow(r: LoadPlanRow): LoadPlanRow {
     nw_kgs: nw,
     gw_kgs: gw,
     cbm,
+    cutoff_time: r.cutoff_time ?? r.cfs_cy_cutoff ?? null,
+    cfs_cy_cutoff: r.cfs_cy_cutoff ?? r.cutoff_time ?? null,
   };
 }
 
@@ -813,7 +816,10 @@ export default function LoadPlanPage() {
                 : null
               : Number(cleaned);
         }
-        return recalcRow({ ...r, [key]: parsedVal });
+        const patch: Partial<LoadPlanRow> = { [key]: parsedVal } as Partial<LoadPlanRow>;
+        if (key === 'cutoff_time') patch.cfs_cy_cutoff = (parsedVal as string | null);
+        if (key === 'cfs_cy_cutoff') patch.cutoff_time = (parsedVal as string | null);
+        return recalcRow({ ...r, ...patch });
       });
       return nextRows;
     });
@@ -843,7 +849,10 @@ export default function LoadPlanPage() {
             parsedVal = Number.isFinite(num) ? num : r[col.key];
           }
         }
-        return recalcRow({ ...r, [col.key]: parsedVal });
+        const patch: Partial<LoadPlanRow> = { [col.key]: parsedVal } as Partial<LoadPlanRow>;
+        if (col.key === 'cutoff_time') patch.cfs_cy_cutoff = (parsedVal as string | null);
+        if (col.key === 'cfs_cy_cutoff') patch.cutoff_time = (parsedVal as string | null);
+        return recalcRow({ ...r, ...patch });
       });
       return nextRows;
     });
@@ -868,7 +877,10 @@ export default function LoadPlanPage() {
           const cleaned = rawVal.replace(/,/g, '').trim();
           parsedVal = cleaned === '' ? null : Number(cleaned);
         }
-        return recalcRow({ ...r, [col.key]: parsedVal });
+        const patch: Partial<LoadPlanRow> = { [col.key]: parsedVal } as Partial<LoadPlanRow>;
+        if (col.key === 'cutoff_time') patch.cfs_cy_cutoff = (parsedVal as string | null);
+        if (col.key === 'cfs_cy_cutoff') patch.cutoff_time = (parsedVal as string | null);
+        return recalcRow({ ...r, ...patch });
       });
       return nextRows;
     });
@@ -1782,20 +1794,41 @@ export default function LoadPlanPage() {
                                   {c.label}
                                   {isInvoiceLocked ? ' (Khóa)' : ''}
                                 </label>
-                                <input
-                                  type="text"
-                                  disabled={isInvoiceLocked}
-                                  value={rawVal}
-                                  style={{ fontSize: valueFontSize }}
-                                  onChange={(e) =>
-                                    updateShipmentFieldForInvoice(selectedInvoiceModalNo, c, e.target.value)
-                                  }
-                                  className={`w-full font-semibold mt-0.5 bg-transparent focus:outline-none ${
-                                    isInvoiceLocked
-                                      ? 'text-blue-800 cursor-not-allowed'
-                                      : 'text-slate-900'
-                                  }`}
-                                />
+                                {c.type === 'datetime' ? (
+                                  <DateTime24Picker
+                                    value={rawVal}
+                                    onChange={(val) =>
+                                      updateShipmentFieldForInvoice(selectedInvoiceModalNo, c, val)
+                                    }
+                                    className="mt-1"
+                                  />
+                                ) : c.type === 'date' ? (
+                                  <input
+                                    type="date"
+                                    disabled={isInvoiceLocked}
+                                    value={rawVal ? rawVal.slice(0, 10) : ''}
+                                    style={{ fontSize: valueFontSize }}
+                                    onChange={(e) =>
+                                      updateShipmentFieldForInvoice(selectedInvoiceModalNo, c, e.target.value)
+                                    }
+                                    className="w-full font-semibold mt-0.5 bg-white border border-slate-300 rounded px-1.5 py-0.5 text-slate-900 focus:border-blue-500 focus:outline-none"
+                                  />
+                                ) : (
+                                  <input
+                                    type="text"
+                                    disabled={isInvoiceLocked}
+                                    value={rawVal}
+                                    style={{ fontSize: valueFontSize }}
+                                    onChange={(e) =>
+                                      updateShipmentFieldForInvoice(selectedInvoiceModalNo, c, e.target.value)
+                                    }
+                                    className={`w-full font-semibold mt-0.5 bg-transparent focus:outline-none ${
+                                      isInvoiceLocked
+                                        ? 'text-blue-800 cursor-not-allowed'
+                                        : 'text-slate-900'
+                                    }`}
+                                  />
+                                )}
                               </div>
                             );
                           })}
@@ -1847,13 +1880,21 @@ export default function LoadPlanPage() {
                                   >
                                     {c.label}
                                   </label>
-                                  <input
-                                    type="text"
-                                    value={rawVal}
-                                    style={{ fontSize: valueFontSize }}
-                                    onChange={(e) => updateRowFromModal(item.id || '', c, e.target.value)}
-                                    className="w-full font-semibold mt-0.5 bg-transparent text-slate-900 focus:outline-none"
-                                  />
+                                  {c.type === 'datetime' ? (
+                                    <DateTime24Picker
+                                      value={rawVal}
+                                      onChange={(val) => updateRowFromModal(item.id || '', c, val)}
+                                      className="mt-1"
+                                    />
+                                  ) : (
+                                    <input
+                                      type="text"
+                                      value={rawVal}
+                                      style={{ fontSize: valueFontSize }}
+                                      onChange={(e) => updateRowFromModal(item.id || '', c, e.target.value)}
+                                      className="w-full font-semibold mt-0.5 bg-transparent text-slate-900 focus:outline-none"
+                                    />
+                                  )}
                                 </div>
                               );
                             })}
