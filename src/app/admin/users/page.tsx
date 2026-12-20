@@ -98,6 +98,109 @@ export default function AdminUsersPage() {
     });
   };
 
+  const handleUpdateUserProfile = async () => {
+    if (!selectedUser) return;
+    setSaving(true);
+    setMessage(null);
+    try {
+      const res = await fetch('/api/admin/update-user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: selectedUser.id,
+          action: 'update_profile',
+          fullName: selectedUser.full_name,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMessage({ type: 'err', text: data?.error || 'Lỗi cập nhật tên hiển thị.' });
+      } else {
+        setMessage({ type: 'ok', text: `Đã cập nhật tên hiển thị cho ${selectedUser.email}` });
+        await fetchData();
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi kết nối server.';
+      setMessage({ type: 'err', text: msg });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleResetUserPassword = async () => {
+    if (!selectedUser) return;
+    const newPassword = window.prompt(`Nhập mật khẩu mới cho ${selectedUser.email} (tối thiểu 6 ký tự):`);
+    if (newPassword === null) return;
+    if (newPassword.trim().length < 6) {
+      setMessage({ type: 'err', text: 'Mật khẩu mới phải từ 6 ký tự trở lên.' });
+      return;
+    }
+    setSaving(true);
+    setMessage(null);
+    try {
+      const res = await fetch('/api/admin/update-user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: selectedUser.id,
+          action: 'reset_password',
+          newPassword: newPassword.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMessage({ type: 'err', text: data?.error || 'Lỗi reset mật khẩu.' });
+      } else {
+        setMessage({ type: 'ok', text: `Đã đặt lại mật khẩu thành công cho ${selectedUser.email}` });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi kết nối server.';
+      setMessage({ type: 'err', text: msg });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleUserActive = async () => {
+    if (!selectedUser) return;
+    const nextActive = !selectedUser.is_active;
+    const confirmText = nextActive
+      ? `Mở khóa tài khoản ${selectedUser.email}?`
+      : `Vô hiệu hóa (Disable) tài khoản ${selectedUser.email}? User sẽ không thể đăng nhập.`;
+    if (!window.confirm(confirmText)) return;
+
+    setSaving(true);
+    setMessage(null);
+    try {
+      const res = await fetch('/api/admin/update-user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: selectedUser.id,
+          action: 'toggle_active',
+          isActive: nextActive,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMessage({ type: 'err', text: data?.error || 'Lỗi thay đổi trạng thái user.' });
+      } else {
+        setSelectedUser({ ...selectedUser, is_active: nextActive });
+        setMessage({
+          type: 'ok',
+          text: nextActive
+            ? `Đã mở khóa tài khoản ${selectedUser.email}`
+            : `Đã vô hiệu hóa tài khoản ${selectedUser.email}`,
+        });
+        await fetchData();
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Lỗi kết nối server.';
+      setMessage({ type: 'err', text: msg });
+    } finally {
+      setSaving(false);
+    }
+  };
   const handleSaveDepartment = async () => {
     if (!selectedDept) return;
     setSaving(true);
@@ -249,43 +352,6 @@ export default function AdminUsersPage() {
           <div className={`px-4 py-2.5 rounded-lg text-xs border ${message.type === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-red-50 border-red-200 text-red-700'}`}>
             {message.text}
           
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-              <h2 className="text-sm font-bold text-slate-800">Tạo tài khoản User mới</h2>
-              <button type="button" onClick={() => setShowCreateModal(false)} className="text-xs text-slate-400 hover:text-slate-700">Đóng</button>
-            </div>
-            <form onSubmit={handleCreateUser} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Email *</label>
-                <input type="email" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="ten.nhanvien@company.com" className="w-full border border-slate-300 rounded-lg px-3 py-1.5 focus:border-blue-500 focus:outline-none" />
-              </div>
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Mật khẩu (tối thiểu 6 ký tự) *</label>
-                <input type="password" required minLength={6} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" className="w-full border border-slate-300 rounded-lg px-3 py-1.5 focus:border-blue-500 focus:outline-none" />
-              </div>
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Họ và tên</label>
-                <input type="text" value={newFullName} onChange={(e) => setNewFullName(e.target.value)} placeholder="Nguyễn Văn A" className="w-full border border-slate-300 rounded-lg px-3 py-1.5 focus:border-blue-500 focus:outline-none" />
-              </div>
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Phòng ban (tự áp mẫu quyền)</label>
-                <select value={newDeptCode} onChange={(e) => setNewDeptCode(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white focus:border-blue-500 focus:outline-none">
-                  <option value="">-- Không gán phòng ban --</option>
-                  {departments.map((d) => (
-                    <option key={d.code} value={d.code}>{d.name} ({d.code})</option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowCreateModal(false)} className="px-3.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50">Hủy</button>
-                <button type="submit" disabled={creatingUser} className="px-4 py-1.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-60">{creatingUser ? 'Đang tạo...' : 'Tạo tài khoản'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 </div>
         )}
 
@@ -362,15 +428,42 @@ export default function AdminUsersPage() {
                     </div>
                   </div>
 
-                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={selectedUser.is_active}
-                      onChange={(e) => setSelectedUser({ ...selectedUser, is_active: e.target.checked })}
-                      className="h-4 w-4 accent-emerald-600"
-                    />
-                    Tài khoản đang hoạt động (bỏ tick để khóa tạm thời)
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="text-slate-600 font-medium">Trạng thái:</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                          selectedUser.is_active
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-red-100 text-red-700'
+                        }`}
+                      >
+                        {selectedUser.is_active ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleResetUserPassword}
+                        disabled={saving}
+                        className="px-3 py-1.5 text-[11px] font-medium rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 disabled:opacity-60"
+                      >
+                        Reset mật khẩu
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleToggleUserActive}
+                        disabled={saving}
+                        className={`px-3 py-1.5 text-[11px] font-medium rounded-lg border disabled:opacity-60 ${
+                          selectedUser.is_active
+                            ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100'
+                            : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                        }`}
+                      >
+                        {selectedUser.is_active ? 'Vô hiệu hóa (Disable)' : 'Mở khóa (Enable)'}
+                      </button>
+                    </div>
+                  </div>
 
                   <div>
                     <h3 className="text-xs font-semibold text-slate-700 mb-2">Ma trận quyền riêng của tài khoản</h3>
@@ -447,6 +540,44 @@ export default function AdminUsersPage() {
           </div>
         )}
       </div>
+
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h2 className="text-sm font-bold text-slate-800">Tạo tài khoản User mới</h2>
+              <button type="button" onClick={() => setShowCreateModal(false)} className="text-xs text-slate-400 hover:text-slate-700">Đóng</button>
+            </div>
+            <form onSubmit={handleCreateUser} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Email *</label>
+                <input type="email" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="ten.nhanvien@company.com" className="w-full border border-slate-300 rounded-lg px-3 py-1.5 focus:border-blue-500 focus:outline-none" />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Mật khẩu (tối thiểu 6 ký tự) *</label>
+                <input type="password" required minLength={6} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" className="w-full border border-slate-300 rounded-lg px-3 py-1.5 focus:border-blue-500 focus:outline-none" />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Họ và tên</label>
+                <input type="text" value={newFullName} onChange={(e) => setNewFullName(e.target.value)} placeholder="Nguyễn Văn A" className="w-full border border-slate-300 rounded-lg px-3 py-1.5 focus:border-blue-500 focus:outline-none" />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Phòng ban (tự áp mẫu quyền)</label>
+                <select value={newDeptCode} onChange={(e) => setNewDeptCode(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-1.5 bg-white focus:border-blue-500 focus:outline-none">
+                  <option value="">-- Không gán phòng ban --</option>
+                  {departments.map((d) => (
+                    <option key={d.code} value={d.code}>{d.name} ({d.code})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowCreateModal(false)} className="px-3.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50">Hủy</button>
+                <button type="submit" disabled={creatingUser} className="px-4 py-1.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-60">{creatingUser ? 'Đang tạo...' : 'Tạo tài khoản'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
