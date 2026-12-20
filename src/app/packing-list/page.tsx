@@ -1056,6 +1056,7 @@ export default function PackingListPage() {
                       Sửa
                     </button>
                     )}
+                    {hasPermission('packing_list', 'archive') && (
                     <button
                       onClick={handleBulkToggleStatus}
                       disabled={busyAction}
@@ -1063,6 +1064,7 @@ export default function PackingListPage() {
                     >
                       {activeTab === 'active' ? 'Lưu trữ' : 'Khôi phục'}
                     </button>
+                    )}
                     {hasPermission('packing_list', 'delete') && (
                     <button
                       onClick={handleBulkDelete}
