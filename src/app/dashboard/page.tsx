@@ -42,6 +42,8 @@ interface PackingListRow {
 }
 
 interface LoadPlanItem {
+  invoice_no?: string | null;
+  nexus_docs_upload?: string | null;
   factory_po_number?: string;
   po_number?: string;
   invoice_number?: string;
@@ -166,6 +168,7 @@ export default function DashboardPage() {
   const [lpRows, setLpRows] = useState<LoadPlanItem[]>([]);
   const [plRows, setPlRows] = useState<PackingListRow[]>([]);
   const [showMismatchModal, setShowMismatchModal] = useState(false);
+  const [showNexusDocsModal, setShowNexusDocsModal] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [pieMode, setPieMode] = useState<'buyer' | 'color'>('color');
@@ -411,6 +414,24 @@ export default function DashboardPage() {
       }));
     return { destinations, methods };
   }, [lpRows, distMonth]);
+
+  // 6b. Cảnh báo nhanh: Invoice đã Shipped nhưng Nexus docs upload khác 'active'
+  const nexusDocsAlertList = useMemo(() => {
+    const map = new Map<string, { invoiceNo: string; status: string }>();
+    for (const r of lpRows) {
+      const st = String(r.shipment_status ?? r.status ?? '').trim().toLowerCase();
+      if (!st.includes('shipped')) continue;
+      const inv = String(r.invoice_number ?? r.invoice_no ?? '').trim();
+      if (!inv) continue;
+      const rawStatus = String(r.nexus_docs_upload ?? '').trim();
+      if (rawStatus.toLowerCase() === 'active') continue;
+      const statusLabel = rawStatus || '(Trống)';
+      if (!map.has(inv)) {
+        map.set(inv, { invoiceNo: inv, status: statusLabel });
+      }
+    }
+    return Array.from(map.values());
+  }, [lpRows]);
 
   // 6. Cảnh báo nhanh: PO Shipped trên LP chưa chuyển SS
   const pendingShippedCount = useMemo(() => {
@@ -781,9 +802,25 @@ export default function DashboardPage() {
                     </div>
                   )}
 
+                  {nexusDocsAlertList.length > 0 && (
+                    <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-indigo-50 border border-indigo-200">
+                      <span className="text-[11px] font-medium text-indigo-900 leading-snug">
+                        {nexusDocsAlertList.length} Invoice có Nexus docs upload khác Active
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowNexusDocsModal(true)}
+                        className="px-2 py-1 rounded-md bg-white border border-indigo-300 text-indigo-700 text-[11px] font-medium hover:bg-indigo-100 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Xem &amp; Xử lý
+                      </button>
+                    </div>
+                  )}
+
                   {pendingShippedCount === 0 &&
                     mismatchList.length === 0 &&
-                    missingInvoiceCount === 0 && (
+                    missingInvoiceCount === 0 &&
+                    nexusDocsAlertList.length === 0 && (
                       <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
                         <CheckCircle2 className="w-4 h-4 shrink-0" />
                         Không có cảnh báo nào cần xử lý.
@@ -964,6 +1001,68 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+      {showNexusDocsModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={() => setShowNexusDocsModal(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-xl bg-white shadow-xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-indigo-950">
+                Nexus docs upload chưa Active ({nexusDocsAlertList.length} Invoice)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowNexusDocsModal(false)}
+                className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+            <div className="max-h-96 overflow-y-auto p-4">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-slate-500">
+                    <th className="py-2 pr-3 font-semibold">Invoice Number</th>
+                    <th className="py-2 font-semibold">Nexus docs upload</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {nexusDocsAlertList.map((item) => (
+                    <tr key={item.invoiceNo} className="hover:bg-slate-50">
+                      <td className="py-2 pr-3 font-medium text-slate-900">{item.invoiceNo}</td>
+                      <td className="py-2">
+                        <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                          {item.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <Link
+                href="/load-plan"
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700"
+              >
+                Mở Load Plan
+              </Link>
+              <button
+                type="button"
+                onClick={() => setShowNexusDocsModal(false)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showMismatchModal && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
