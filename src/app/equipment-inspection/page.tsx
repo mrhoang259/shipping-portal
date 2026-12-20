@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useAuth } from '@/components/AuthProvider';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
@@ -703,6 +704,7 @@ async function exportReportWithTemplate(rep: EquipmentReport): Promise<void> {
   URL.revokeObjectURL(url);
 }
 export default function EquipmentReportPage() {
+  const { hasPermission } = useAuth();
   const [lpRows, setLpRows] = useState<LoadPlanRow[]>([]);
   const [reports, setReports] = useState<EquipmentReport[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1495,10 +1497,13 @@ export default function EquipmentReportPage() {
               <p className="text-xs text-slate-500">Load Plan hiện tại: <b>{currentLpMonth}</b></p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {hasPermission('eir_template', 'edit') && (
               <label className="cursor-pointer px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium inline-flex items-center gap-1.5">
                 <Upload className="w-4 h-4" /> {templateFileName ? ('Template: ' + templateFileName) : 'Import Template (.xlsx)'}
                 <input type="file" accept=".xlsx,.xls" className="hidden" onChange={handleImportTemplate} />
               </label>
+              )}
+              {hasPermission('eir', 'create') && (
               <button
                 onClick={() => {
                   setLookupQuery('');
@@ -1510,6 +1515,7 @@ export default function EquipmentReportPage() {
               >
                 <Plus className="w-4 h-4" /> Tạo báo cáo mới
               </button>
+              )}
             </div>
           </div>
 
@@ -1618,13 +1624,17 @@ export default function EquipmentReportPage() {
                     >
                       <Printer className="w-3.5 h-3.5" /> PDF
                     </button>
+                    {hasPermission('eir', 'lock') && (
                     <button onClick={() => handleToggleLock(rep)} className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50 inline-flex items-center gap-1">
                       {rep.is_locked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
                       {rep.is_locked ? 'Unlock' : 'Lock'}
                     </button>
+                    )}
+                    {hasPermission('eir', 'delete') && (
                     <button onClick={() => handleDelete(rep)} className="px-3 py-1 rounded-lg border border-red-200 text-red-600 text-xs font-medium hover:bg-red-50 inline-flex items-center gap-1">
                       <Trash2 className="w-3.5 h-3.5" /> Delete
                     </button>
+                    )}
                   </div>
                 </div>
               ))}

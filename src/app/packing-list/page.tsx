@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useAuth } from '@/components/AuthProvider';
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import Link from 'next/link';
@@ -385,6 +386,7 @@ function getDisplayValue(row: PackingListRow, idx: number, key: PklColKey): stri
 }
 
 export default function PackingListPage() {
+  const { hasPermission } = useAuth();
   const [rows, setRows] = useState<PackingListRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'active' | 'archived'>('active');
@@ -973,6 +975,7 @@ export default function PackingListPage() {
               Đọc dữ liệu trực tiếp từ sheet Template &amp; tải về nguyên bản file Excel gốc
             </p>
           </div>
+          {hasPermission('packing_list', 'create') && (
 
           <button
             onClick={() => setShowUpload(true)}
@@ -980,6 +983,7 @@ export default function PackingListPage() {
           >
             + Upload Packing List
           </button>
+          )}
         </div>
       </div>
 
@@ -1055,6 +1059,7 @@ export default function PackingListPage() {
                     >
                       {activeTab === 'active' ? 'Lưu trữ' : 'Khôi phục'}
                     </button>
+                    {hasPermission('packing_list', 'delete') && (
                     <button
                       onClick={handleBulkDelete}
                       disabled={busyAction}
@@ -1062,6 +1067,7 @@ export default function PackingListPage() {
                     >
                       Xóa
                     </button>
+                    )}
                     <button
                       onClick={() => setSelectedIds([])}
                       className="px-2 py-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"

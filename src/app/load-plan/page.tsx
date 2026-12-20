@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useAuth } from '@/components/AuthProvider';
 import DateTime24Picker from '@/components/DateTime24Picker';
 import { supabase } from '@/lib/supabase';
 
@@ -194,6 +195,7 @@ function rawFilterToken(val: unknown, col: ColumnDef): string {
 }
 
 export default function LoadPlanPage() {
+  const { hasPermission } = useAuth();
   const [rows, setRows] = useState<LoadPlanRow[]>([]);
   const [viewMode, setViewMode] = useState<'active' | 'archived'>('active');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -1180,6 +1182,7 @@ export default function LoadPlanPage() {
             onChange={handleFileChange}
             className="hidden"
           />
+          {hasPermission('load_plan', 'create') && (
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
@@ -1187,6 +1190,7 @@ export default function LoadPlanPage() {
           >
             Import Final Load Plan (.xlsx)
           </button>
+          )}
           <button
             type="button"
             onClick={() => setShowInvoiceCols((v) => !v)}
@@ -1241,6 +1245,7 @@ export default function LoadPlanPage() {
 
       {/* Thanh xuất báo cáo chuẩn template + Bộ lọc tìm kiếm nhanh & Paste PO list */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3 p-2.5 bg-white border border-slate-200 rounded-xl shadow-xs">
+        {hasPermission('load_plan', 'export') && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-slate-600 mr-1">Xuất báo cáo chuẩn template:</span>
           <button
@@ -1282,6 +1287,7 @@ export default function LoadPlanPage() {
             03. Weekly loading plan
           </button>
         </div>
+        )}
 
         <div className="flex items-center gap-2 flex-1 min-w-[300px] max-w-[540px] justify-end">
           <input
