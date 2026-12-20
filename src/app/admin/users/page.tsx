@@ -302,46 +302,96 @@ export default function AdminUsersPage() {
     );
   }
 
+  const setModuleAll = (
+    current: PermissionsMap,
+    mod: ModuleKey,
+    actions: PermissionAction[],
+    value: boolean
+  ): PermissionsMap => {
+    const nextMod: Partial<Record<PermissionAction, boolean>> = { ...(current[mod] || {}) };
+    for (const a of actions) {
+      nextMod[a] = value;
+    }
+    return { ...current, [mod]: nextMod };
+  };
+
   const renderMatrix = (
     perms: PermissionsMap,
-    onToggle: (mod: ModuleKey, act: PermissionAction) => void
+    onToggle: (mod: ModuleKey, act: PermissionAction) => void,
+    onSetAll?: (mod: ModuleKey, actions: PermissionAction[], value: boolean) => void
   ) => (
-    <div className="overflow-x-auto border border-slate-200 rounded-lg">
-      <table className="w-full text-xs">
-        <thead className="bg-slate-50 text-slate-700 border-b">
-          <tr>
-            <th className="p-2.5 text-left font-semibold">Chức năng / Module</th>
-            {(['view', 'create', 'edit', 'delete', 'lock', 'export'] as PermissionAction[]).map((a) => (
-              <th key={a} className="p-2.5 text-center font-semibold">{ACTION_LABELS[a]}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {PERMISSION_MODULES.map((m) => (
-            <tr key={m.key} className="hover:bg-slate-50/70">
-              <td className="p-2.5 font-medium text-slate-800">{m.label}</td>
-              {(['view', 'create', 'edit', 'delete', 'lock', 'export'] as PermissionAction[]).map((a) => {
-                const supported = m.actions.includes(a);
-                const checked = Boolean(perms?.[m.key]?.[a]);
+    <div className="space-y-3">
+      {PERMISSION_MODULES.map((m) => {
+        const items = m.actionItems || m.actions.map((a) => ({ key: a, label: ACTION_LABELS[a] || a }));
+        const checkedCount = items.filter((it) => Boolean(perms?.[m.key]?.[it.key])).length;
+        const allChecked = checkedCount === items.length && items.length > 0;
+
+        return (
+          <div
+            key={m.key}
+            className="border border-slate-200 rounded-xl bg-white overflow-hidden"
+          >
+            <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-800">{m.label}</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                    checkedCount > 0
+                      ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                      : 'bg-slate-100 text-slate-500 border border-slate-200'
+                  }`}
+                >
+                  {checkedCount}/{items.length} quyền
+                </span>
+              </div>
+              {onSetAll && (
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => onSetAll(m.key, items.map((it) => it.key), true)}
+                    disabled={allChecked}
+                    className="text-blue-600 hover:underline disabled:opacity-40 cursor-pointer"
+                  >
+                    Chọn hết
+                  </button>
+                  <span className="text-slate-300">|</span>
+                  <button
+                    type="button"
+                    onClick={() => onSetAll(m.key, items.map((it) => it.key), false)}
+                    disabled={checkedCount === 0}
+                    className="text-slate-600 hover:underline disabled:opacity-40 cursor-pointer"
+                  >
+                    Bỏ chọn
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {items.map((it) => {
+                const checked = Boolean(perms?.[m.key]?.[it.key]);
                 return (
-                  <td key={a} className="p-2.5 text-center">
-                    {supported ? (
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => onToggle(m.key, a)}
-                        className="h-4 w-4 accent-blue-600 cursor-pointer"
-                      />
-                    ) : (
-                      <span className="text-slate-300">—</span>
-                    )}
-                  </td>
+                  <label
+                    key={it.key}
+                    className={`flex items-start gap-2 px-2.5 py-2 rounded-lg border text-xs cursor-pointer transition ${
+                      checked
+                        ? 'bg-blue-50/60 border-blue-200 text-slate-900'
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => onToggle(m.key, it.key)}
+                      className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="leading-snug">{it.label}</span>
+                  </label>
                 );
               })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 

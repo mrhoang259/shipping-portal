@@ -1037,6 +1037,7 @@ export default function PackingListPage() {
                     >
                       Preview ({selectedRows.length})
                     </button>
+                    {hasPermission('packing_list', 'export') && (
                     <button
                       onClick={handleBulkDownload}
                       disabled={busyAction}
@@ -1044,6 +1045,8 @@ export default function PackingListPage() {
                     >
                       Tải về ({selectedRows.length})
                     </button>
+                    )}
+                    {hasPermission('packing_list', 'edit') && (
                     <button
                       onClick={openEditSelected}
                       disabled={busyAction || selectedRows.length !== 1}
@@ -1052,6 +1055,7 @@ export default function PackingListPage() {
                     >
                       Sửa
                     </button>
+                    )}
                     <button
                       onClick={handleBulkToggleStatus}
                       disabled={busyAction}

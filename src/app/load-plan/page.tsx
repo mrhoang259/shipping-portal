@@ -1378,30 +1378,34 @@ export default function LoadPlanPage() {
         {selectedIds.length > 0 && (
           <div className="flex items-center gap-2">
             {viewMode === 'active' ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setArchiveReason('Shipment completed');
-                  setArchiveModalOpen(true);
-                }}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600"
-              >
-                Chuyển vào lưu trữ ({selectedIds.length} dòng)
-              </button>
+              hasPermission('load_plan', 'archive') ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setArchiveReason('Shipment completed');
+                    setArchiveModalOpen(true);
+                  }}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600"
+                >
+                  Chuyển vào lưu trữ ({selectedIds.length} dòng)
+                </button>
+              ) : null
             ) : (
-              <button
-                type="button"
-                onClick={() => handleRestoreRows(selectedIds)}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-              >
-                Khôi phục đã chọn ({selectedIds.length} dòng)
-              </button>
+              hasPermission('load_plan', 'archive') ? (
+                <button
+                  type="button"
+                  onClick={() => handleRestoreRows(selectedIds)}
+                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                >
+                  Khôi phục đã chọn ({selectedIds.length} dòng)
+                </button>
+              ) : null
             )}
           </div>
         )}
       </div>
 
-            {archiveModalOpen && (
+            {archiveModalOpen && hasPermission('load_plan', 'archive') && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl border border-slate-200">
             <h3 className="text-sm font-bold text-slate-900 mb-1">

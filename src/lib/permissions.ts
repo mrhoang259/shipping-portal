@@ -1,4 +1,22 @@
-﻿export type PermissionAction = 'view' | 'create' | 'edit' | 'delete' | 'lock' | 'export';
+﻿export type PermissionAction =
+  | 'view'
+  | 'create'
+  | 'edit'
+  | 'archive'
+  | 'delete'
+  | 'lock'
+  | 'export'
+  | 'import_total_balance'
+  | 'load_invoice'
+  | 'sync_shipped'
+  | 'load_packing_data'
+  | 'move_status'
+  | 'export_excel'
+  | 'export_csv'
+  | 'export_final'
+  | 'export_shipment_report'
+  | 'export_shipment_schedule'
+  | 'export_weekly_plan';
 
 export type ModuleKey =
   | 'dashboard'
@@ -40,30 +58,184 @@ export function normalizeLoginEmail(input: string): string {
   return clean.includes('@') ? clean : `${clean}@${INTERNAL_EMAIL_DOMAIN}`;
 }
 
+export interface ActionItem {
+  key: PermissionAction;
+  label: string;
+}
+
 export interface ModuleDefinition {
   key: ModuleKey;
   label: string;
   actions: PermissionAction[];
+  actionItems: ActionItem[];
 }
 
 export const PERMISSION_MODULES: ModuleDefinition[] = [
-  { key: 'dashboard', label: 'Dashboard (Thống kê)', actions: ['view', 'export'] },
-  { key: 'orders_summary', label: '1. Orders Summary', actions: ['view', 'create', 'edit', 'delete', 'export'] },
-  { key: 'load_plan', label: '2. Load Plan', actions: ['view', 'create', 'edit', 'delete', 'export'] },
-  { key: 'packing_list', label: '3. Packing List', actions: ['view', 'create', 'edit', 'delete', 'export'] },
-  { key: 'shipping_documents', label: '4. Shipping Documents', actions: ['view', 'create', 'edit', 'delete', 'export'] },
-  { key: 'eir', label: '5. Equipment Inspection (EIR)', actions: ['view', 'create', 'edit', 'delete', 'lock', 'export'] },
-  { key: 'eir_template', label: 'Cấu hình Template EIR', actions: ['view', 'edit'] },
-  { key: 'delivery_note', label: '6. Delivery Note', actions: ['view', 'create', 'edit', 'delete', 'export'] },
-  { key: 'payment_tracking', label: '7. Payment Tracking', actions: ['view', 'create', 'edit', 'delete', 'export'] },
-  { key: 'admin_users', label: '8. Quản lý User & Phân quyền', actions: ['view', 'create', 'edit', 'delete', 'lock'] },
+  {
+    key: 'dashboard',
+    label: 'Dashboard (Thống kê)',
+    actions: ['view', 'export'],
+    actionItems: [
+      { key: 'view', label: 'Xem thống kê Dashboard' },
+      { key: 'export', label: 'Xuất file báo cáo' },
+    ],
+  },
+  {
+    key: 'orders_summary',
+    label: '1. Orders Summary',
+    actions: [
+      'view',
+      'import_total_balance',
+      'load_invoice',
+      'sync_shipped',
+      'load_packing_data',
+      'edit',
+      'move_status',
+      'delete',
+      'export_excel',
+      'export_csv',
+    ],
+    actionItems: [
+      { key: 'view', label: 'Xem danh sách & lọc / tìm kiếm' },
+      { key: 'import_total_balance', label: 'Import Total Balance' },
+      { key: 'load_invoice', label: 'Load Invoice' },
+      { key: 'sync_shipped', label: 'Sync Shipped' },
+      { key: 'load_packing_data', label: 'Load Packing Data' },
+      { key: 'edit', label: 'Sửa ô trực tiếp & Lưu popup PO' },
+      { key: 'move_status', label: 'Chuyển trạng thái (Shipped / Summary / Cancelled)' },
+      { key: 'delete', label: 'Xóa dòng' },
+      { key: 'export_excel', label: 'Export Excel (.xlsx)' },
+      { key: 'export_csv', label: 'Export CSV' },
+    ],
+  },
+  {
+    key: 'load_plan',
+    label: '2. Load Plan',
+    actions: [
+      'view',
+      'create',
+      'edit',
+      'archive',
+      'delete',
+      'export_final',
+      'export_shipment_report',
+      'export_shipment_schedule',
+      'export_weekly_plan',
+    ],
+    actionItems: [
+      { key: 'view', label: 'Xem bảng & lọc / tìm kiếm' },
+      { key: 'create', label: 'Import Final Load Plan (.xlsx)' },
+      { key: 'edit', label: 'Sửa ô & Copy thông tin Shipment cho các PO' },
+      { key: 'archive', label: 'Chuyển vào lưu trữ / Khôi phục' },
+      { key: 'delete', label: 'Xóa dòng' },
+      { key: 'export_final', label: 'Xuất Final Load Plan (.xlsx)' },
+      { key: 'export_shipment_report', label: 'Xuất 01. Shipment report' },
+      { key: 'export_shipment_schedule', label: 'Xuất 02. Shipment schedule' },
+      { key: 'export_weekly_plan', label: 'Xuất 03. Weekly loading plan' },
+    ],
+  },
+  {
+    key: 'packing_list',
+    label: '3. Packing List',
+    actions: ['view', 'create', 'edit', 'archive', 'delete', 'export'],
+    actionItems: [
+      { key: 'view', label: 'Xem danh sách & Preview' },
+      { key: 'create', label: '+ Upload Packing List' },
+      { key: 'edit', label: 'Sửa thông tin Packing List' },
+      { key: 'archive', label: 'Lưu trữ / Khôi phục' },
+      { key: 'delete', label: 'Xóa hàng loạt' },
+      { key: 'export', label: 'Tải về file Excel gốc' },
+    ],
+  },
+  {
+    key: 'shipping_documents',
+    label: '4. Shipping Documents',
+    actions: ['view', 'create', 'edit', 'delete', 'export'],
+    actionItems: [
+      { key: 'view', label: 'Xem chứng từ' },
+      { key: 'create', label: 'Tạo / Upload chứng từ' },
+      { key: 'edit', label: 'Sửa chứng từ' },
+      { key: 'delete', label: 'Xóa chứng từ' },
+      { key: 'export', label: 'Xuất / Tải về' },
+    ],
+  },
+  {
+    key: 'eir',
+    label: '5. Equipment Inspection (EIR)',
+    actions: ['view', 'create', 'edit', 'lock', 'delete', 'export'],
+    actionItems: [
+      { key: 'view', label: 'Xem danh sách, Preview & Copy Link' },
+      { key: 'create', label: '+ Tạo báo cáo mới' },
+      { key: 'edit', label: 'Edit / Lưu Draft & Completed' },
+      { key: 'lock', label: 'Lock / Unlock báo cáo' },
+      { key: 'delete', label: 'Delete báo cáo' },
+      { key: 'export', label: 'Print / PDF' },
+    ],
+  },
+  {
+    key: 'eir_template',
+    label: 'Cấu hình Template EIR',
+    actions: ['view', 'edit'],
+    actionItems: [
+      { key: 'view', label: 'Xem tên Template hiện tại' },
+      { key: 'edit', label: 'Import Template (.xlsx)' },
+    ],
+  },
+  {
+    key: 'delivery_note',
+    label: '6. Delivery Note',
+    actions: ['view', 'create', 'edit', 'delete', 'export'],
+    actionItems: [
+      { key: 'view', label: 'Xem phiếu giao hàng' },
+      { key: 'create', label: 'Tạo phiếu mới' },
+      { key: 'edit', label: 'Sửa phiếu giao hàng' },
+      { key: 'delete', label: 'Xóa phiếu giao hàng' },
+      { key: 'export', label: 'Xuất file / In' },
+    ],
+  },
+  {
+    key: 'payment_tracking',
+    label: '7. Payment Tracking',
+    actions: ['view', 'create', 'edit', 'delete', 'export'],
+    actionItems: [
+      { key: 'view', label: 'Xem theo dõi thanh toán' },
+      { key: 'create', label: 'Tạo mới' },
+      { key: 'edit', label: 'Sửa thông tin' },
+      { key: 'delete', label: 'Xóa dòng' },
+      { key: 'export', label: 'Xuất báo cáo' },
+    ],
+  },
+  {
+    key: 'admin_users',
+    label: '8. Quản lý User & Phân quyền',
+    actions: ['view', 'create', 'edit', 'lock', 'delete'],
+    actionItems: [
+      { key: 'view', label: 'Xem danh sách User & Phòng ban' },
+      { key: 'create', label: 'Tạo tài khoản mới' },
+      { key: 'edit', label: 'Sửa tên & phân quyền' },
+      { key: 'lock', label: 'Khóa / Mở khóa (Disable/Enable)' },
+      { key: 'delete', label: 'Xóa tài khoản' },
+    ],
+  },
 ];
 
 export const ACTION_LABELS: Record<PermissionAction, string> = {
   view: 'Xem',
   create: 'Tạo mới',
   edit: 'Sửa',
+  archive: 'Lưu trữ / Khôi phục',
   delete: 'Xóa',
   lock: 'Khóa / Mở',
   export: 'Xuất file',
+  import_total_balance: 'Import Total Balance',
+  load_invoice: 'Load Invoice',
+  sync_shipped: 'Sync Shipped',
+  load_packing_data: 'Load Packing Data',
+  move_status: 'Chuyển trạng thái',
+  export_excel: 'Export Excel',
+  export_csv: 'Export CSV',
+  export_final: 'Xuất Final Load Plan',
+  export_shipment_report: 'Xuất 01. Shipment report',
+  export_shipment_schedule: 'Xuất 02. Shipment schedule',
+  export_weekly_plan: 'Xuất 03. Weekly loading plan',
 };

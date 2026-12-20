@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useAuth } from '@/components/AuthProvider';
 
 import { loadInvoicesFromLoadPlanStorage } from '@/lib/shippingSummarySync';
 import { useEffect, useState, useRef, useCallback, useMemo, memo } from 'react';
@@ -352,6 +353,7 @@ const ShippingRow = memo(function ShippingRow({
   };
 
 export default function ShippingSummaryPage() {
+  const { hasPermission } = useAuth();
   const [records, setRecords] = useState<ShippingRecord[]>([]);
   const [selectedPoModal, setSelectedPoModal] = useState<ShippingRecord | null>(null);
   const [poModalZoom, setPoModalZoom] = useState<number>(100);
@@ -1589,52 +1591,66 @@ export default function ShippingSummaryPage() {
               </button>
             )}
 
-            <button
-              disabled={loadingLoadPlan}
-              onClick={handleLoadInvoiceFromLoadPlan}
-              title="Tự động lấy số Invoice từ Load Plan khớp theo khóa Factory PO + Quantity"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-700 disabled:opacity-50"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              {loadingLoadPlan ? 'Loading...' : 'Load Invoice'}
-            </button>
-            <button
-              onClick={handleOpenSyncShippedModal}
-              disabled={shippedLoading}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium normal-case transition bg-teal-600 hover:bg-teal-700 text-white shadow-sm disabled:opacity-50 cursor-pointer"
-              title="Dò PO Shipped từ cả 2 sheet Đang theo dõi & Lưu trữ trên Load Plan"
-            >
-              {shippedLoading ? 'Đang quét...' : 'Sync Shipped'}
-            </button>
+            {hasPermission('orders_summary', 'load_invoice') && (
+                <button
+                  disabled={loadingLoadPlan}
+                  onClick={handleLoadInvoiceFromLoadPlan}
+                  title="Tự động lấy số Invoice từ Load Plan khớp theo khóa Factory PO + Quantity"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-700 disabled:opacity-50"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  {loadingLoadPlan ? 'Loading...' : 'Load Invoice'}
+                </button>
+            )}
+            {hasPermission('orders_summary', 'sync_shipped') && (
+                <button
+                  onClick={handleOpenSyncShippedModal}
+                  disabled={shippedLoading}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium normal-case transition bg-teal-600 hover:bg-teal-700 text-white shadow-sm disabled:opacity-50 cursor-pointer"
+                  title="Dò PO Shipped từ cả 2 sheet Đang theo dõi & Lưu trữ trên Load Plan"
+                >
+                  {shippedLoading ? 'Đang quét...' : 'Sync Shipped'}
+                </button>
+            )}
 
-            <input ref={tbInputRef} type="file" accept=".xlsx,.xlsm,.xls" onChange={handleTotalBalanceUpload} className="hidden" />
-            <button
-              onClick={() => tbInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
-            >
-              <Upload className="w-4 h-4" /> Import Total Balance
-            </button>
+            {hasPermission('orders_summary', 'import_total_balance') && (
+              <>
+                <input ref={tbInputRef} type="file" accept=".xlsx,.xlsm,.xls" onChange={handleTotalBalanceUpload} className="hidden" />
+                <button
+                  onClick={() => tbInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
+                >
+                  <Upload className="w-4 h-4" /> Import Total Balance
+                </button>
+              </>
+            )}
 
-            <button
-              onClick={handleSyncFromPackingLists}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 cursor-pointer"
-            >
-              <Package className="w-4 h-4" /> Load Packing Data
-            </button>
+            {hasPermission('orders_summary', 'load_packing_data') && (
+              <button
+                onClick={handleSyncFromPackingLists}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 cursor-pointer"
+              >
+                <Package className="w-4 h-4" /> Load Packing Data
+              </button>
+            )}
 
-            <button
-              onClick={() => exportShippingSummary(filtered, 'xlsx')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
-            >
-              <Download className="w-4 h-4" /> Export Excel
-            </button>
+            {hasPermission('orders_summary', 'export_excel') && (
+                <button
+                  onClick={() => exportShippingSummary(filtered, 'xlsx')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
+                >
+                  <Download className="w-4 h-4" /> Export Excel
+                </button>
 
-            <button
-              onClick={() => exportShippingSummary(filtered, 'csv')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50"
-            >
-              CSV
-            </button>
+            )}
+            {hasPermission('orders_summary', 'export_csv') && (
+                <button
+                  onClick={() => exportShippingSummary(filtered, 'csv')}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50"
+                >
+                  CSV
+                </button>
+            )}
 
             <button onClick={loadData} className="p-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50" title="Reload">
               <RefreshCw className="w-4 h-4" />
