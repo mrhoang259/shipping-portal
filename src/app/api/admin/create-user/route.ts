@@ -36,8 +36,10 @@ export async function POST(req: NextRequest) {
       .eq('id', callerAuth.user.id)
       .maybeSingle();
 
+    const callerEmail = String(callerAuth.user.email || '').toLowerCase();
     const isAdmin =
-      String(callerProfile?.department_code || '').toUpperCase() === 'ADMIN' ||
+      callerEmail === 'admin@sungshinvn.com' ||
+      String(callerProfile?.department_code || '').trim().toUpperCase() === 'ADMIN' ||
       Boolean((callerProfile?.permissions as Record<string, Record<string, boolean>> | null)?.admin_users?.edit);
 
     if (!isAdmin) {

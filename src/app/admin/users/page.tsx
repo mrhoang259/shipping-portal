@@ -201,6 +201,23 @@ export default function AdminUsersPage() {
       setSaving(false);
     }
   };
+  const handleChangeOwnPassword = async () => {
+    const newPassword = window.prompt('Nhập mật khẩu mới của bạn (tối thiểu 6 ký tự):');
+    if (newPassword === null) return;
+    if (newPassword.trim().length < 6) {
+      setMessage({ type: 'err', text: 'Mật khẩu mới phải từ 6 ký tự trở lên.' });
+      return;
+    }
+    setSaving(true);
+    setMessage(null);
+    const { error } = await supabase.auth.updateUser({ password: newPassword.trim() });
+    setSaving(false);
+    if (error) {
+      setMessage({ type: 'err', text: `Lỗi đổi mật khẩu: ${error.message}` });
+    } else {
+      setMessage({ type: 'ok', text: 'Đã đổi mật khẩu thành công!' });
+    }
+  };
   const handleSaveDepartment = async () => {
     if (!selectedDept) return;
     setSaving(true);
