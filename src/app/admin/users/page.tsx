@@ -31,6 +31,11 @@ export default function AdminUsersPage() {
   const [newPassword, setNewPassword] = useState('');
   const [newFullName, setNewFullName] = useState('');
   const [newDeptCode, setNewDeptCode] = useState('');
+  const [showDeptModal, setShowDeptModal] = useState(false);
+  const [deptCodeInput, setDeptCodeInput] = useState('');
+  const [deptNameInput, setDeptNameInput] = useState('');
+  const [deptDescInput, setDeptDescInput] = useState('');
+  const [creatingDept, setCreatingDept] = useState(false);
 
   const canManage = isAdmin || hasPermission('admin_users', 'view');
 
@@ -62,6 +67,67 @@ export default function AdminUsersPage() {
     const nextMod = { ...(current[mod] || {}) };
     nextMod[act] = !nextMod[act];
     return { ...current, [mod]: nextMod };
+  };
+
+  const handleCreateDepartment = async () => {
+    const code = deptCodeInput.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
+    const name = deptNameInput.trim();
+    if (!code || !name) {
+      setMessage({ type: 'err', text: 'Vui lòng nhập đầy đủ Mã và Tên phòng ban.' });
+      return;
+    }
+    if (departments.some((d) => d.code.toLowerCase() === code)) {
+      setMessage({ type: 'err', text: `Mã phòng ban "${code}" đã tồn tại.` });
+      return;
+    }
+    setCreatingDept(true);
+    setMessage(null);
+    const { data, error } = await supabase
+      .from('departments')
+      .insert({
+        code,
+        name,
+        description: deptDescInput.trim(),
+        default_permissions: {},
+      })
+      .select()
+      .single();
+    setCreatingDept(false);
+    if (error) {
+      setMessage({ type: 'err', text: `Lỗi tạo phòng ban: ${error.message}` });
+      return;
+    }
+    setShowDeptModal(false);
+    setDeptCodeInput('');
+    setDeptNameInput('');
+    setDeptDescInput('');
+    setMessage({ type: 'ok', text: `Đã tạo phòng ban "${name}". Hãy tick cấp quyền bên phải và bấm Lưu.` });
+    await fetchData();
+    if (data) setSelectedDept(data as Department);
+  };
+
+  const handleDeleteDepartment = async (dept: Department) => {
+    const usedCount = users.filter((u) => u.department_code === dept.code).length;
+    if (usedCount > 0) {
+      setMessage({
+        type: 'err',
+        text: `Không thể xóa "${dept.name}" vì đang có ${usedCount} tài khoản thuộc phòng ban này. Hãy chuyển các tài khoản sang phòng ban khác trước.`,
+      });
+      return;
+    }
+    const ok = window.confirm(`Bạn có chắc chắn muốn xóa phòng ban "${dept.name}" (${dept.code})?`);
+    if (!ok) return;
+    setSaving(true);
+    setMessage(null);
+    const { error } = await supabase.from('departments').delete().eq('code', dept.code);
+    setSaving(false);
+    if (error) {
+      setMessage({ type: 'err', text: `Lỗi xóa phòng ban: ${error.message}` });
+      return;
+    }
+    if (selectedDept?.code === dept.code) setSelectedDept(null);
+    setMessage({ type: 'ok', text: `Đã xóa phòng ban "${dept.name}".` });
+    await fetchData();
   };
 
   const handleSaveUser = async () => {
@@ -435,6 +501,7 @@ export default function AdminUsersPage() {
           >
             Mẫu quyền Phòng ban ({departments.length})
           </button>
+          <button type="button" onClick={() => { setMessage(null); setDeptCodeInput(''); setDeptNameInput(''); setDeptDescInput(''); setShowDeptModal(true); }} className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900">+ Tạo phòng ban</button>
           <button type="button" onClick={() => { setMessage(null); if (!newDeptCode && departments.length > 0) setNewDeptCode(departments[0].code); setShowCreateModal(true); }} className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">+ Tạo User mới</button>
         </div>
 
@@ -642,6 +709,82 @@ export default function AdminUsersPage() {
                 <button type="submit" disabled={creatingUser} className="px-4 py-1.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-60">{creatingUser ? 'Đang tạo...' : 'Tạo tài khoản'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Modal Tạo phòng ban mới */}
+      {showDeptModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-md p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-800">Tạo phòng ban mới</h3>
+              <button
+                type="button"
+                onClick={() => setShowDeptModal(false)}
+                className="text-xs text-slate-500 hover:text-slate-800"
+              >
+                Đóng
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">Tên phòng ban *</label>
+                <input
+                  value={deptNameInput}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setDeptNameInput(v);
+                    if (!deptCodeInput) {
+                      setDeptCodeInput(
+                        v
+                          .normalize('NFD')
+                          .replace(/[\u0300-\u036f]/g, '')
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, '_')
+                          .replace(/^_+|_+$/g, '')
+                      );
+                    }
+                  }}
+                  placeholder="Ví dụ: Kế toán, Kho, QC..."
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">Mã phòng ban (code) *</label>
+                <input
+                  value={deptCodeInput}
+                  onChange={(e) => setDeptCodeInput(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))}
+                  placeholder="Ví dụ: accounting, warehouse, qc"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">Mô tả</label>
+                <input
+                  value={deptDescInput}
+                  onChange={(e) => setDeptDescInput(e.target.value)}
+                  placeholder="Mô tả ngắn gọn chức năng phòng ban..."
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowDeptModal(false)}
+                className="px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateDepartment}
+                disabled={creatingDept}
+                className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-60"
+              >
+                {creatingDept ? 'Đang tạo...' : 'Tạo phòng ban'}
+              </button>
+            </div>
           </div>
         </div>
       )}

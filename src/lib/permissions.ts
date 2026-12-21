@@ -16,7 +16,9 @@
   | 'export_final'
   | 'export_shipment_report'
   | 'export_shipment_schedule'
-  | 'export_weekly_plan';
+  | 'export_weekly_plan'
+  | 'import_asp'
+  | 'export_asp_tracking';
 
 export type ModuleKey =
   | 'dashboard'
@@ -183,13 +185,15 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
   {
     key: 'delivery_note',
     label: '6. Delivery Note',
-    actions: ['view', 'create', 'edit', 'delete', 'export'],
+    actions: ['view', 'create', 'edit', 'delete', 'export', 'import_asp', 'export_asp_tracking'],
     actionItems: [
-      { key: 'view', label: 'Xem phiếu giao hàng' },
-      { key: 'create', label: 'Tạo phiếu mới' },
-      { key: 'edit', label: 'Sửa phiếu giao hàng' },
-      { key: 'delete', label: 'Xóa phiếu giao hàng' },
-      { key: 'export', label: 'Xuất file / In' },
+      { key: 'view', label: 'Xem lịch sử DN, DN nháp & Preview A4' },
+      { key: 'create', label: 'Dò Invoice (SS) & Lưu nháp / Tạo phiếu mới' },
+      { key: 'edit', label: 'Chỉnh sửa phiếu DN cũ & Lưu nháp' },
+      { key: 'delete', label: 'Xóa phiếu DN / DN nháp' },
+      { key: 'export', label: 'Xuất phiếu Excel (A4 ngang) / In' },
+      { key: 'import_asp', label: 'Import file thực xuất ASP (.xlsx)' },
+      { key: 'export_asp_tracking', label: 'Theo dõi ASP & Xuất Tango Balance Order' },
     ],
   },
   {
@@ -237,4 +241,6 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   export_shipment_report: 'Xuất 01. Shipment report',
   export_shipment_schedule: 'Xuất 02. Shipment schedule',
   export_weekly_plan: 'Xuất 03. Weekly loading plan',
+  import_asp: 'Import thực xuất ASP',
+  export_asp_tracking: 'Xuất Tango Balance Order (ASP)',
 };
