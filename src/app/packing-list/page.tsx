@@ -522,7 +522,11 @@ export default function PackingListPage() {
       const haystack = [
         r.po_number || '',
         r.factory_po_number || '',
+        r.buyer_item_number || '',
         r.color || '',
+        r.destination_country || '',
+        r.warehouse_code || '',
+        r.order_type || '',
         r.file_name || '',
         r.note || '',
       ]
@@ -531,6 +535,38 @@ export default function PackingListPage() {
       return tokens.some((tok) => haystack.includes(tok));
     });
   }, [rows, activeTab, search]);
+
+  useEffect(() => {
+    const raw = search.trim().toLowerCase();
+    const tokens = raw ? raw.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean) : [];
+    if (tokens.length === 0) return;
+
+    const matchRow = (r: PackingListRow) => {
+      const haystack = [
+        r.po_number || '',
+        r.factory_po_number || '',
+        r.buyer_item_number || '',
+        r.color || '',
+        r.destination_country || '',
+        r.warehouse_code || '',
+        r.order_type || '',
+        r.file_name || '',
+        r.note || '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return tokens.some((tok) => haystack.includes(tok));
+    };
+
+    const hasInCurrent = rows.some((r) => r.status === activeTab && matchRow(r));
+    if (hasInCurrent) return;
+
+    const otherTab = activeTab === 'active' ? 'archived' : 'active';
+    const hasInOther = rows.some((r) => r.status === otherTab && matchRow(r));
+    if (hasInOther) {
+      setActiveTab(otherTab);
+    }
+  }, [search, rows, activeTab]);
 
   const filteredRowsRef = useRef<PackingListRow[]>([]);
   useEffect(() => {
@@ -1040,13 +1076,20 @@ export default function PackingListPage() {
       <div className="flex-1 min-h-0 flex flex-col max-w-[96vw] w-full mx-auto px-5 py-4">
         {notice && (
           <div
-            className={`mb-4 px-4 py-2.5 rounded-lg text-sm font-medium border ${
+            className={`fixed top-4 right-4 z-50 max-w-md px-4 py-3 rounded-lg text-sm font-medium border shadow-lg flex items-center gap-3 ${
               notice.type === 'ok'
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                 : 'bg-red-50 text-red-800 border-red-200'
             }`}
           >
-            {notice.text}
+            <span>{notice.text}</span>
+            <button
+              onClick={() => setNotice(null)}
+              className="text-current opacity-60 hover:opacity-100 leading-none font-bold cursor-pointer"
+              aria-label="Đóng thông báo"
+            >
+              ×
+            </button>
           </div>
         )}
 
@@ -1138,7 +1181,7 @@ export default function PackingListPage() {
             </p>
 
             <div className="w-full flex-1 min-h-0 bg-white border border-slate-200 rounded-xl shadow-sm overflow-auto">
-              <table className="w-full min-w-max text-xs text-left border-collapse table-fixed">
+              <table className="w-full min-w-max text-xs text-left border-collapse table-auto">
                 <thead>
                   <tr className="bg-slate-800 text-white text-[11px] uppercase leading-tight sticky top-0 z-10 shadow-sm">
                     <th className="px-1.5 py-2.5 text-center align-middle border border-slate-700" style={{ width: '32pt' }}>
@@ -1158,8 +1201,8 @@ export default function PackingListPage() {
                           key={col.key}
                           onMouseDown={(e) => handleCellMouseDown(-1, cIdx, e)}
                           onMouseEnter={() => handleCellMouseEnter(-1, cIdx)}
-                          style={w ? { width: w } : undefined}
-                          className={`px-1.5 py-2.5 text-center align-middle whitespace-nowrap border border-slate-700 select-none cursor-cell transition-colors ${
+                          style={col.key === 'note' ? { minWidth: '180px' } : col.key === 'factory_po_number' ? { width: '130px', minWidth: '130px', maxWidth: '130px' } : { minWidth: Math.max(col.label.length * 8 + 28, 56) }}
+                          className={`px-3 py-2.5 text-center align-middle whitespace-nowrap border border-slate-700 select-none cursor-cell transition-colors ${
                             col.key === 'note' ? 'w-auto min-w-[60pt]' : ''
                           } ${selected ? 'bg-blue-600 text-white' : ''} ${
                             active ? 'ring-2 ring-inset ring-sky-300' : ''
