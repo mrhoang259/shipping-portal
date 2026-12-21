@@ -9,6 +9,10 @@ import { supabase } from '@/lib/supabase';
 type SizeMap = Record<string, number>;
 
 type PackingListRow = {
+  buyer_item_number?: string | null;
+  destination_country?: string | null;
+  warehouse_code?: string | null;
+  order_type?: string | null;
   id: string;
   invoice_number: string;
   po_number: string;
@@ -61,7 +65,11 @@ const PKL_COLUMNS = [
   { key: 'stt', label: 'STT', align: 'text-center' },
   { key: 'po_number', label: 'PO Number', align: 'text-left font-medium' },
   { key: 'factory_po_number', label: 'Factory PO', align: 'text-left' },
+  { key: 'buyer_item_number', label: 'Buyer Item Number', align: 'text-left' },
   { key: 'color', label: 'Color', align: 'text-left' },
+  { key: 'destination_country', label: 'Destination Country', align: 'text-left' },
+  { key: 'warehouse_code', label: 'Warehouse Code', align: 'text-left' },
+  { key: 'order_type', label: 'Order Type', align: 'text-center' },
   { key: 'qty', label: 'QTY', align: 'text-right' },
   { key: 'ctns', label: 'CTNS', align: 'text-right' },
   { key: 'nw', label: 'N.W', align: 'text-right' },
@@ -362,8 +370,16 @@ function getDisplayValue(row: PackingListRow, idx: number, key: PklColKey): stri
       return row.po_number || '-';
     case 'factory_po_number':
       return row.factory_po_number || '-';
+    case 'buyer_item_number':
+      return row.buyer_item_number || '-';
     case 'color':
       return row.color || '-';
+    case 'destination_country':
+      return row.destination_country || '-';
+    case 'warehouse_code':
+      return row.warehouse_code || '-';
+    case 'order_type':
+      return row.order_type || '-';
     case 'qty':
       return formatNum(row.qty, 0);
     case 'ctns':
@@ -433,12 +449,42 @@ export default function PackingListPage() {
   const fetchRows = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('packing_lists')
-        .select('*')
-        .order('uploaded_at', { ascending: false });
+      const [{ data, error }, { data: ssData }] = await Promise.all([
+        supabase
+          .from('packing_lists')
+          .select('*')
+          .order('factory_po_number', { ascending: true }),
+        supabase
+          .from('shipping_summary')
+          .select('factory_po_number, buyer_item_number, destination_country, warehouse_code, order_type'),
+      ]);
       if (error) throw error;
-      setRows((data ?? []) as PackingListRow[]);
+
+      const ssMap = new Map<string, {
+        buyer_item_number?: string | null;
+        destination_country?: string | null;
+        warehouse_code?: string | null;
+        order_type?: string | null;
+      }>();
+      for (const s of ssData ?? []) {
+        const key = String(s.factory_po_number ?? '').trim().toLowerCase();
+        if (key && !ssMap.has(key)) {
+          ssMap.set(key, s);
+        }
+      }
+
+      const merged = (data ?? []).map((r) => {
+        const key = String(r.factory_po_number ?? '').trim().toLowerCase();
+        const ss = ssMap.get(key);
+        return {
+          ...r,
+          buyer_item_number: ss?.buyer_item_number ?? null,
+          destination_country: ss?.destination_country ?? null,
+          warehouse_code: ss?.warehouse_code ?? null,
+          order_type: ss?.order_type ?? null,
+        } as PackingListRow;
+      });
+      setRows(merged);
       setSelectedIds([]);
       setSelStart(null);
       setSelEnd(null);
@@ -574,7 +620,11 @@ export default function PackingListPage() {
       stt: calcColumnWidthPt(list.map((_, i) => String(i + 1))),
       po_number: calcColumnWidthPt(list.map((r) => r.po_number || '-')),
       factory_po_number: calcColumnWidthPt(list.map((r) => r.factory_po_number || '-')),
+      buyer_item_number: calcColumnWidthPt(list.map((r) => r.buyer_item_number || '-')),
       color: calcColumnWidthPt(list.map((r) => r.color || '-')),
+      destination_country: calcColumnWidthPt(list.map((r) => r.destination_country || '-')),
+      warehouse_code: calcColumnWidthPt(list.map((r) => r.warehouse_code || '-')),
+      order_type: calcColumnWidthPt(list.map((r) => r.order_type || '-')),
       qty: calcColumnWidthPt(list.map((r) => formatNum(r.qty, 0))),
       ctns: calcColumnWidthPt(list.map((r) => formatNum(r.ctns, 0))),
       nw: calcColumnWidthPt(list.map((r) => formatNum(r.nw, 2))),
@@ -1088,7 +1138,7 @@ export default function PackingListPage() {
             </p>
 
             <div className="w-full flex-1 min-h-0 bg-white border border-slate-200 rounded-xl shadow-sm overflow-auto">
-              <table className="text-xs text-left border-collapse table-fixed">
+              <table className="w-full min-w-max text-xs text-left border-collapse table-fixed">
                 <thead>
                   <tr className="bg-slate-800 text-white text-[11px] uppercase leading-tight sticky top-0 z-10 shadow-sm">
                     <th className="px-1.5 py-2.5 text-center align-middle border border-slate-700" style={{ width: '32pt' }}>
@@ -1109,7 +1159,7 @@ export default function PackingListPage() {
                           onMouseDown={(e) => handleCellMouseDown(-1, cIdx, e)}
                           onMouseEnter={() => handleCellMouseEnter(-1, cIdx)}
                           style={w ? { width: w } : undefined}
-                          className={`px-1.5 py-2.5 text-center align-middle whitespace-normal break-words border border-slate-700 select-none cursor-cell transition-colors ${
+                          className={`px-1.5 py-2.5 text-center align-middle whitespace-nowrap border border-slate-700 select-none cursor-cell transition-colors ${
                             col.key === 'note' ? 'w-auto min-w-[60pt]' : ''
                           } ${selected ? 'bg-blue-600 text-white' : ''} ${
                             active ? 'ring-2 ring-inset ring-sky-300' : ''
@@ -1124,13 +1174,13 @@ export default function PackingListPage() {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={13} className="px-4 py-10 text-center text-slate-500">
+                      <td colSpan={17} className="px-4 py-10 text-center text-slate-500">
                         Đang tải dữ liệu...
                       </td>
                     </tr>
                   ) : filteredRows.length === 0 ? (
                     <tr>
-                      <td colSpan={13} className="px-4 py-10 text-center text-slate-500">
+                      <td colSpan={17} className="px-4 py-10 text-center text-slate-500">
                         Chưa có file Packing List nào phù hợp trong mục{' '}
                         <strong>{activeTab === 'active' ? 'Đang theo dõi' : 'Lưu trữ'}</strong>.
                       </td>
