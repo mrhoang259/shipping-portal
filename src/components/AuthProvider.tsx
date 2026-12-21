@@ -100,6 +100,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.replace('/login');
   }, [router]);
 
+  const shouldBlockRender =
+    loading ||
+    (!userId && pathname !== '/login') ||
+    (Boolean(userId) && pathname === '/login');
+
   return (
     <AuthContext.Provider
       value={{
@@ -113,7 +118,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signOut,
       }}
     >
-      {children}
+      {shouldBlockRender ? (
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 text-sm">
+          Đang kiểm tra đăng nhập...
+        </div>
+      ) : (
+        children
+      )}
     </AuthContext.Provider>
   );
 }
