@@ -26,6 +26,7 @@ import {
 import { supabase, ShippingRecord, SIZE_COLUMNS, calcTotalFob, calcNexusInvoice } from '@/lib/supabase';
 import {
   parseTotalBalance,
+  parseTotalBalanceWithSheets,
   diffTotalBalance,
   DiffItem,
   parsePackingListWithSizes,
@@ -1108,12 +1109,17 @@ export default function ShippingSummaryPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const parsed = await parseTotalBalance(file);
-      const diffs = diffTotalBalance(parsed, records);
+      const { records: parsed, sheetInfo } = await parseTotalBalanceWithSheets(file);
+      const diffs = diffTotalBalance(parsed, records, sheetInfo);
       setDiffItems(diffs);
       const initSelect: Record<string, boolean> = {};
       diffs.forEach((d) => {
-        if (d.status !== 'same') initSelect[d.factory_po_number] = true;
+        if (d.status === 'same') return;
+        if (d.status === 'moved_shipped' && d.alreadyInShipped) {
+          initSelect[d.factory_po_number] = false;
+        } else {
+          initSelect[d.factory_po_number] = true;
+        }
       });
       setSelectedPOs(initSelect);
     } catch (err: unknown) {
@@ -1151,11 +1157,25 @@ export default function ShippingSummaryPage() {
         };
       });
 
-    const toDelete = selected
-      .filter((d) => d.status === 'removed')
+    const toMarkShipped = selected
+      .filter((d) => d.status === 'moved_shipped' && !d.alreadyInShipped)
       .map((d) => d.factory_po_number);
 
-    if (toInsert.length === 0 && toUpdate.length === 0 && toDelete.length === 0) {
+    const toMarkCancelled = selected
+      .filter((d) => d.status === 'moved_cancelled')
+      .map((d) => d.factory_po_number);
+
+    const toDelete = selected
+      .filter((d) => d.status === 'removed' || (d.status === 'moved_shipped' && d.alreadyInShipped))
+      .map((d) => d.factory_po_number);
+
+    if (
+      toInsert.length === 0 &&
+      toUpdate.length === 0 &&
+      toMarkShipped.length === 0 &&
+      toMarkCancelled.length === 0 &&
+      toDelete.length === 0
+    ) {
       setDiffItems(null);
       setSavingDiff(false);
       return;
@@ -1179,6 +1199,22 @@ export default function ShippingSummaryPage() {
           break;
         }
       }
+    }
+
+    if (!errMsg && toMarkShipped.length > 0) {
+      const { error } = await supabase
+        .from('shipping_summary')
+        .update({ shipment_status: 'Shipped', updated_at: nowIso })
+        .in('factory_po_number', toMarkShipped);
+      if (error) errMsg = error.message;
+    }
+
+    if (!errMsg && toMarkCancelled.length > 0) {
+      const { error } = await supabase
+        .from('shipping_summary')
+        .update({ shipment_status: 'Cancelled', updated_at: nowIso })
+        .in('factory_po_number', toMarkCancelled);
+      if (error) errMsg = error.message;
     }
 
     if (!errMsg && toDelete.length > 0) {
@@ -2292,7 +2328,9 @@ export default function ShippingSummaryPage() {
                 <h2 className="font-bold text-lg">Total Balance Diff</h2>
                 <p className="text-xs text-slate-500">
                   New: <b>{diffItems.filter((d) => d.status === 'new').length}</b> | Changed:{' '}
-                  <b>{diffItems.filter((d) => d.status === 'changed').length}</b> | Removed:{' '}
+                  <b>{diffItems.filter((d) => d.status === 'changed').length}</b> | Shipped:{' '}
+                  <b className="text-blue-600">{diffItems.filter((d) => d.status === 'moved_shipped').length}</b> | Cancelled:{' '}
+                  <b className="text-orange-600">{diffItems.filter((d) => d.status === 'moved_cancelled').length}</b> | Removed:{' '}
                   <b className="text-rose-600">{diffItems.filter((d) => d.status === 'removed').length}</b> | Same:{' '}
                   <b>{diffItems.filter((d) => d.status === 'same').length}</b>
                 </p>
@@ -2311,6 +2349,10 @@ export default function ShippingSummaryPage() {
                       ? 'bg-emerald-50 border-emerald-200'
                       : item.status === 'changed'
                       ? 'bg-amber-50 border-amber-200'
+                      : item.status === 'moved_shipped'
+                      ? 'bg-blue-50 border-blue-200'
+                      : item.status === 'moved_cancelled'
+                      ? 'bg-orange-50 border-orange-200'
                       : item.status === 'removed'
                       ? 'bg-rose-50 border-rose-200'
                       : 'bg-slate-50 border-slate-200 opacity-75'
@@ -2336,13 +2378,20 @@ export default function ShippingSummaryPage() {
                           ? 'bg-emerald-600 text-white'
                           : item.status === 'changed'
                           ? 'bg-amber-500 text-white'
+                          : item.status === 'moved_shipped'
+                          ? 'bg-blue-600 text-white'
+                          : item.status === 'moved_cancelled'
+                          ? 'bg-orange-500 text-white'
                           : item.status === 'removed'
                           ? 'bg-rose-600 text-white'
                           : 'bg-slate-400 text-white'
                       }`}
                     >
-                      {item.status.toUpperCase()}
+                      {item.status === 'moved_shipped' ? 'SHIPPED' : item.status === 'moved_cancelled' ? 'CANCELLED' : item.status.toUpperCase()}
                     </span>
+                    {item.note && (
+                      <span className="text-xs text-slate-600 italic">{item.note}</span>
+                    )}
                   </div>
                   {item.changes.length > 0 && (
                     <ul className="mt-2 ml-6 space-y-0.5 text-xs text-slate-700 list-disc">

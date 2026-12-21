@@ -9,7 +9,9 @@ export interface DiffChange {
 
 export interface DiffItem {
   factory_po_number: string;
-  status: 'new' | 'changed' | 'same' | 'removed';
+  status: 'new' | 'changed' | 'same' | 'removed' | 'moved_shipped' | 'moved_cancelled';
+  note?: string;
+  alreadyInShipped?: boolean;
   incoming: Partial<ShippingRecord>;
   changes: DiffChange[];
 }
@@ -357,7 +359,8 @@ export async function parseTotalBalance(file: File): Promise<Partial<ShippingRec
 
 export function diffTotalBalance(
   incomingList: Partial<ShippingRecord>[],
-  existingList: ShippingRecord[]
+  existingList: ShippingRecord[],
+  sheetInfo?: TotalBalanceSheetInfo
 ): DiffItem[] {
   const existingMap = new Map<string, ShippingRecord>();
   for (const r of existingList) {
@@ -452,19 +455,61 @@ export function diffTotalBalance(
     });
   }
 
+  const newFpos = items
+    .filter((i) => i.status === 'new')
+    .map((i) => i.factory_po_number);
+
+  const shippedOnWeb = new Set<string>();
+  for (const r of existingList) {
+    const st = String((r as any).shipment_status ?? (r as any).status ?? '').trim().toLowerCase();
+    if (st === 'shipped') {
+      shippedOnWeb.add(String(r.factory_po_number ?? '').trim().toLowerCase());
+    }
+  }
+
   for (const old of existingList) {
     const fpo = String(old.factory_po_number ?? '').trim();
     if (!fpo) continue;
+    const key = fpo.toLowerCase();
     const st = String((old as any).shipment_status ?? (old as any).status ?? '').trim().toLowerCase();
-    if (st === 'cancelled' || st === 'deleted') continue;
-    if (!incomingKeys.has(fpo.toLowerCase())) {
+    if (st === 'cancelled' || st === 'deleted' || st === 'shipped') continue;
+    if (incomingKeys.has(key)) continue;
+
+    if (sheetInfo?.shippedSet.has(key)) {
+      const already = shippedOnWeb.has(key);
       items.push({
         factory_po_number: fpo,
-        status: 'removed',
+        status: 'moved_shipped',
+        alreadyInShipped: already,
+        note: already ? 'Đã có trong Shipped' : 'Có trong sheet Shipped',
         incoming: {},
         changes: [],
       });
+      continue;
     }
+
+    if (sheetInfo?.cancelledSet.has(key)) {
+      items.push({
+        factory_po_number: fpo,
+        status: 'moved_cancelled',
+        note: 'Có trong sheet Cancelled',
+        incoming: {},
+        changes: [],
+      });
+      continue;
+    }
+
+    const splitMatches = newFpos.filter(
+      (nf) => nf.toLowerCase().startsWith(key) && nf.length > fpo.length
+    );
+
+    items.push({
+      factory_po_number: fpo,
+      status: 'removed',
+      note: splitMatches.length > 0 ? `SPLIT → ${splitMatches.join(', ')}` : undefined,
+      incoming: {},
+      changes: [],
+    });
   }
 
   return items;
@@ -673,4 +718,61 @@ export function exportShippingSummary(records: ShippingRecord[], format: 'xlsx' 
   } else {
     XLSX.writeFile(wb, `Shipping_Summary_${today}.xlsx`);
   }
+}
+
+export interface TotalBalanceSheetInfo {
+  shippedSet: Set<string>;
+  cancelledSet: Set<string>;
+}
+
+function extractSheetPoSet(wb: XLSX.WorkBook, keywords: string[]): Set<string> {
+  const result = new Set<string>();
+  const matchedSheets = wb.SheetNames.filter((name) => {
+    const low = name.trim().toLowerCase();
+    return keywords.some((kw) => low.includes(kw));
+  });
+
+  for (const sheetName of matchedSheets) {
+    const ws = wb.Sheets[sheetName];
+    if (!ws) continue;
+    const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
+    if (rows.length === 0) continue;
+
+    let headerRowIdx = -1;
+    let fpoColIdx = -1;
+
+    for (let r = 0; r < Math.min(rows.length, 30); r++) {
+      const row = rows[r] || [];
+      const normCells = row.map((v) => normKey(v));
+      const idx = normCells.findIndex((cell) =>
+        FACTORY_PO_ALIASES.some((alias) => cell === alias || cell.includes(alias))
+      );
+      if (idx !== -1) {
+        headerRowIdx = r;
+        fpoColIdx = idx;
+        break;
+      }
+    }
+
+    if (headerRowIdx === -1 || fpoColIdx === -1) continue;
+
+    for (let r = headerRowIdx + 1; r < rows.length; r++) {
+      const raw = String((rows[r] || [])[fpoColIdx] ?? '').trim();
+      if (raw) result.add(raw.toLowerCase());
+    }
+  }
+
+  return result;
+}
+
+export async function parseTotalBalanceWithSheets(file: File): Promise<{
+  records: Partial<ShippingRecord>[];
+  sheetInfo: TotalBalanceSheetInfo;
+}> {
+  const records = await parseTotalBalance(file);
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const shippedSet = extractSheetPoSet(wb, ['shipped']);
+  const cancelledSet = extractSheetPoSet(wb, ['cancelled', 'canceled']);
+  return { records, sheetInfo: { shippedSet, cancelledSet } };
 }

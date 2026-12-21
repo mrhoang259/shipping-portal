@@ -805,7 +805,7 @@ export default function DashboardPage() {
                   {nexusDocsAlertList.length > 0 && (
                     <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-indigo-50 border border-indigo-200">
                       <span className="text-[11px] font-medium text-indigo-900 leading-snug">
-                        {nexusDocsAlertList.length} Invoice có Nexus docs upload khác Active
+                        {nexusDocsAlertList.length} Invoice có Nexus docs upload chưa Active
                       </span>
                       <button
                         type="button"
