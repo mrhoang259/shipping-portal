@@ -141,7 +141,6 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
     actionItems: [
       { key: 'view', label: 'Xem danh sách & Preview' },
       { key: 'create', label: '+ Upload Packing List' },
-      { key: 'edit', label: 'Sửa thông tin Packing List' },
       { key: 'archive', label: 'Lưu trữ / Khôi phục' },
       { key: 'delete', label: 'Xóa hàng loạt' },
       { key: 'export', label: 'Tải về file Excel gốc' },

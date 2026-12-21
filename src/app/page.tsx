@@ -1668,14 +1668,6 @@ export default function ShippingSummaryPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {hasSelection && (
-              <button
-                onClick={copySelectedRange}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500 text-white text-sm font-medium hover:bg-amber-600"
-              >
-                <Copy className="w-4 h-4" /> Copy
-              </button>
-            )}
 
             {hasPermission('orders_summary', 'load_invoice') && (
                 <button

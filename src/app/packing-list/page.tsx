@@ -1046,16 +1046,6 @@ export default function PackingListPage() {
                       Tải về ({selectedRows.length})
                     </button>
                     )}
-                    {hasPermission('packing_list', 'edit') && (
-                    <button
-                      onClick={openEditSelected}
-                      disabled={busyAction || selectedRows.length !== 1}
-                      title={selectedRows.length !== 1 ? 'Chỉ chọn 1 dòng để sửa' : 'Sửa thông tin'}
-                      className="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                    >
-                      Sửa
-                    </button>
-                    )}
                     {hasPermission('packing_list', 'archive') && (
                     <button
                       onClick={handleBulkToggleStatus}
@@ -1340,122 +1330,6 @@ export default function PackingListPage() {
       )}
 
       {/* Modal Edit */}
-      {editingRow && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-xl p-6 max-h-[90vh] overflow-y-auto">
-            <h2 className="text-lg font-bold mb-1">Sửa thông tin Packing List</h2>
-            <p className="text-xs text-slate-500 mb-4">{editingRow.file_name}</p>
-            <form onSubmit={handleSaveEdit} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium mb-1">PO Number</label>
-                  <input
-                    type="text"
-                    value={editPo}
-                    onChange={(e) => setEditPo(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-1">Factory PO</label>
-                  <input
-                    type="text"
-                    value={editFactoryPo}
-                    onChange={(e) => setEditFactoryPo(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Color</label>
-                <input
-                  type="text"
-                  value={editColor}
-                  onChange={(e) => setEditColor(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                />
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <div>
-                  <label className="block text-xs font-medium mb-1">QTY</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={editQty}
-                    onChange={(e) => setEditQty(e.target.value)}
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">CTNS</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={editCtns}
-                    onChange={(e) => setEditCtns(e.target.value)}
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">N.W</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={editNw}
-                    onChange={(e) => setEditNw(e.target.value)}
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">G.W</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={editGw}
-                    onChange={(e) => setEditGw(e.target.value)}
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1">CBM</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={editCbm}
-                    onChange={(e) => setEditCbm(e.target.value)}
-                    className="w-full px-2.5 py-2 border border-slate-300 rounded-lg text-sm"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Ghi chú</label>
-                <textarea
-                  rows={2}
-                  value={editNote}
-                  onChange={(e) => setEditNote(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingRow(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium hover:bg-slate-100 cursor-pointer"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingEdit}
-                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold disabled:opacity-60 cursor-pointer"
-                >
-                  {savingEdit ? 'Đang lưu...' : 'Lưu thay đổi'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {previewOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
