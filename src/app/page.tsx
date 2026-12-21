@@ -1126,27 +1126,77 @@ export default function ShippingSummaryPage() {
   const confirmImportDiff = async () => {
     if (!diffItems) return;
     setSavingDiff(true);
-    const toUpsert = diffItems
-      .filter((d) => d.status !== 'same' && selectedPOs[d.factory_po_number])
-      .map((d) => ({
-        ...d.incoming,
-        updated_at: new Date().toISOString(),
-      }));
+    const selected = diffItems.filter((d) => d.status !== 'same' && selectedPOs[d.factory_po_number]);
 
-    if (toUpsert.length === 0) {
+    const nowIso = new Date().toISOString();
+
+    const toInsert = selected
+      .filter((d) => d.status === 'new')
+      .map((d) => {
+        const clean = { ...(d.incoming as Record<string, unknown>) };
+        if (clean.id === null || clean.id === undefined || clean.id === '') {
+          delete clean.id;
+        }
+        return { ...clean, updated_at: nowIso };
+      });
+
+    const toUpdate = selected
+      .filter((d) => d.status === 'changed')
+      .map((d) => {
+        const clean = { ...(d.incoming as Record<string, unknown>) };
+        delete clean.id;
+        return {
+          fpo: d.factory_po_number,
+          payload: { ...clean, updated_at: nowIso },
+        };
+      });
+
+    const toDelete = selected
+      .filter((d) => d.status === 'removed')
+      .map((d) => d.factory_po_number);
+
+    if (toInsert.length === 0 && toUpdate.length === 0 && toDelete.length === 0) {
       setDiffItems(null);
       setSavingDiff(false);
       return;
     }
 
-    const { error } = await supabase
-      .from('shipping_summary')
-      .upsert(toUpsert, { onConflict: 'factory_po_number' });
+    let errMsg: string | null = null;
 
-    if (error) {
-      showToast('err', `Error: ${error.message}`);
+    if (toInsert.length > 0) {
+      const { error } = await supabase.from('shipping_summary').insert(toInsert);
+      if (error) errMsg = error.message;
+    }
+
+    if (!errMsg && toUpdate.length > 0) {
+      for (const item of toUpdate) {
+        const { error } = await supabase
+          .from('shipping_summary')
+          .update(item.payload)
+          .eq('factory_po_number', item.fpo);
+        if (error) {
+          errMsg = error.message;
+          break;
+        }
+      }
+    }
+
+    if (!errMsg && toDelete.length > 0) {
+      const { error } = await supabase
+        .from('shipping_summary')
+        .delete()
+        .in('factory_po_number', toDelete);
+      if (error) errMsg = error.message;
+    }
+
+    if (errMsg) {
+      showToast('err', `Error: ${errMsg}`);
     } else {
-      showToast('ok', `Updated ${toUpsert.length} PO`);
+      const parts: string[] = [];
+      if (toInsert.length > 0) parts.push(`Inserted ${toInsert.length}`);
+      if (toUpdate.length > 0) parts.push(`Updated ${toUpdate.length}`);
+      if (toDelete.length > 0) parts.push(`Removed ${toDelete.length}`);
+      showToast('ok', `${parts.join(', ')} PO`);
       setDiffItems(null);
       await loadData();
     }
@@ -2242,7 +2292,8 @@ export default function ShippingSummaryPage() {
                 <h2 className="font-bold text-lg">Total Balance Diff</h2>
                 <p className="text-xs text-slate-500">
                   New: <b>{diffItems.filter((d) => d.status === 'new').length}</b> | Changed:{' '}
-                  <b>{diffItems.filter((d) => d.status === 'changed').length}</b> | Same:{' '}
+                  <b>{diffItems.filter((d) => d.status === 'changed').length}</b> | Removed:{' '}
+                  <b className="text-rose-600">{diffItems.filter((d) => d.status === 'removed').length}</b> | Same:{' '}
                   <b>{diffItems.filter((d) => d.status === 'same').length}</b>
                 </p>
               </div>
@@ -2260,6 +2311,8 @@ export default function ShippingSummaryPage() {
                       ? 'bg-emerald-50 border-emerald-200'
                       : item.status === 'changed'
                       ? 'bg-amber-50 border-amber-200'
+                      : item.status === 'removed'
+                      ? 'bg-rose-50 border-rose-200'
                       : 'bg-slate-50 border-slate-200 opacity-75'
                   }`}
                 >
@@ -2283,6 +2336,8 @@ export default function ShippingSummaryPage() {
                           ? 'bg-emerald-600 text-white'
                           : item.status === 'changed'
                           ? 'bg-amber-500 text-white'
+                          : item.status === 'removed'
+                          ? 'bg-rose-600 text-white'
                           : 'bg-slate-400 text-white'
                       }`}
                     >

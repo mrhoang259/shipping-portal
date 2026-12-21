@@ -9,7 +9,7 @@ export interface DiffChange {
 
 export interface DiffItem {
   factory_po_number: string;
-  status: 'new' | 'changed' | 'same';
+  status: 'new' | 'changed' | 'same' | 'removed';
   incoming: Partial<ShippingRecord>;
   changes: DiffChange[];
 }
@@ -378,9 +378,11 @@ export function diffTotalBalance(
   ];
 
   const items: DiffItem[] = [];
+  const incomingKeys = new Set<string>();
   for (const inc of incomingList) {
     const fpo = String(inc.factory_po_number ?? '').trim();
     if (!fpo) continue;
+    incomingKeys.add(fpo.toLowerCase());
     const old = existingMap.get(fpo.toLowerCase());
 
     if (!old) {
@@ -448,6 +450,21 @@ export function diffTotalBalance(
       },
       changes,
     });
+  }
+
+  for (const old of existingList) {
+    const fpo = String(old.factory_po_number ?? '').trim();
+    if (!fpo) continue;
+    const st = String((old as any).shipment_status ?? (old as any).status ?? '').trim().toLowerCase();
+    if (st === 'cancelled' || st === 'deleted') continue;
+    if (!incomingKeys.has(fpo.toLowerCase())) {
+      items.push({
+        factory_po_number: fpo,
+        status: 'removed',
+        incoming: {},
+        changes: [],
+      });
+    }
   }
 
   return items;
