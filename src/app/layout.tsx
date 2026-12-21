@@ -2,6 +2,7 @@
 import './globals.css';
 import Sidebar from '@/components/Sidebar';
 import { AuthProvider } from '@/components/AuthProvider';
+import { LanguageProvider } from '@/components/LanguageProvider';
 import { UserHeaderBadge } from '@/components/UserHeaderBadge';
 
 export const metadata: Metadata = {
@@ -17,15 +18,17 @@ export default function RootLayout({
   return (
     <html lang="vi">
       <body className="bg-slate-50 text-slate-800 antialiased">
-        <AuthProvider>
-          <div className="flex min-h-screen">
-            <Sidebar />
-            <main className="flex-1 min-w-0 overflow-x-hidden">
-              <UserHeaderBadge />
-              {children}
-            </main>
-          </div>
-        </AuthProvider>
+        <LanguageProvider>
+          <AuthProvider>
+            <div className="flex min-h-screen">
+              <Sidebar />
+              <main className="flex-1 min-w-0 overflow-x-hidden">
+                <UserHeaderBadge />
+                {children}
+              </main>
+            </div>
+          </AuthProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

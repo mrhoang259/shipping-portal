@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useLanguage } from '@/components/LanguageProvider';
 import { supabase } from '@/lib/supabase';
 import {
   Truck,
@@ -116,9 +117,11 @@ function DonutChart({
 }: {
   items: Array<{ label: string; value: number; pct: number; color: string }>;
 }) {
+  const { locale } = useLanguage();
+  const isVi = locale === 'vi';
   const total = items.reduce((s, i) => s + i.value, 0);
   if (total <= 0) {
-    return <div className="text-xs text-slate-400 py-8 text-center">Chưa có dữ liệu</div>;
+    return <div className="text-xs text-slate-400 py-8 text-center">{isVi ? 'Chưa có dữ liệu' : 'No data available'}</div>;
   }
 
   let acc = 0;
@@ -163,6 +166,8 @@ function DonutChart({
 }
 
 export default function DashboardPage() {
+  const { locale } = useLanguage();
+  const isVi = locale === 'vi';
   const [loading, setLoading] = useState(true);
   const [summaryRows, setSummaryRows] = useState<SummaryRow[]>([]);
   const [lpRows, setLpRows] = useState<LoadPlanItem[]>([]);
@@ -217,7 +222,7 @@ export default function DashboardPage() {
     [summaryRows]
   );
 
-  // 1. Summary bảng ngang đầy đủ (Mùa | Buyer | Style Description | Màu sắc | Số lượng)
+  // 1. Summary bảng ngang đầy đủ (Mùa | Buyer | {isVi ? 'Mô tả mẫu hàng' : 'Style Description'} | Màu sắc | Số lượng)
   const summaryTable = useMemo(() => {
     const map = new Map<
       string,
@@ -327,7 +332,7 @@ export default function DashboardPage() {
     return { list, maxVal };
   }, [lpRows, shippedRows]);
 
-  // 4. Sản lượng theo SWED Month
+  // 4. {isVi ? 'Sản lượng theo tháng xuất hàng' : 'Volume by SWED Month'}
   const getLpDate = (r: LoadPlanItem) =>
     extractDateOnly(r.exit_factory) ||
     extractDateOnly(r.exit_factory_date) ||
@@ -480,7 +485,7 @@ export default function DashboardPage() {
     return list.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
   }, [openRows, plRows]);
 
-  // 7. Shipment cần chú ý: Mặc định hiển thị 3 ngày tiếp theo tính từ hôm nay; chọn ngày thì lọc theo ngày đó
+  // 7. {isVi ? 'Lô hàng cần chú ý' : 'Upcoming Shipments'}: Mặc định hiển thị 3 ngày tiếp theo tính từ hôm nay; chọn ngày thì lọc theo ngày đó
 
   const next3Dates = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
@@ -519,9 +524,9 @@ export default function DashboardPage() {
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-xs font-medium text-slate-500">Dashboard / Tổng quan</p>
+            <p className="text-xs font-medium text-slate-500">{isVi ? 'Bảng điều khiển / Tổng quan' : 'Dashboard / Overview'}</p>
             <h1 className="text-xl font-bold text-slate-900">
-              WSV Shipping Portal - Dashboard Tổng quan
+              {isVi ? 'Cổng Xuất Nhập Khẩu WSV - Tổng quan' : 'WSV Shipping Portal - Overview Dashboard'}
             </h1>
           </div>
           <div className="flex items-center gap-2">
@@ -539,7 +544,7 @@ export default function DashboardPage() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              Làm mới
+              {isVi ? 'Làm mới' : 'Refresh'}
             </button>
           </div>
         </div>
@@ -557,7 +562,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <ClipboardList className="w-4 h-4 text-blue-600" />
-                <h2 className="text-sm font-semibold text-slate-900">Summary</h2>
+                <h2 className="text-sm font-semibold text-slate-900">{isVi ? 'Tổng hợp đơn hàng' : 'Orders Summary'}</h2>
               </div>
               <span className="text-xs font-semibold text-slate-700">
                 {openRows.length.toLocaleString()} PO • {totalOpenQty.toLocaleString()} Pairs
@@ -567,11 +572,11 @@ export default function DashboardPage() {
               <table className="w-full text-[11px] border-collapse">
                 <thead className="sticky top-0 bg-slate-50 text-slate-600 z-10">
                   <tr>
-                    <th className="px-2 py-1.5 text-left font-semibold whitespace-nowrap">Mùa</th>
-                    <th className="px-2 py-1.5 text-left font-semibold whitespace-nowrap">Buyer</th>
-                    <th className="px-2 py-1.5 text-left font-semibold whitespace-nowrap">PO Category</th>
+                    <th className="px-2 py-1.5 text-left font-semibold whitespace-nowrap">{isVi ? 'Mùa' : 'Season'}</th>
+                    <th className="px-2 py-1.5 text-left font-semibold whitespace-nowrap">{isVi ? 'Khách hàng' : 'Buyer'}</th>
+                    <th className="px-2 py-1.5 text-left font-semibold whitespace-nowrap">{isVi ? 'Phân loại đơn' : 'PO Category'}</th>
                     <th className="px-2 py-1.5 text-left font-semibold whitespace-nowrap">
-                      Style Description
+                      {isVi ? 'Mô tả mẫu hàng' : 'Style Description'}
                     </th>
                     <th className="px-2 py-1.5 text-left font-semibold whitespace-nowrap">
                       Màu sắc
@@ -616,7 +621,7 @@ export default function DashboardPage() {
               </table>
             </div>
             <p className="mt-2 text-[11px] text-slate-500">
-              {summaryTable.length} dòng nhóm • {missingInvoiceCount} PO thiếu Invoice
+              {isVi ? `${summaryTable.length} nhóm hàng • ${missingInvoiceCount} PO thiếu hóa đơn` : `${summaryTable.length} groups • ${missingInvoiceCount} POs missing Invoice`}
             </p>
           </div>
 
@@ -626,7 +631,7 @@ export default function DashboardPage() {
               <div className="flex items-center gap-2">
                 <PieChartIcon className="w-4 h-4 text-indigo-600" />
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Tỷ trọng {pieMode === 'buyer' ? 'Khách hàng' : 'Màu sắc'}
+                  {isVi ? `Tỷ trọng ${pieMode === 'buyer' ? 'khách hàng' : 'màu sắc'}` : `Share by ${pieMode === 'buyer' ? 'Buyer' : 'Color'}`}
                 </h2>
               </div>
               <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px]">
@@ -663,10 +668,10 @@ export default function DashboardPage() {
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-2">
                   <Truck className="w-4 h-4 text-emerald-600" />
-                  <h2 className="text-sm font-semibold text-slate-900">Orders Shipped</h2>
+                  <h2 className="text-sm font-semibold text-slate-900">{isVi ? 'Đơn hàng đã xuất' : 'Orders Shipped'}</h2>
                 </div>
                 <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                  {weeklyShipped.list.length} tuần
+                  {weeklyShipped.list.length} {isVi ? 'tuần' : 'wks'}
                 </span>
               </div>
               <div className="flex items-baseline gap-2">
@@ -682,7 +687,7 @@ export default function DashboardPage() {
             <div className="mt-3 pt-2 border-t border-slate-100">
               {weeklyShipped.list.length === 0 ? (
                 <div className="text-xs text-slate-400 text-center py-4">
-                  Chưa có dữ liệu tuần gần nhất
+                  {isVi ? 'Chưa có dữ liệu tuần gần nhất' : 'No recent weekly data'}
                 </div>
               ) : (
                 <div className="h-24 flex items-end justify-around gap-2">
@@ -709,20 +714,20 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Hàng 2: Cột trái 1/2 gồm 3 khung xếp dọc | Cột phải 1/2 là Shipment cần chú ý cao bằng 3 khung trái */}
+        {/* Hàng 2: Cột trái 1/2 gồm 3 khung xếp dọc | Cột phải 1/2 là {isVi ? 'Lô hàng cần chú ý' : 'Upcoming Shipments'} cao bằng 3 khung trái */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
           {/* Cột trái (1/2): Hàng trên chia đôi (SWED Month + Cảnh báo), hàng dưới là Phân bổ Destination & Shipment Method */}
           <div className="lg:col-span-6 flex flex-col gap-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-              {/* 1. Sản lượng theo SWED Month */}
+              {/* 1. {isVi ? 'Sản lượng theo tháng xuất hàng' : 'Volume by SWED Month'} */}
               <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between min-w-0">
                 <h2 className="text-sm font-semibold text-slate-900 mb-3 truncate">
-                  Sản lượng theo SWED Month
+                  {isVi ? 'Sản lượng theo tháng xuất hàng' : 'Volume by SWED Month'}
                 </h2>
                 <div className="h-40 flex items-end justify-around gap-1.5 px-1">
                   {swedChart.list.length === 0 ? (
                     <div className="text-xs text-slate-400 self-center">
-                      Chưa có dữ liệu SWED Month
+                      {isVi ? 'Chưa có dữ liệu tháng xuất hàng' : 'No SWED Month data'}
                     </div>
                   ) : (
                     swedChart.list.map(([month, val]) => {
@@ -752,7 +757,7 @@ export default function DashboardPage() {
                 <div className="flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
                   <h2 className="text-sm font-semibold text-slate-900 truncate">
-                    Cảnh báo &amp; Cần xử lý nhanh
+                    {isVi ? 'Cảnh báo & Cần xử lý nhanh' : 'Alerts & Quick Actions'}
                   </h2>
                 </div>
 
@@ -760,7 +765,7 @@ export default function DashboardPage() {
                   {pendingShippedCount > 0 && (
                     <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200">
                       <span className="text-[11px] font-medium text-amber-900 leading-snug">
-                        {pendingShippedCount} PO đã Shipped trên LP chưa chuyển SS
+                        {isVi ? `${pendingShippedCount} PO đã xuất trên kế hoạch đóng hàng chưa đồng bộ` : `${pendingShippedCount} POs marked Shipped on Load Plan not synced to SS`}
                       </span>
                       <Link
                         href="/"
@@ -776,13 +781,13 @@ export default function DashboardPage() {
                   {mismatchList.length > 0 && (
                     <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-rose-50 border border-rose-200">
                       <span className="text-[11px] font-medium text-rose-900 leading-snug">
-                        {mismatchList.length} PO lệch SL giữa SS và Packing List
+                        {isVi ? `${mismatchList.length} PO lệch số lượng giữa tổng hợp và phiếu đóng gói` : `${mismatchList.length} POs with quantity mismatch (SS vs PL)`}
                       </span>
                       <button
                         onClick={() => setShowMismatchModal(true)}
                         className="px-2 py-1 rounded-md bg-white border border-rose-300 text-rose-700 text-[11px] font-medium hover:bg-rose-100 whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        Xem &amp; Xử lý
+                        {isVi ? 'Xem & xử lý' : 'Review'}
                       </button>
                     </div>
                   )}
@@ -790,7 +795,7 @@ export default function DashboardPage() {
                   {missingInvoiceCount > 0 && (
                     <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200">
                       <span className="text-[11px] font-medium text-slate-700 leading-snug">
-                        {missingInvoiceCount} PO tháng {currentMonthLabel} thiếu Invoice
+                        {isVi ? `${missingInvoiceCount} PO tháng ${currentMonthLabel} thiếu hóa đơn` : `${missingInvoiceCount} POs in ${currentMonthLabel} missing Invoice`}
                       </span>
                       <Link
                         href="/"
@@ -805,14 +810,14 @@ export default function DashboardPage() {
                   {nexusDocsAlertList.length > 0 && (
                     <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-indigo-50 border border-indigo-200">
                       <span className="text-[11px] font-medium text-indigo-900 leading-snug">
-                        {nexusDocsAlertList.length} Invoice có Nexus docs upload chưa Active
+                        {isVi ? `${nexusDocsAlertList.length} hóa đơn chưa hoàn tất tải chứng từ Nexus` : `${nexusDocsAlertList.length} Invoices with Nexus docs upload not Active`}
                       </span>
                       <button
                         type="button"
                         onClick={() => setShowNexusDocsModal(true)}
                         className="px-2 py-1 rounded-md bg-white border border-indigo-300 text-indigo-700 text-[11px] font-medium hover:bg-indigo-100 whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        Xem &amp; Xử lý
+                        {isVi ? 'Xem & xử lý' : 'Review'}
                       </button>
                     </div>
                   )}
@@ -823,7 +828,7 @@ export default function DashboardPage() {
                     nexusDocsAlertList.length === 0 && (
                       <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
                         <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        Không có cảnh báo nào cần xử lý.
+                        {isVi ? 'Không có cảnh báo nào cần xử lý.' : 'No alerts requiring action.'}
                       </div>
                     )}
                 </div>
@@ -834,14 +839,14 @@ export default function DashboardPage() {
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
               <div className="flex items-center justify-between gap-2 mb-4">
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Phân bổ Destination &amp; Shipment Method
+                  {isVi ? 'Phân bổ điểm đến & phương thức vận chuyển' : 'Destination & Shipment Method Distribution'}
                 </h2>
                 <select
                   value={distMonth}
                   onChange={(e) => setDistMonth(e.target.value)}
                   className="text-xs font-medium border border-slate-300 rounded-md px-2 py-1 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
                 >
-                  <option value="ALL">Tất cả các tháng</option>
+                  <option value="ALL">{isVi ? 'Tất cả các tháng' : 'All months'}</option>
                   {swedMonthsAvailable.map((m) => (
                     <option key={m} value={m}>
                       {m}
@@ -851,9 +856,9 @@ export default function DashboardPage() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <p className="text-[11px] font-semibold text-slate-500 uppercase">Destination</p>
+                  <p className="text-[11px] font-semibold text-slate-500 uppercase">{isVi ? 'Điểm đến' : 'Destination'}</p>
                   {destAndMethod.destinations.length === 0 ? (
-                    <p className="text-xs text-slate-400">Chưa có dữ liệu</p>
+                    <p className="text-xs text-slate-400">{isVi ? 'Chưa có dữ liệu' : 'No data available'}</p>
                   ) : (
                     destAndMethod.destinations.map((d) => (
                       <div key={d.label} className="space-y-1">
@@ -876,7 +881,7 @@ export default function DashboardPage() {
                     Shipment Method
                   </p>
                   {destAndMethod.methods.length === 0 ? (
-                    <p className="text-xs text-slate-400">Chưa có dữ liệu</p>
+                    <p className="text-xs text-slate-400">{isVi ? 'Chưa có dữ liệu' : 'No data available'}</p>
                   ) : (
                     destAndMethod.methods.map((m) => (
                       <div key={m.label} className="space-y-1">
@@ -897,17 +902,17 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
-          {/* Cột phải (1/2): Shipment cần chú ý cao bằng 3 khung trái */}
+          {/* Cột phải (1/2): {isVi ? 'Lô hàng cần chú ý' : 'Upcoming Shipments'} cao bằng 3 khung trái */}
           <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col min-h-0">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">Shipment cần chú ý</h2>
+                <h2 className="text-sm font-semibold text-slate-900">{isVi ? 'Lô hàng cần chú ý' : 'Upcoming Shipments'}</h2>
                 <p className="text-[11px] text-slate-500">
                   {selectedDate
-                    ? `Đang lọc theo ngày: ${selectedDate}`
+                    ? isVi ? `Đang lọc theo ngày: ${selectedDate}` : `Filtered by date: ${selectedDate}`
                     : next3Dates.length > 0
-                    ? 'Hiển thị 3 ngày gần nhất'
-                    : 'Chưa có ngày xuất trong Load Plan'}
+                    ? isVi ? 'Hiển thị 3 ngày gần nhất' : 'Showing next 3 dates'
+                    : isVi ? 'Chưa có ngày xuất trong kế hoạch đóng hàng' : 'No exit dates in Load Plan'}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -925,7 +930,7 @@ export default function DashboardPage() {
                     title="Xóa lọc ngày"
                   >
                     <X className="w-3 h-3" />
-                    Clear
+                    {isVi ? 'Xóa lọc' : 'Clear'}
                   </button>
                 )}
               </div>
@@ -947,7 +952,7 @@ export default function DashboardPage() {
                     <th className="px-2.5 py-2 text-right font-semibold whitespace-nowrap">
                       Quantity
                     </th>
-                    <th className="px-2.5 py-2 text-right font-semibold whitespace-nowrap">CTNS</th>
+                    <th className="px-2.5 py-2 text-right font-semibold whitespace-nowrap">{isVi ? 'Số thùng' : 'CTNS'}</th>
                     <th className="px-2.5 py-2 text-center font-semibold whitespace-nowrap">
                       Exit Factory
                     </th>
@@ -1049,7 +1054,7 @@ export default function DashboardPage() {
                 href="/load-plan"
                 className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700"
               >
-                Mở Load Plan
+                {isVi ? 'Mở kế hoạch đóng hàng' : 'Open Load Plan'}
               </Link>
               <button
                 type="button"
@@ -1075,7 +1080,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Danh sách PO lệch SL giữa Shipping Summary &amp; Packing List
+                  {isVi ? 'Danh sách PO lệch số lượng giữa Tổng hợp đơn hàng & Phiếu đóng gói' : 'POs with Quantity Mismatch (Shipping Summary vs Packing List)'}
                 </h3>
                 <p className="text-[11px] text-slate-500">
                   Tổng cộng: {mismatchList.length} PO cần kiểm tra đối chiếu
@@ -1097,8 +1102,8 @@ export default function DashboardPage() {
                 <table className="w-full text-xs border-collapse">
                   <thead className="sticky top-0 bg-slate-50 text-slate-600">
                     <tr>
-                      <th className="px-2.5 py-2 text-left font-semibold">Factory PO</th>
-                      <th className="px-2.5 py-2 text-left font-semibold">PO Number</th>
+                      <th className="px-2.5 py-2 text-left font-semibold">{isVi ? 'Mã đơn nhà máy' : 'Factory PO'}</th>
+                      <th className="px-2.5 py-2 text-left font-semibold">{isVi ? 'Mã đơn hàng' : 'PO Number'}</th>
                       <th className="px-2.5 py-2 text-right font-semibold">SL (SS)</th>
                       <th className="px-2.5 py-2 text-right font-semibold">SL (PL)</th>
                       <th className="px-2.5 py-2 text-right font-semibold">Chênh lệch</th>
@@ -1124,7 +1129,7 @@ export default function DashboardPage() {
                             href="/packing-list"
                             className="inline-flex items-center px-2 py-1 rounded bg-slate-900 text-white text-[11px] font-medium hover:bg-slate-800"
                           >
-                            Mở PL
+                            {isVi ? 'Mở phiếu đóng gói' : 'Open PL'}
                           </Link>
                         </td>
                       </tr>
@@ -1156,7 +1161,7 @@ export default function DashboardPage() {
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Danh sách PO lệch SL giữa Shipping Summary &amp; Packing List
+                  {isVi ? 'Danh sách PO lệch số lượng giữa Tổng hợp đơn hàng & Phiếu đóng gói' : 'POs with Quantity Mismatch (Shipping Summary vs Packing List)'}
                 </h3>
                 <p className="text-[11px] text-slate-500">
                   Tổng cộng: {mismatchList.length} PO cần kiểm tra đối chiếu
@@ -1178,8 +1183,8 @@ export default function DashboardPage() {
                 <table className="w-full text-xs border-collapse">
                   <thead className="sticky top-0 bg-slate-50 text-slate-600">
                     <tr>
-                      <th className="px-2.5 py-2 text-left font-semibold">Factory PO</th>
-                      <th className="px-2.5 py-2 text-left font-semibold">PO Number</th>
+                      <th className="px-2.5 py-2 text-left font-semibold">{isVi ? 'Mã đơn nhà máy' : 'Factory PO'}</th>
+                      <th className="px-2.5 py-2 text-left font-semibold">{isVi ? 'Mã đơn hàng' : 'PO Number'}</th>
                       <th className="px-2.5 py-2 text-right font-semibold">SL (SS)</th>
                       <th className="px-2.5 py-2 text-right font-semibold">SL (PL)</th>
                       <th className="px-2.5 py-2 text-right font-semibold">Chênh lệch</th>
@@ -1205,7 +1210,7 @@ export default function DashboardPage() {
                             href="/packing-list"
                             className="inline-flex items-center px-2 py-1 rounded bg-slate-900 text-white text-[11px] font-medium hover:bg-slate-800"
                           >
-                            Mở PL
+                            {isVi ? 'Mở phiếu đóng gói' : 'Open PL'}
                           </Link>
                         </td>
                       </tr>

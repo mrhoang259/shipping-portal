@@ -12,15 +12,16 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
+import { useLanguage } from '@/components/LanguageProvider';
 import { supabase } from '@/lib/supabase';
 
 export function UserHeaderBadge() {
   const pathname = usePathname();
   const router = useRouter();
   const { userId, profile, loading, signOut } = useAuth();
+  const { locale, setLocale } = useLanguage();
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [lang, setLang] = useState<'vi' | 'en'>('vi');
   const [showPwdModal, setShowPwdModal] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -28,17 +29,6 @@ export function UserHeaderBadge() {
   const [pwdMsg, setPwdMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('wsv_lang');
-      if (saved === 'en' || saved === 'vi') {
-        setLang(saved);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -68,26 +58,20 @@ export function UserHeaderBadge() {
     return null;
   }
 
+  const isVi = locale === 'vi';
   const displayName =
     profile?.full_name ||
     profile?.email?.split('@')[0] ||
-    (loading ? 'Đang tải...' : 'User');
-  const deptLabel = profile?.department_code || (loading ? '...' : 'chưa gán phòng ban');
+    (loading ? (isVi ? 'Đang tải...' : 'Loading...') : isVi ? 'Người dùng' : 'User');
+  const deptLabel =
+    profile?.department_code ||
+    (loading ? '...' : isVi ? 'Chưa gán phòng ban' : 'Unassigned');
   const emailLabel = profile?.email || '';
 
   const isAdmin =
     emailLabel.toLowerCase() === 'admin@sungshinvn.com' ||
     String(profile?.department_code || '').trim().toUpperCase() === 'ADMIN' ||
     Boolean((profile?.permissions as Record<string, Record<string, boolean>> | null)?.admin_users?.edit);
-
-  const handleSelectLang = (next: 'vi' | 'en') => {
-    setLang(next);
-    try {
-      localStorage.setItem('wsv_lang', next);
-    } catch {
-      // ignore
-    }
-  };
 
   const handleOpenPwdModal = () => {
     setMenuOpen(false);
@@ -102,11 +86,19 @@ export function UserHeaderBadge() {
     setPwdMsg(null);
 
     if (newPassword.trim().length < 6) {
-      setPwdMsg({ type: 'err', text: 'Mật khẩu mới phải từ 6 ký tự trở lên.' });
+      setPwdMsg({
+        type: 'err',
+        text: isVi
+          ? 'Mật khẩu mới phải từ 6 ký tự trở lên.'
+          : 'New password must be at least 6 characters.',
+      });
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPwdMsg({ type: 'err', text: 'Mật khẩu xác nhận không khớp.' });
+      setPwdMsg({
+        type: 'err',
+        text: isVi ? 'Mật khẩu xác nhận không khớp.' : 'Passwords do not match.',
+      });
       return;
     }
 
@@ -115,11 +107,17 @@ export function UserHeaderBadge() {
     setPwdSaving(false);
 
     if (error) {
-      setPwdMsg({ type: 'err', text: `Lỗi đổi mật khẩu: ${error.message}` });
+      setPwdMsg({
+        type: 'err',
+        text: isVi ? `Lỗi đổi mật khẩu: ${error.message}` : `Password update failed: ${error.message}`,
+      });
       return;
     }
 
-    setPwdMsg({ type: 'ok', text: 'Đã đổi mật khẩu thành công!' });
+    setPwdMsg({
+      type: 'ok',
+      text: isVi ? 'Đã đổi mật khẩu thành công!' : 'Password updated successfully!',
+    });
     setTimeout(() => {
       setShowPwdModal(false);
     }, 900);
@@ -133,7 +131,7 @@ export function UserHeaderBadge() {
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
             className="flex items-center gap-2 text-right hover:bg-slate-50 rounded-lg px-2 py-1 transition"
-            title="Tài khoản"
+            title={isVi ? 'Tài khoản' : 'Account'}
           >
             <div className="leading-tight hidden sm:block">
               <div className="text-xs font-semibold text-slate-800">{displayName}</div>
@@ -145,18 +143,16 @@ export function UserHeaderBadge() {
 
           {menuOpen && (
             <div className="absolute right-0 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white shadow-lg py-1.5 z-50 text-xs">
-              {/* Profile summary */}
               <div className="px-3 py-2 border-b border-slate-100">
                 <div className="font-semibold text-slate-800 truncate">{displayName}</div>
                 {emailLabel && (
                   <div className="text-[11px] text-slate-500 truncate">{emailLabel}</div>
                 )}
                 <div className="mt-1 inline-block px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-medium">
-                  Phòng ban: {deptLabel}
+                  {isVi ? 'Phòng ban' : 'Department'}: {deptLabel}
                 </div>
               </div>
 
-              {/* Admin link (only for admin) */}
               {isAdmin && (
                 <button
                   type="button"
@@ -167,32 +163,30 @@ export function UserHeaderBadge() {
                   className="w-full px-3 py-2 flex items-center gap-2 text-slate-700 hover:bg-slate-50 transition"
                 >
                   <ShieldCheck className="w-4 h-4 text-blue-600" />
-                  <span>Quản trị User & Phân quyền</span>
+                  <span>{isVi ? 'Quản trị người dùng & Phân quyền' : 'User Management & Permissions'}</span>
                 </button>
               )}
 
-              {/* Change password */}
               <button
                 type="button"
                 onClick={handleOpenPwdModal}
                 className="w-full px-3 py-2 flex items-center gap-2 text-slate-700 hover:bg-slate-50 transition"
               >
                 <KeyRound className="w-4 h-4 text-amber-600" />
-                <span>Đổi mật khẩu</span>
+                <span>{isVi ? 'Đổi mật khẩu' : 'Change Password'}</span>
               </button>
 
-              {/* Language switcher */}
               <div className="px-3 py-2 border-t border-b border-slate-100 my-1">
                 <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mb-1.5">
                   <Globe className="w-3.5 h-3.5" />
-                  <span>Ngôn ngữ</span>
+                  <span>{isVi ? 'Ngôn ngữ' : 'Language'}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
-                    onClick={() => handleSelectLang('vi')}
+                    onClick={() => setLocale('vi')}
                     className={`px-2 py-1 rounded-md text-[11px] font-medium border transition ${
-                      lang === 'vi'
+                      isVi
                         ? 'bg-blue-50 border-blue-300 text-blue-700'
                         : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
@@ -201,9 +195,9 @@ export function UserHeaderBadge() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleSelectLang('en')}
+                    onClick={() => setLocale('en')}
                     className={`px-2 py-1 rounded-md text-[11px] font-medium border transition ${
-                      lang === 'en'
+                      !isVi
                         ? 'bg-blue-50 border-blue-300 text-blue-700'
                         : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
@@ -213,7 +207,6 @@ export function UserHeaderBadge() {
                 </div>
               </div>
 
-              {/* Logout */}
               <button
                 type="button"
                 onClick={() => {
@@ -223,19 +216,20 @@ export function UserHeaderBadge() {
                 className="w-full px-3 py-2 flex items-center gap-2 text-red-600 hover:bg-red-50 transition font-medium"
               >
                 <LogOut className="w-4 h-4" />
-                <span>Đăng xuất</span>
+                <span>{isVi ? 'Đăng xuất' : 'Sign Out'}</span>
               </button>
             </div>
           )}
         </div>
       </header>
 
-      {/* Change password modal */}
       {showPwdModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-sm p-5 space-y-3">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-              <h2 className="text-sm font-bold text-slate-800">Đổi mật khẩu</h2>
+              <h2 className="text-sm font-bold text-slate-800">
+                {isVi ? 'Đổi mật khẩu' : 'Change Password'}
+              </h2>
               <button
                 type="button"
                 onClick={() => setShowPwdModal(false)}
@@ -260,27 +254,27 @@ export function UserHeaderBadge() {
             <form onSubmit={handleSubmitPassword} className="space-y-3 text-xs">
               <div>
                 <label className="block font-medium text-slate-700 mb-1">
-                  Mật khẩu mới (tối thiểu 6 ký tự)
+                  {isVi ? 'Mật khẩu mới (tối thiểu 6 ký tự)' : 'New password (min. 6 characters)'}
                 </label>
                 <input
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                  placeholder="Nhập mật khẩu mới"
+                  placeholder={isVi ? 'Nhập mật khẩu mới' : 'Enter new password'}
                   required
                 />
               </div>
               <div>
                 <label className="block font-medium text-slate-700 mb-1">
-                  Xác nhận mật khẩu mới
+                  {isVi ? 'Xác nhận mật khẩu mới' : 'Confirm new password'}
                 </label>
                 <input
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                  placeholder="Nhập lại mật khẩu mới"
+                  placeholder={isVi ? 'Nhập lại mật khẩu mới' : 'Re-enter new password'}
                   required
                 />
               </div>
@@ -290,14 +284,16 @@ export function UserHeaderBadge() {
                   onClick={() => setShowPwdModal(false)}
                   className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
                 >
-                  Hủy
+                  {isVi ? 'Hủy' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
                   disabled={pwdSaving}
                   className="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:opacity-60"
                 >
-                  {pwdSaving ? 'Đang lưu...' : 'Lưu mật khẩu'}
+                  {pwdSaving
+                    ? isVi ? 'Đang lưu...' : 'Saving...'
+                    : isVi ? 'Lưu mật khẩu' : 'Save Password'}
                 </button>
               </div>
             </form>

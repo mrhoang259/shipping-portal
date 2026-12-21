@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useLanguage } from '@/components/LanguageProvider';
 import { useAuth } from '@/components/AuthProvider';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -307,6 +308,8 @@ function EirTemplatePreview({
   templateTitle: string;
   onClose: () => void;
 }) {
+  const { locale } = useLanguage();
+  const isVi = locale === 'vi';
   const equipParts = (report.equipment_no_seal || '').split(' | ');
   const equipSealText = equipParts.filter(Boolean).join(' / ') || '—';
 
@@ -323,13 +326,13 @@ function EirTemplatePreview({
               onClick={() => window.print()}
               className="px-3 py-1.5 rounded-lg bg-[#365F91] hover:bg-[#2b4d77] text-white text-xs font-semibold inline-flex items-center gap-1"
             >
-              <Printer className="w-4 h-4" /> In / Xuất PDF
+              <Printer className="w-4 h-4" /> {isVi ? 'In / Xuất PDF' : 'Print / Export PDF'}
             </button>
             <button
               onClick={onClose}
               className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50"
             >
-              Đóng
+              {isVi ? 'Đóng' : 'Close'}
             </button>
           </div>
         </div>
@@ -704,6 +707,8 @@ async function exportReportWithTemplate(rep: EquipmentReport): Promise<void> {
   URL.revokeObjectURL(url);
 }
 export default function EquipmentReportPage() {
+  const { locale } = useLanguage();
+  const isVi = locale === 'vi';
   const { hasPermission } = useAuth();
   const [lpRows, setLpRows] = useState<LoadPlanRow[]>([]);
   const [reports, setReports] = useState<EquipmentReport[]>([]);
@@ -754,9 +759,9 @@ export default function EquipmentReportPage() {
       setTemplateFileName(file.name);
       localStorage.setItem('eir_template_config_v1', JSON.stringify({ title: foundTitle, fileName: file.name, updatedAt: new Date().toISOString() }));
       localStorage.setItem('eir_template_file_v1', arrayBufferToBase64(buf));
-      showToast('ok', 'Đã cập nhật template từ file "' + file.name + '"');
+      showToast('ok', isVi ? `Đã cập nhật mẫu biểu từ tệp "${file.name}"` : `Template updated from "${file.name}"`);
     } catch {
-      showToast('err', 'Không thể đọc file Excel template.');
+      showToast('err', isVi ? 'Không thể đọc tệp Excel mẫu biểu.' : 'Failed to read Excel template file.');
     } finally {
       e.target.value = '';
     }
@@ -868,7 +873,7 @@ export default function EquipmentReportPage() {
     setLookupError('');
     setLookupMatch(null);
     if (!q) {
-      setLookupError('Vui lòng nhập số Invoice đầy đủ hoặc 4 số cuối.');
+      setLookupError(isVi ? 'Vui lòng nhập số hóa đơn đầy đủ hoặc 4 số cuối.' : 'Please enter the full Invoice No. or last 4 digits.');
       return;
     }
     const allByInv = new Map<string, LoadPlanRow[]>();
@@ -887,7 +892,7 @@ export default function EquipmentReportPage() {
       }
     }
     if (!foundInv) {
-      setLookupError(`Không tìm thấy lô hàng nào khớp với "${lookupQuery}".`);
+      setLookupError(isVi ? `Không tìm thấy lô hàng nào khớp với "${lookupQuery}".` : `No shipment found matching "${lookupQuery}".`);
       return;
     }
     setLookupMatch({ invoice: foundInv, rows: allByInv.get(foundInv)! });
@@ -949,9 +954,9 @@ export default function EquipmentReportPage() {
   const handleExportExcel = async (rep: EquipmentReport) => {
     try {
       await exportReportWithTemplate(rep);
-      showToast('ok', 'Đã xuất file Excel theo template gốc: EIR_' + rep.invoice_no + '.xlsx');
+      showToast('ok', isVi ? `Đã xuất tệp Excel: EIR_${rep.invoice_no}.xlsx` : `Exported Excel file: EIR_${rep.invoice_no}.xlsx`);
     } catch (err: any) {
-      showToast('err', err?.message || 'Lỗi xuất file Excel template.');
+      showToast('err', err?.message || (isVi ? 'Lỗi xuất tệp Excel.' : 'Failed to export Excel template.'));
     }
   };
 
@@ -970,7 +975,7 @@ export default function EquipmentReportPage() {
       .single();
     setSaving(false);
     if (error) {
-      showToast('err', `Lỗi lưu báo cáo: ${error.message}`);
+      showToast('err', isVi ? `Lỗi lưu báo cáo: ${error.message}` : `Failed to save report: ${error.message}`);
       return;
     }
     const saved = data as EquipmentReport;
@@ -981,7 +986,7 @@ export default function EquipmentReportPage() {
     });
     setIsDirty(false);
     setEditingReport(saved);
-    showToast('ok', targetStatus === 'Completed' ? 'Đã hoàn thành báo cáo EIR!' : 'Đã lưu nháp EIR!');
+    showToast('ok', targetStatus === 'Completed' ? (isVi ? 'Đã hoàn thành báo cáo EIR!' : 'EIR report completed!') : (isVi ? 'Đã lưu bản nháp EIR!' : 'EIR draft saved!'));
   };
 
   const handleToggleLock = async (rep: EquipmentReport) => {
@@ -991,32 +996,32 @@ export default function EquipmentReportPage() {
       .update({ is_locked: nextLock })
       .eq('invoice_no', rep.invoice_no);
     if (error) {
-      showToast('err', `Lỗi khóa: ${error.message}`);
+      showToast('err', isVi ? `Lỗi khóa báo cáo: ${error.message}` : `Failed to update lock: ${error.message}`);
       return;
     }
     setReports((prev) => prev.map((r) => (r.invoice_no === rep.invoice_no ? { ...r, is_locked: nextLock } : r)));
-    showToast('ok', nextLock ? 'Đã khóa báo cáo!' : 'Đã mở khóa báo cáo!');
+    showToast('ok', nextLock ? (isVi ? 'Đã khóa báo cáo!' : 'Report locked!') : (isVi ? 'Đã mở khóa báo cáo!' : 'Report unlocked!'));
   };
 
   const handleDelete = async (rep: EquipmentReport) => {
     if (rep.is_locked) {
-      showToast('err', 'Báo cáo đang khóa, vui lòng mở khóa trước khi xóa.');
+      showToast('err', isVi ? 'Báo cáo đang khóa, vui lòng mở khóa trước khi xóa.' : 'Report is locked. Please unlock before deleting.');
       return;
     }
-    if (!confirm(`Xóa báo cáo EIR của Invoice ${rep.invoice_no}?`)) return;
+    if (!confirm(isVi ? `Xóa báo cáo EIR của hóa đơn ${rep.invoice_no}?` : `Delete EIR report for Invoice ${rep.invoice_no}?`)) return;
     const { error } = await supabase.from('equipment_reports').delete().eq('invoice_no', rep.invoice_no);
     if (error) {
-      showToast('err', `Lỗi xóa: ${error.message}`);
+      showToast('err', isVi ? `Lỗi xóa báo cáo: ${error.message}` : `Failed to delete report: ${error.message}`);
       return;
     }
     setReports((prev) => prev.filter((r) => r.invoice_no !== rep.invoice_no));
-    showToast('ok', 'Đã xóa báo cáo.');
+    showToast('ok', isVi ? 'Đã xóa báo cáo.' : 'Report deleted.');
   };
 
   const handleCopyLink = (rep: EquipmentReport) => {
     const url = `${window.location.origin}/equipment-inspection?invoice=${encodeURIComponent(rep.invoice_no)}`;
     navigator.clipboard?.writeText(url);
-    showToast('ok', `Đã copy link báo cáo ${rep.invoice_no}`);
+    showToast('ok', isVi ? `Đã sao chép đường dẫn báo cáo ${rep.invoice_no}` : `Copied link for report ${rep.invoice_no}`);
   };
 
   const updatePhotoSlot = async (groupId: string, slotIdx: 0 | 1, file: File) => {
@@ -1029,9 +1034,9 @@ export default function EquipmentReportPage() {
         curr[slotIdx] = dataUrl;
         return { ...prev, photos: { ...prev.photos, [groupId]: curr } };
       });
-      showToast('ok', 'Đã chèn hình ảnh!');
+      showToast('ok', isVi ? 'Đã chèn hình ảnh!' : 'Photo uploaded!');
     } catch {
-      showToast('err', 'Không thể đọc file ảnh.');
+      showToast('err', isVi ? 'Không thể đọc tệp ảnh.' : 'Failed to read image file.');
     }
   };
 
@@ -1072,10 +1077,10 @@ export default function EquipmentReportPage() {
               </button>
               <div>
                 <h1 className="text-lg font-bold text-slate-900">
-                  Equipment Inspection Report — {editingReport.invoice_no}
+                  {isVi ? 'Báo cáo kiểm tra thiết bị (EIR)' : 'Equipment Inspection Report'} — {editingReport.invoice_no}
                 </h1>
                 <p className="text-xs text-slate-500">
-                  {editingReport.shipment_method} · Status:{' '}
+                  {editingReport.shipment_method} · {isVi ? 'Trạng thái' : 'Status'}:{' '}
                   <span className={editingReport.status === 'Completed' ? 'text-emerald-600 font-semibold' : 'text-amber-600 font-semibold'}>
                     {editingReport.status}
                   </span>
@@ -1084,13 +1089,13 @@ export default function EquipmentReportPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <button onClick={() => setPreviewReport(editingReport)} className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-medium inline-flex items-center gap-1.5 hover:bg-slate-50">
-                <Eye className="w-4 h-4" /> Preview
+                <Eye className="w-4 h-4" /> {isVi ? 'Xem trước' : 'Preview'}
               </button>
               <button disabled={saving || editingReport.is_locked} onClick={() => handleSaveReport('Draft')} className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-100 text-sm font-medium inline-flex items-center gap-1.5 disabled:opacity-50">
-                <Save className="w-4 h-4" /> Lưu nháp
+                <Save className="w-4 h-4" /> {isVi ? 'Lưu nháp' : 'Save Draft'}
               </button>
               <button disabled={saving || editingReport.is_locked} onClick={() => handleSaveReport('Completed')} className="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-medium inline-flex items-center gap-1.5 hover:bg-blue-700 disabled:opacity-50">
-                <CheckCircle2 className="w-4 h-4" /> Hoàn thành
+                <CheckCircle2 className="w-4 h-4" /> {isVi ? 'Hoàn thành' : 'Complete'}
               </button>
             </div>
           </div>
@@ -1395,18 +1400,40 @@ export default function EquipmentReportPage() {
                 </tr>
               </thead>
               <tbody>
-                {(editingReport.po_items || []).map((p, i) => (
+                {(editingReport.po_items || []).map((p, i) => {
+                  const invRows = lpRows.filter(
+                    (r) => String(r.invoice_no ?? r.invoice_number ?? '').trim().toUpperCase() === String(editingReport.invoice_no || '').trim().toUpperCase()
+                  );
+                  const matchedRow =
+                    invRows.find(
+                      (r) =>
+                        (p.factory_po && String(r.factory_po_number ?? r.factory_po ?? '').trim() === p.factory_po.trim()) ||
+                        (p.nexus_po && String(r.nexus_po ?? r.po_number ?? '').trim() === p.nexus_po.trim())
+                    ) || invRows[0];
+                  const resolvedBuyerItem =
+                    p.buyer_item ||
+                    String(
+                      (matchedRow as any)?.buyer_item_number ??
+                        (matchedRow as any)?.['Buyer Item Number'] ??
+                        (matchedRow as any)?.buyer_item ??
+                        (matchedRow as any)?.buyer_item_no ??
+                        (matchedRow as any)?.art_no ??
+                        (matchedRow as any)?.sku ??
+                        ''
+                    ).trim();
+                  return (
                   <tr key={i}>
                     <td className="border p-2 text-center">{i + 1}</td>
                     <td className="border p-2 font-medium">{p.factory_po}</td>
                     <td className="border p-2">{p.nexus_po}</td>
-                    <td className="border p-2">{p.buyer_item}</td>
+                    <td className="border p-2">{resolvedBuyerItem || '—'}</td>
                     <td className="border p-2 text-right">{p.quantity.toLocaleString('en-US')}</td>
                     <td className="border p-2 text-right">{p.ctns.toLocaleString('en-US')}</td>
                     <td className="border p-2">{p.customer_po || '—'}</td>
                     <td className="border p-2">{p.customer_buyer_item || '—'}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1493,8 +1520,8 @@ export default function EquipmentReportPage() {
         <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 className="text-xl font-bold text-slate-900">Equipment Inspection Overview (EIR)</h1>
-              <p className="text-xs text-slate-500">Load Plan hiện tại: <b>{currentLpMonth}</b></p>
+              <h1 className="text-xl font-bold text-slate-900">{isVi ? 'Tổng quan kiểm tra thiết bị (EIR)' : 'Equipment Inspection Overview (EIR)'}</h1>
+              <p className="text-xs text-slate-500">{isVi ? 'Kế hoạch đóng hàng hiện tại' : 'Current Load Plan'}: <b>{currentLpMonth}</b></p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {hasPermission('eir_template', 'edit') && (
@@ -1513,7 +1540,7 @@ export default function EquipmentReportPage() {
                 }}
                 className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-1.5"
               >
-                <Plus className="w-4 h-4" /> Tạo báo cáo mới
+                <Plus className="w-4 h-4" /> {isVi ? 'Tạo báo cáo mới' : 'New Report'}
               </button>
               )}
             </div>
@@ -1521,31 +1548,31 @@ export default function EquipmentReportPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50">
-              <div className="text-xs text-slate-500">Tổng số lô hàng</div>
+              <div className="text-xs text-slate-500">{isVi ? 'Tổng số lô hàng' : 'Total Shipments'}</div>
               <div className="text-2xl font-bold text-slate-900 mt-1">{kpi.total}</div>
               <div className="text-[11px] text-slate-500 mt-1">AIR, LCL & FCL</div>
             </div>
             <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50">
-              <div className="text-xs text-slate-500">Đã hoàn thành</div>
+              <div className="text-xs text-slate-500">{isVi ? 'Đã hoàn thành' : 'Completed'}</div>
               <div className="text-2xl font-bold text-emerald-600 mt-1">{kpi.completed}</div>
-              <div className="text-[11px] text-slate-500 mt-1">Báo cáo trạng thái Completed</div>
+              <div className="text-[11px] text-slate-500 mt-1">{isVi ? 'Báo cáo trạng thái hoàn tất' : 'Status: Completed'}</div>
             </div>
             <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50">
-              <div className="text-xs text-slate-500">Chưa hoàn thành</div>
+              <div className="text-xs text-slate-500">{isVi ? 'Chưa hoàn thành' : 'Pending'}</div>
               <div className="text-2xl font-bold text-amber-600 mt-1">{kpi.pending}</div>
-              <div className="text-[11px] text-slate-500 mt-1">{kpi.draft} Nháp · {kpi.notStarted} Chưa tạo</div>
+              <div className="text-[11px] text-slate-500 mt-1">{isVi ? `${kpi.draft} Nháp · ${kpi.notStarted} Chưa tạo` : `${kpi.draft} Draft · ${kpi.notStarted} Not Started`}</div>
             </div>
             <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50">
-              <div className="text-xs text-slate-500">Nhắc nhở Deadline</div>
+              <div className="text-xs text-slate-500">{isVi ? 'Nhắc nhở hạn xuất hàng' : 'Deadline Alerts'}</div>
               <div className="text-2xl font-bold text-red-600 mt-1">{kpi.deadlines.length}</div>
-              <div className="text-[11px] text-slate-500 mt-1">Lô sắp xuất trong ≤ 3 ngày</div>
+              <div className="text-[11px] text-slate-500 mt-1">{isVi ? 'Lô sắp xuất trong ≤ 3 ngày' : 'Exiting within ≤ 3 days'}</div>
             </div>
           </div>
 
           {kpi.deadlines.length > 0 && (
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 flex flex-wrap items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-              <span className="font-semibold">Deadline cần chú ý:</span>
+              <span className="font-semibold">{isVi ? 'Hạn xuất hàng cần chú ý:' : 'Upcoming Deadlines:'}</span>
               {kpi.deadlines.slice(0, 5).map((d) => (
                 <span key={d.invoice} className="px-2 py-0.5 rounded bg-white border border-amber-300 font-medium">
                   {d.invoice} ({d.method} · {d.date} · {d.status})
@@ -1558,7 +1585,7 @@ export default function EquipmentReportPage() {
         {/* All Reports List (NO THUMBNAILS) */}
         <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-bold text-slate-900">All Reports · {filteredReports.length}</h2>
+            <h2 className="text-base font-bold text-slate-900">{isVi ? 'Tất cả báo cáo' : 'All Reports'} · {filteredReports.length}</h2>
             <div className="flex flex-wrap items-center gap-2">
               {(['ALL', 'Completed', 'Draft', 'URGENT'] as const).map((f) => (
                 <button
@@ -1566,7 +1593,7 @@ export default function EquipmentReportPage() {
                   onClick={() => setStatusFilter(f)}
                   className={`px-3 py-1 rounded-lg text-xs font-semibold border ${statusFilter === f ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-300'}`}
                 >
-                  {f === 'ALL' ? 'Tất cả' : f === 'URGENT' ? 'Sắp / Quá hạn' : f}
+                  {f === 'ALL' ? (isVi ? 'Tất cả' : 'All') : f === 'URGENT' ? (isVi ? 'Sắp / Quá hạn' : 'Urgent') : f === 'Completed' ? (isVi ? 'Hoàn thành' : 'Completed') : (isVi ? 'Bản nháp' : 'Draft')}
                 </button>
               ))}
             </div>
@@ -1577,15 +1604,15 @@ export default function EquipmentReportPage() {
             <input
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search invoices No., TP#, Country, Container / Truck No. or Carton Qty"
+              placeholder={isVi ? 'Tìm theo số hóa đơn, TP#, quốc gia, số cont/xe hoặc số thùng' : 'Search Invoice No., TP#, Country, Container / Truck No. or Carton Qty'}
               className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:border-blue-500"
             />
           </div>
 
           {loading ? (
-            <div className="text-center py-8 text-sm text-slate-500">Đang tải dữ liệu...</div>
+            <div className="text-center py-8 text-sm text-slate-500">{isVi ? 'Đang tải dữ liệu...' : 'Loading data...'}</div>
           ) : filteredReports.length === 0 ? (
-            <div className="text-center py-8 text-sm text-slate-400">Chưa có báo cáo nào. Bấm &quot;Tạo báo cáo mới&quot; để bắt đầu.</div>
+            <div className="text-center py-8 text-sm text-slate-400">Chưa có báo cáo nào. Bấm &quot;{isVi ? 'Tạo báo cáo mới' : 'New Report'}&quot; để bắt đầu.</div>
           ) : (
             <div className="space-y-3">
               {filteredReports.map((rep) => (
@@ -1596,24 +1623,24 @@ export default function EquipmentReportPage() {
                     <span>Country <b className="text-slate-900">{rep.country || '—'}</b></span>
                     <span>{rep.equipment_type === 'Truck' ? 'Truck No.' : 'Container No.'} <b className="text-slate-900">{rep.equipment_type === 'Truck' ? (rep.trailer_no || '—') : ((rep.equipment_no_seal || '').split(' | ')[0] || '—')}</b></span>
                     <span>Carton Qty <b className="text-slate-900">{rep.carton_qty} Ctns</b></span>
-                    <span>Ngày BC <b className="text-slate-900">{rep.report_date || '—'}</b></span>
+                    <span>{isVi ? 'Ngày BC' : 'Report Date'} <b className="text-slate-900">{rep.report_date || '—'}</b></span>
                     <span className={`px-2 py-0.5 rounded-full font-semibold ${rep.status === 'Completed' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>
                       {rep.status}
                     </span>
-                    {rep.is_locked && <span className="text-amber-600 font-semibold inline-flex items-center gap-0.5"><Lock className="w-3 h-3" /> Locked</span>}
+                    {rep.is_locked && <span className="text-amber-600 font-semibold inline-flex items-center gap-0.5"><Lock className="w-3 h-3" /> {isVi ? 'Đã khóa' : 'Locked'}</span>}
                   </div>
 
                   <div className="mt-3 flex flex-wrap justify-end gap-2">
                     {rep.status === 'Completed' && (
                       <button onClick={() => handleCopyLink(rep)} className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1">
-                        <Link2 className="w-3.5 h-3.5" /> Copy Link
+                        <Link2 className="w-3.5 h-3.5" /> {isVi ? 'Sao chép link' : 'Copy Link'}
                       </button>
                     )}
                     <button onClick={() => { setIsDirty(false); setEditingReport(rep); }} className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50">
-                      Edit / View
+                      {isVi ? 'Xem / Sửa' : 'Edit / View'}
                     </button>
                     <button onClick={() => setPreviewReport(rep)} className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50 inline-flex items-center gap-1">
-                      <Eye className="w-3.5 h-3.5" /> Preview
+                      <Eye className="w-3.5 h-3.5" /> {isVi ? 'Xem trước' : 'Preview'}
                     </button>
                     <button
                       onClick={() => {
@@ -1627,7 +1654,7 @@ export default function EquipmentReportPage() {
                     {hasPermission('eir', 'lock') && (
                     <button onClick={() => handleToggleLock(rep)} className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50 inline-flex items-center gap-1">
                       {rep.is_locked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                      {rep.is_locked ? 'Unlock' : 'Lock'}
+                      {rep.is_locked ? (isVi ? 'Mở khóa' : 'Unlock') : (isVi ? 'Khóa' : 'Lock')}
                     </button>
                     )}
                     {hasPermission('eir', 'delete') && (
@@ -1648,7 +1675,7 @@ export default function EquipmentReportPage() {
         <div className="fixed inset-0 z-[1000] bg-black/40 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl max-w-2xl w-full p-5 space-y-4 shadow-xl">
             <div className="flex justify-between items-center">
-              <h3 className="text-base font-bold text-slate-900">Invoices Number</h3>
+              <h3 className="text-base font-bold text-slate-900">{isVi ? 'Tra cứu số hóa đơn' : 'Invoice Lookup'}</h3>
               <button onClick={() => setLookupOpen(false)} className="p-1 rounded hover:bg-slate-100"><X className="w-4 h-4" /></button>
             </div>
             <div className="flex gap-2">
@@ -1656,20 +1683,20 @@ export default function EquipmentReportPage() {
                 value={lookupQuery}
                 onChange={(e) => setLookupQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
-                placeholder="Nhập full (ON-WSV260001) hoặc 4 số cuối (0001)"
+                placeholder={isVi ? 'Nhập đầy đủ (ON-WSV260001) hoặc 4 số cuối (0001)' : 'Enter full Invoice No. (ON-WSV260001) or last 4 digits (0001)'}
                 className="flex-1 rounded-lg border-2 border-blue-500 px-3 py-2 text-base font-semibold focus:outline-none"
                 autoFocus
               />
               <button onClick={handleLookup} className="px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold">
-                Tìm kiếm
+                {isVi ? 'Tìm kiếm' : 'Search'}
               </button>
             </div>
-            <p className="text-xs text-slate-500">Format: ON-WSVyyxxxx / WSVyyxxxx hoặc 4 chữ số cuối (0001–9999).</p>
+            <p className="text-xs text-slate-500">{isVi ? 'Định dạng: ON-WSVyyxxxx / WSVyyxxxx hoặc 4 chữ số cuối (0001–9999).' : 'Format: ON-WSVyyxxxx / WSVyyxxxx or last 4 digits (0001–9999).'}</p>
             {lookupError && <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg p-2">{lookupError}</div>}
             {lookupMatch && (
               <div className="space-y-3">
                 <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg p-2.5 text-sm font-medium">
-                  Found Invoice {lookupMatch.invoice} · {lookupMatch.rows.length} detail rows
+                  {isVi ? `Tìm thấy hóa đơn ${lookupMatch.invoice} · ${lookupMatch.rows.length} dòng chi tiết` : `Found Invoice ${lookupMatch.invoice} · ${lookupMatch.rows.length} detail rows`}
                 </div>
                 <div className="grid grid-cols-4 gap-2 text-center">
                   <div className="border rounded-lg p-2">
@@ -1714,7 +1741,7 @@ export default function EquipmentReportPage() {
                   </table>
                 </div>
                 <button onClick={handleCreateOrOpenFromLookup} className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold">
-                  Open / Create Inspection Draft
+                  {isVi ? 'Mở / Tạo bản nháp kiểm tra' : 'Open / Create Inspection Draft'}
                 </button>
               </div>
             )}

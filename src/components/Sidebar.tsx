@@ -15,36 +15,39 @@ import {
   LayoutDashboard,
   Menu,
   X,
+  Globe,
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
+import { useLanguage } from '@/components/LanguageProvider';
 import type { ModuleKey } from '@/lib/permissions';
 
 interface NavModule {
   href: string;
-  label: string;
-  desc: string;
+  labelKey: string;
+  descVi: string;
+  descEn: string;
   icon: React.ComponentType<{ className?: string }>;
   moduleKey: ModuleKey;
 }
 
 const MODULES: NavModule[] = [
-  { href: '/dashboard', label: 'Dashboard', desc: 'Tổng quan', icon: LayoutDashboard, moduleKey: 'dashboard' },
-  { href: '/', label: 'Orders Summary', desc: 'Import & Shipping Summary', icon: FileSpreadsheet, moduleKey: 'orders_summary' },
-  { href: '/load-plan', label: 'Load Plan', desc: 'Kế hoạch đóng hàng', icon: Truck, moduleKey: 'load_plan' },
-  { href: '/packing-list', label: 'Packing List', desc: 'Tạo PL theo đơn hàng', icon: Package, moduleKey: 'packing_list' },
-  { href: '/shipping-docs', label: 'Shipping Documents', desc: 'Invoice & PL nhà máy', icon: Files, moduleKey: 'shipping_documents' },
-  { href: '/equipment-inspection', label: 'Equipment Inspection', desc: 'Kiểm tra phương tiện', icon: ClipboardCheck, moduleKey: 'eir' },
-  { href: '/delivery-note', label: 'Delivery Note', desc: 'Phiếu giao hàng', icon: FileText, moduleKey: 'delivery_note' },
-  { href: '/payment-tracking', label: 'Payment Tracking', desc: 'Theo dõi thanh toán', icon: CreditCard, moduleKey: 'payment_tracking' },
-  { href: '/admin/users', label: 'Quản trị User', desc: 'Phòng ban & phân quyền', icon: ShieldCheck, moduleKey: 'admin_users' },
+  { href: '/dashboard', labelKey: 'nav.dashboard', descVi: 'Tổng quan số liệu', descEn: 'Overview & metrics', icon: LayoutDashboard, moduleKey: 'dashboard' },
+  { href: '/', labelKey: 'nav.ordersSummary', descVi: 'Nhập & tổng hợp đơn hàng', descEn: 'Import & shipping summary', icon: FileSpreadsheet, moduleKey: 'orders_summary' },
+  { href: '/load-plan', labelKey: 'nav.loadPlan', descVi: 'Kế hoạch đóng hàng', descEn: 'Loading plan & reports', icon: Truck, moduleKey: 'load_plan' },
+  { href: '/packing-list', labelKey: 'nav.packingList', descVi: 'Tạo phiếu theo đơn hàng', descEn: 'Manage packing lists', icon: Package, moduleKey: 'packing_list' },
+  { href: '/shipping-docs', labelKey: 'nav.shippingDocs', descVi: 'Hóa đơn & phiếu đóng gói', descEn: 'Invoices & factory PLs', icon: Files, moduleKey: 'shipping_documents' },
+  { href: '/equipment-inspection', labelKey: 'nav.eir', descVi: 'Kiểm tra phương tiện', descEn: 'Container & truck check', icon: ClipboardCheck, moduleKey: 'eir' },
+  { href: '/delivery-note', labelKey: 'nav.deliveryNote', descVi: 'Phiếu giao hàng', descEn: 'Delivery notes & ASP', icon: FileText, moduleKey: 'delivery_note' },
+  { href: '/payment-tracking', labelKey: 'nav.paymentTracking', descVi: 'Theo dõi thanh toán', descEn: 'Payment status tracking', icon: CreditCard, moduleKey: 'payment_tracking' },
+  { href: '/admin/users', labelKey: 'nav.adminUsers', descVi: 'Phòng ban & phân quyền', descEn: 'Departments & RBAC', icon: ShieldCheck, moduleKey: 'admin_users' },
 ];
 
 export default function Sidebar() {
   const pathname = usePathname();
   const { loading, isAdmin, hasPermission } = useAuth();
+  const { locale, setLocale, t } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Tự động đóng menu khi chuyển trang trên điện thoại
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
@@ -63,14 +66,18 @@ export default function Sidebar() {
     <>
       <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
         <div>
-          <div className="text-base font-bold tracking-tight text-white">WSV Shipping Portal</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">8-Module Logistics Workspace</div>
+          <div className="text-base font-bold tracking-tight text-white">
+            {locale === 'vi' ? 'Cổng Xuất Nhập Khẩu WSV' : 'WSV Shipping Portal'}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">
+            {locale === 'vi' ? 'Hệ thống quản lý 8 phân hệ' : '8-Module Logistics Workspace'}
+          </div>
         </div>
         {isMobile && (
           <button
             onClick={() => setMobileOpen(false)}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
-            aria-label="Đóng menu"
+            aria-label={locale === 'vi' ? 'Đóng menu' : 'Close menu'}
           >
             <X className="w-5 h-5" />
           </button>
@@ -79,7 +86,7 @@ export default function Sidebar() {
 
       <nav className="flex-1 overflow-y-auto py-3 px-2.5 space-y-1">
         {loading ? (
-          <div className="px-3 py-2 text-xs text-slate-400">Đang tải menu...</div>
+          <div className="px-3 py-2 text-xs text-slate-400">{t('common.loading')}</div>
         ) : (
           visibleModules.map((m) => {
             const Icon = m.icon;
@@ -97,9 +104,9 @@ export default function Sidebar() {
               >
                 <Icon className="w-4 h-4 mt-0.5 shrink-0" />
                 <div className="min-w-0 leading-tight">
-                  <div className="font-medium truncate">{m.label}</div>
+                  <div className="font-medium truncate">{t(m.labelKey)}</div>
                   <div className={`text-[10px] truncate mt-0.5 ${active ? 'text-blue-100' : 'text-slate-400'}`}>
-                    {m.desc}
+                    {locale === 'vi' ? m.descVi : m.descEn}
                   </div>
                 </div>
               </Link>
@@ -108,24 +115,50 @@ export default function Sidebar() {
         )}
       </nav>
 
-      <div className="px-4 py-3 border-t border-slate-800 text-[11px] text-slate-400">
-        Next.js · Supabase · Vercel
+      <div className="px-4 py-3 border-t border-slate-800 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[11px] text-slate-400">
+            <Globe className="w-3.5 h-3.5" />
+            {locale === 'vi' ? 'Ngôn ngữ' : 'Language'}
+          </span>
+          <div className="inline-flex rounded-md bg-slate-800 p-0.5 border border-slate-700">
+            <button
+              type="button"
+              onClick={() => setLocale('vi')}
+              className={`px-2 py-0.5 text-[10px] font-semibold rounded transition ${
+                locale === 'vi' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              VI
+            </button>
+            <button
+              type="button"
+              onClick={() => setLocale('en')}
+              className={`px-2 py-0.5 text-[10px] font-semibold rounded transition ${
+                locale === 'en' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              EN
+            </button>
+          </div>
+        </div>
+        <div className="text-[11px] text-slate-500">
+          Next.js · Supabase · Vercel
+        </div>
       </div>
     </>
   );
 
   return (
     <>
-      {/* Nút mở menu trên điện thoại (< 768px) */}
       <button
         onClick={() => setMobileOpen(true)}
         className="md:hidden fixed top-3 left-3 z-40 p-2 rounded-lg bg-slate-900 text-white shadow-md border border-slate-700 hover:bg-slate-800"
-        aria-label="Mở menu"
+        aria-label={locale === 'vi' ? 'Mở menu' : 'Open menu'}
       >
         <Menu className="w-5 h-5" />
       </button>
 
-      {/* Drawer trên điện thoại (< 768px) */}
       {mobileOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex">
           <div
@@ -138,7 +171,6 @@ export default function Sidebar() {
         </div>
       )}
 
-      {/* Sidebar cố định trên máy tính (>= 768px) */}
       <aside className="hidden md:flex w-64 shrink-0 bg-slate-900 text-slate-100 flex-col min-h-screen border-r border-slate-800 sticky top-0 h-screen">
         {renderMenuContent(false)}
       </aside>

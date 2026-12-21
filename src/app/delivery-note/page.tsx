@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/AuthProvider';
+import { useLanguage } from '@/components/LanguageProvider';
 
 // ── Cấu hình Size theo đúng Delivery note (template).xlsx (cột E -> Y = 21 size) ──
 const SIZE_COLUMNS = [
@@ -213,6 +214,8 @@ function formatDateDisplay(iso: string): string {
 
 export default function DeliveryNotePage() {
   const { hasPermission, isAdmin, loading: authLoading } = useAuth();
+  const { locale } = useLanguage();
+  const isVi = locale === 'vi';
   const canView = isAdmin || hasPermission('delivery_note', 'view');
   const canCreate = isAdmin || hasPermission('delivery_note', 'create');
   const canEdit = isAdmin || hasPermission('delivery_note', 'edit');
@@ -1507,7 +1510,7 @@ export default function DeliveryNotePage() {
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-slate-900 flex items-center gap-2">
             <FileText className="w-6 h-6 text-blue-600" />
-            Delivery Note (Phiếu giao hàng)
+            {isVi ? 'Phiếu giao hàng' : 'Delivery Note'}
           </h1>
           <p className="text-xs md:text-sm text-slate-500 mt-0.5">
             Quản lý &amp; theo dõi giao hàng cho khách hàng ON &amp; ASP — Tổng SL đơn lấy từ Shipping Summary (SS)
@@ -1518,7 +1521,7 @@ export default function DeliveryNotePage() {
           className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Làm mới
+          {isVi ? 'Làm mới' : 'Refresh'}
         </button>
       </div>
 
@@ -1543,7 +1546,7 @@ export default function DeliveryNotePage() {
               : 'border-transparent text-slate-600 hover:text-slate-900'
           }`}
         >
-          <span>Theo dõi xuất hàng ASP</span>
+          <span>{isVi ? 'Theo dõi xuất hàng ASP' : 'ASP Shipment Tracking'}</span>
           <span className="px-2 py-0.5 text-[11px] rounded-full bg-blue-100 text-blue-700">
             {aspKpi.countAll} FPO
           </span>
@@ -1595,7 +1598,7 @@ export default function DeliveryNotePage() {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
                 >
                   <Search className="w-4 h-4" />
-                  Dò Invoice
+                  {isVi ? 'Tra cứu hóa đơn' : 'Lookup Invoice'}
                 </button>
 
                 <div className="flex items-center rounded-lg border border-slate-300 overflow-hidden text-xs font-semibold ml-1">
@@ -1626,14 +1629,14 @@ export default function DeliveryNotePage() {
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-600 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  Import file thực xuất ASP (.xlsx)
+                  {isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import ASP Shipment File (.xlsx)'}
                 </button>
                 <button
                   onClick={() => { setPreviewDN(null); setShowPreview(true); }}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
                 >
                   <Eye className="w-3.5 h-3.5" />
-                  Preview
+                  {isVi ? 'Xem trước' : 'Preview'}
                 </button>
                 {(invoiceNo.trim() !== '' || items.length > 0) && (
                   <button
@@ -1642,7 +1645,7 @@ export default function DeliveryNotePage() {
                     title="Xoá trắng để chọn lại Invoice khác"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    Quay lại
+                    {isVi ? 'Quay lại' : 'Back'}
                   </button>
                 )}
                 <button
@@ -1651,22 +1654,22 @@ export default function DeliveryNotePage() {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 text-white hover:bg-amber-600 text-xs font-semibold disabled:opacity-60"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  {saving ? 'Đang lưu...' : 'Lưu nháp'}
+                  {saving ? (isVi ? 'Đang lưu...' : 'Saving...') : (isVi ? 'Lưu nháp' : 'Save Draft')}
                 </button>
                 <button
                   onClick={handleSaveAndExport}
                   disabled={saving}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold disabled:opacity-60"
-                >
+                 title={isVi ? 'Xuất phiếu' : 'Issue Note'}>
                   <Download className="w-3.5 h-3.5" />
-                  {saving ? 'Đang xử lý...' : editingDN ? 'Cập nhật & Xuất phiếu' : 'Xuất phiếu'}
-                </button>
+                  {saving ? 'Đang xử lý...' : editingDN ? (isVi ? 'Cập nhật & Phát hành phiếu' : 'Update & Issue Note') : (isVi ? '' : '')}
+                 <span>{isVi ? 'Xuất phiếu' : 'Issue Note'}</span></button>
                 <button
                   onClick={() => handleExportExcel()}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Chỉ xuất Excel
+                  {isVi ? 'Chỉ xuất bảng tính' : 'Export Excel Only'}
                 </button>
               </div>
             </div>
@@ -1762,7 +1765,7 @@ export default function DeliveryNotePage() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">SEAL 1</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">{isVi ? 'SỐ KẸP CHÌ 1' : 'SEAL 1'}</label>
                 <input
                   value={seal1}
                   onChange={(e) => setSeal1(e.target.value)}
@@ -1770,7 +1773,7 @@ export default function DeliveryNotePage() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">SEAL 2</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">{isVi ? 'SỐ KẸP CHÌ 2' : 'SEAL 2'}</label>
                 <input
                   value={seal2}
                   onChange={(e) => setSeal2(e.target.value)}
@@ -1839,7 +1842,7 @@ export default function DeliveryNotePage() {
                   {items.length === 0 ? (
                     <tr>
                       <td colSpan={27} className="py-10 text-center text-slate-400">
-                        Nhập số Invoice rồi bấm <b>Dò Invoice</b> hoặc bấm <b>Import file thực xuất ASP (.xlsx)</b>.
+                        Nhập số Invoice rồi bấm <b>{isVi ? 'Tra cứu hóa đơn' : 'Lookup Invoice'}</b> hoặc bấm <b>{isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import ASP Shipment File (.xlsx)'}</b>.
                       </td>
                     </tr>
                   ) : (
@@ -1916,9 +1919,9 @@ export default function DeliveryNotePage() {
             <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                 <Clock className="w-4 h-4 text-slate-500" />
-                Danh sách Delivery Note nháp ({draftDNs.length})
+                {isVi ? 'Danh sách phiếu giao hàng nháp' : 'Draft Delivery Notes'} ({draftDNs.length})
               </h2>
-              <span className="text-[11px] text-slate-500">Phiếu tạo sẵn chờ ngày xuất hàng — cảnh báo nếu quá 7 ngày</span>
+              <span className="text-[11px] text-slate-500">{isVi ? 'Phiếu tạo sẵn chờ ngày xuất hàng — cảnh báo nếu quá 7 ngày' : 'Prepared notes awaiting shipment date — alert after 7 days'}</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
@@ -1977,7 +1980,7 @@ export default function DeliveryNotePage() {
                               {canEdit && (<button
                                 onClick={() => handleEditDN(dn)}
                                 className="p-1 text-amber-600 hover:bg-amber-100 rounded"
-                                title="Mở chỉnh sửa / Xuất phiếu"
+                                title="Mở chỉnh sửa / {isVi ? 'Phát hành phiếu' : 'Issue Note'}"
                               >
                                 <Pencil className="w-4 h-4" />
                               </button>)}
@@ -2002,7 +2005,7 @@ export default function DeliveryNotePage() {
           {/* Lịch sử các phiếu DN đã lưu */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">Lịch sử phiếu Delivery Note đã phát hành</h2>
+              <h2 className="text-sm font-bold text-slate-900">{isVi ? 'Lịch sử phiếu giao hàng đã phát hành' : 'Issued Delivery Note History'}</h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
@@ -2023,7 +2026,7 @@ export default function DeliveryNotePage() {
                   {issuedDNs.length === 0 ? (
                     <tr>
                       <td colSpan={11} className="py-8 text-center text-slate-400">
-                        Chưa có phiếu Delivery Note nào được lưu.
+                        {isVi ? 'Chưa có phiếu giao hàng nào được lưu.' : 'No issued delivery notes found.'}
                       </td>
                     </tr>
                   ) : (
@@ -2115,7 +2118,7 @@ export default function DeliveryNotePage() {
           </div>
         </div>
       ) : (
-        /* Tab Theo dõi xuất hàng ASP */
+        /* Tab {isVi ? 'Theo dõi xuất hàng ASP' : 'ASP Shipment Tracking'} */
         <div className="space-y-5">
           {/* KPI Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -2338,7 +2341,7 @@ export default function DeliveryNotePage() {
           </div>
         </div>
       )}
-      {/* Modal Preview Delivery Note chuẩn A4 ngang */}
+      {/* Modal {isVi ? 'Xem trước' : 'Preview'} Delivery Note chuẩn A4 ngang */}
       {showPreview && (() => {
         const pvInvoice = previewDN ? previewDN.invoice_no : invoiceNo;
         const pvConsignee = previewDN ? (previewDN.consignee || '') : consignee;
@@ -2369,7 +2372,7 @@ export default function DeliveryNotePage() {
               <div className="flex items-center gap-2">
                 <Eye className="w-4 h-4 text-blue-600" />
                 <span className="font-bold text-sm text-slate-900">
-                  Preview Delivery Note (A4 ngang) — {previewDN ? `${previewDN.dn_number} (${pvInvoice})` : (pvInvoice || 'Chưa có số Invoice')}
+                  {isVi ? 'Xem trước' : 'Preview'} Delivery Note (A4 ngang) — {previewDN ? `${previewDN.dn_number} (${pvInvoice})` : (pvInvoice || 'Chưa có số Invoice')}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -2484,8 +2487,8 @@ export default function DeliveryNotePage() {
                 <div className="space-y-1">
                   <div className="font-bold">DELIVERED BY</div>
                   <div><span className="inline-block w-28">Cont/Truck No.</span> <b>{pvCont}</b></div>
-                  <div><span className="inline-block w-28">SEAL 1</span> <b>{pvSeal1}</b></div>
-                  <div><span className="inline-block w-28">SEAL 2</span> <b>{pvSeal2}</b></div>
+                  <div><span className="inline-block w-28">{isVi ? 'SỐ KẸP CHÌ 1' : 'SEAL 1'}</span> <b>{pvSeal1}</b></div>
+                  <div><span className="inline-block w-28">{isVi ? 'SỐ KẸP CHÌ 2' : 'SEAL 2'}</span> <b>{pvSeal2}</b></div>
                 </div>
                 <div className="space-y-1 text-right">
                   <div><span className="font-bold">TOTAL DELIVERY Q&apos;TY:</span> <b className="inline-block w-16">{pvTotalQty.toLocaleString()}</b> PRS</div>
