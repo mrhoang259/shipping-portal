@@ -134,19 +134,34 @@ export async function verifyAndConsumeSeals(params: {
     const row = dbMap.get(s);
     if (!row) {
       invalidSeals.push(s);
-    } else if (
-      row.status === 'Used' &&
-      !(
-        (params.invoiceNo && row.invoice_no && String(row.invoice_no).trim() === String(params.invoiceNo).trim()) ||
-        (!row.invoice_no && params.truckNumber && row.truck_number && String(row.truck_number).trim() === String(params.truckNumber).trim())
-      )
-    ) {
-      alreadyUsedSeals.push({
-        seal_number: s,
-        truck_number: row.truck_number || null,
-        released_date: row.released_date || null,
-        invoice_no: row.invoice_no || null,
-      });
+    } else if (row.status === 'Used') {
+      const incomingInv = String(params.invoiceNo || '').trim();
+      const existingInvs = String(row.invoice_no || '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean);
+      const sameInvoice = Boolean(incomingInv && existingInvs.includes(incomingInv));
+
+      const sameTruck = Boolean(
+        params.truckNumber &&
+        row.truck_number &&
+        String(row.truck_number).trim().toUpperCase() === String(params.truckNumber).trim().toUpperCase()
+      );
+      const sameDate = Boolean(
+        params.releasedDate &&
+        row.released_date &&
+        String(row.released_date).slice(0, 10) === String(params.releasedDate).slice(0, 10)
+      );
+
+      // Cho phep 1 seal co nhieu invoice neu dong ghep cung xe & cung ngay
+      if (!sameInvoice && !(sameTruck && (!row.released_date || !params.releasedDate || sameDate))) {
+        alreadyUsedSeals.push({
+          seal_number: s,
+          truck_number: row.truck_number || null,
+          released_date: row.released_date || null,
+          invoice_no: row.invoice_no || null,
+        });
+      }
     }
   }
 
@@ -181,17 +196,30 @@ export async function verifyAndConsumeSeals(params: {
 
   if (params.consume) {
     const releaseDateValue = params.releasedDate || new Date().toISOString().slice(0, 10);
-    await supabase
-      .from('seals')
-      .update({
-        status: 'Used',
-        truck_number: params.truckNumber || null,
-        released_date: releaseDateValue,
-        source_module: params.sourceModule,
-        invoice_no: params.invoiceNo || null,
-        updated_at: new Date().toISOString(),
-      })
-      .in('seal_number', foundSeals);
+    const incomingInv = String(params.invoiceNo || '').trim();
+    for (const s of foundSeals) {
+      const existing = dbMap.get(s);
+      const existingInvs = String(existing?.invoice_no || '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean);
+      if (incomingInv && !existingInvs.includes(incomingInv)) {
+        existingInvs.push(incomingInv);
+      }
+      const mergedInvoices = existingInvs.length > 0 ? existingInvs.join(', ') : null;
+
+      await supabase
+        .from('seals')
+        .update({
+          status: 'Used',
+          truck_number: params.truckNumber || existing?.truck_number || null,
+          released_date: releaseDateValue || existing?.released_date || null,
+          source_module: params.sourceModule,
+          invoice_no: mergedInvoices,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('seal_number', s);
+    }
   }
 
   return { ok: true, foundSeals, invalidSeals: [], alreadyUsedSeals: [] };

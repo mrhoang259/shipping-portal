@@ -247,16 +247,21 @@ export default function SealVerificationPage() {
   }, [rows]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const tokens = search
+      .toLowerCase()
+      .split(/[\s,;/|]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
     return rows.filter((r) => {
       if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
       if (typeFilter !== 'ALL' && r.seal_type !== typeFilter) return false;
-      if (!q) return true;
-      return (
-        r.seal_number.toLowerCase().includes(q) ||
-        (r.truck_number || '').toLowerCase().includes(q) ||
-        (r.invoice_no || '').toLowerCase().includes(q) ||
-        (r.remark || '').toLowerCase().includes(q)
+      if (tokens.length === 0) return true;
+      const seal = r.seal_number.toLowerCase();
+      const truck = (r.truck_number || '').toLowerCase();
+      const inv = (r.invoice_no || '').toLowerCase();
+      const remark = (r.remark || '').toLowerCase();
+      return tokens.some(
+        (t) => seal.includes(t) || truck.includes(t) || inv.includes(t) || remark.includes(t)
       );
     }).sort((a, b) => {
       const aHasInfo = Boolean((a.truck_number || '').trim() && (a.invoice_no || '').trim());
@@ -420,7 +425,7 @@ export default function SealVerificationPage() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm số seal, số xe, invoice..."
+                placeholder="Tìm hoặc dán nhiều số seal, số xe, invoice (cách nhau bằng dấu cách, phẩy, xuống dòng)..."
                 className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg"
               />
             </div>
