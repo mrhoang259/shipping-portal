@@ -1,5 +1,6 @@
 ﻿'use client';
 import { useAuth } from '@/components/AuthProvider';
+import { useLanguage } from '@/components/LanguageProvider';
 import DateTime24Picker from '@/components/DateTime24Picker';
 import { supabase } from '@/lib/supabase';
 
@@ -95,7 +96,7 @@ const COLUMNS: ColumnDef[] = [
   { key: 'vessel_flight_no', label: 'Vessel or Flight no.', group: 'vessel', align: 'center', editable: true },
   { key: 'vessel_etd', label: 'Vessel or Flight ETD', group: 'vessel', align: 'center', editable: true, type: 'date' },
   { key: 'vessel_atd', label: 'Vessel or Flight ATD (Departed)', group: 'vessel', align: 'center', editable: true, type: 'date' },
-  { key: 'container_no', label: 'Container No.', group: 'vessel', align: 'center', editable: true },
+  { key: 'container_no', label: 'Cont/Truck no.', group: 'vessel', align: 'center', editable: true },
   { key: 'seal_no', label: 'Seal No.', group: 'vessel', align: 'center', editable: true },
   { key: 'place_of_delivery', label: 'Place of Delivery', group: 'vessel', align: 'center', editable: true },
   { key: 'final_destination', label: 'Final Destination', group: 'vessel', align: 'center', editable: true },
@@ -197,6 +198,87 @@ function rawFilterToken(val: unknown, col: ColumnDef): string {
 export default function LoadPlanPage() {
   const { hasPermission } = useAuth();
   const [rows, setRows] = useState<LoadPlanRow[]>([]);
+  const { locale } = useLanguage();
+  const isVi = locale === 'vi';
+  const [exitDayTab, setExitDayTab] = useState<'ALL' | 'D0' | 'D1' | 'D2'>('ALL');
+  const [showExitDetail, setShowExitDetail] = useState(false);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+
+  const exit3Days = useMemo(() => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const toKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const fmtLabel = (d: Date) => `${pad(d.getDate())}-${months[d.getMonth()]}`;
+
+    const base = new Date();
+    base.setHours(0, 0, 0, 0);
+    const days = [0, 1, 2].map((offset) => {
+      const d = new Date(base);
+      d.setDate(base.getDate() + offset);
+      return {
+        id: (`D${offset}`) as 'D0' | 'D1' | 'D2',
+        key: toKey(d),
+        label: fmtLabel(d),
+        titleVi: offset === 0 ? 'Hôm nay' : offset === 1 ? 'Ngày mai' : fmtLabel(d),
+        titleEn: offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : fmtLabel(d),
+      };
+    });
+
+    const parseDateKey = (val: unknown): string => {
+      const s = String(val ?? '').trim();
+      if (!s) return '';
+      // YYYY-MM-DD
+      const iso = s.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (iso) return `${iso[1]}-${pad(Number(iso[2]))}-${pad(Number(iso[3]))}`;
+      // DD-MMM-YYYY or DD/MMM/YYYY
+      const dmyStr = s.match(/(\d{1,2})[-/\s]([A-Za-z]{3})[-/\s](\d{4})/);
+      if (dmyStr) {
+        const mi = months.findIndex((m) => m.toLowerCase() === dmyStr[2].toLowerCase());
+        if (mi >= 0) return `${dmyStr[3]}-${pad(mi + 1)}-${pad(Number(dmyStr[1]))}`;
+      }
+      // DD/MM/YYYY or DD-MM-YYYY
+      const dmy = s.match(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+      if (dmy) return `${dmy[3]}-${pad(Number(dmy[2]))}-${pad(Number(dmy[1]))}`;
+      const dt = new Date(s);
+      if (!Number.isNaN(dt.getTime())) return toKey(dt);
+      return '';
+    };
+
+    const byKey = new Map<string, LoadPlanRow[]>();
+    for (const d of days) byKey.set(d.key, []);
+    for (const r of rows) {
+      const dk = parseDateKey((r as any).exit_factory_datetime ?? (r as any).exit_factory ?? (r as any).exit_factory_date);
+      if (dk && byKey.has(dk)) {
+        byKey.get(dk)!.push(r);
+      }
+    }
+
+    const toNum = (v: unknown) => {
+      const n = Number(String(v ?? '').replace(/,/g, '').trim());
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    const sumStats = (list: LoadPlanRow[]) => {
+      const invSet = new Set(
+        list.map((r) => String((r as any).invoice_number ?? (r as any).invoice_no ?? '').trim()).filter(Boolean)
+      );
+      return {
+        rows: list,
+        count: list.length,
+        invoices: invSet.size || list.length,
+        prs: list.reduce((s, r) => s + toNum((r as any).quantity_prs ?? (r as any).qty), 0),
+        ctns: list.reduce((s, r) => s + toNum((r as any).carton_qty ?? (r as any).ctns), 0),
+        cbm: list.reduce((s, r) => s + toNum((r as any).cbm), 0),
+        gw: list.reduce((s, r) => s + toNum((r as any).gw_kgs ?? (r as any).gw ?? (r as any).gross_weight), 0),
+      };
+    };
+
+    const allRows = days.flatMap((d) => byKey.get(d.key) || []);
+    return {
+      days: days.map((d) => ({ ...d, ...sumStats(byKey.get(d.key) || []) })),
+      all: sumStats(allRows),
+    };
+  }, [rows]);
   const [viewMode, setViewMode] = useState<'active' | 'archived'>('active');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [archiveModalOpen, setArchiveModalOpen] = useState(false);
@@ -266,6 +348,13 @@ export default function LoadPlanPage() {
   const [editingCell, setEditingCell] = useState<{ rowIdx: number; key: keyof LoadPlanRow } | null>(null);
   const [editValue, setEditValue] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  // Tự động đóng thanh thông báo sau 3 giây
+  useEffect(() => {
+    if (!statusMsg) return;
+    const timer = setTimeout(() => setStatusMsg(null), 3000);
+    return () => clearTimeout(timer);
+  }, [statusMsg]);
   const [hydrated, setHydrated] = useState(false);
 
   // Highlight dòng & cột khi click chuột (dòng ngang đậm hơn cột dọc)
@@ -423,6 +512,33 @@ export default function LoadPlanPage() {
     }
     return map;
   }, [rows]);
+
+  const COMPACT_DAY_KEYS = useMemo(
+    () => [
+      'invoice_number',
+      'vendor_booking_no',
+      'forwarder_name',
+      'forwarder_booking_no',
+      'po_number',
+      'factory_po_number',
+      'color_description',
+      'quantity_prs',
+      'ctns',
+      'nw_kgs',
+      'gw_kgs',
+      'cbm',
+      'destination_country',
+      'exit_factory_datetime',
+      'place_of_cfs_cy',
+    ],
+    []
+  );
+
+  const displayCols = useMemo(() => {
+    if (exitDayTab === 'ALL') return orderedCols;
+    const byKey = new Map(COLUMNS.map((col) => [col.key, col]));
+    const keep = new Set(COMPACT_DAY_KEYS); return orderedCols.filter((col) => keep.has(col.key as string));
+  }, [exitDayTab, orderedCols, COMPACT_DAY_KEYS]);
 
   // Tọa độ left (px) cộng dồn cho từng cột cố định
   const frozenLeftOffsets = useMemo(() => {
@@ -652,7 +768,9 @@ export default function LoadPlanPage() {
   };
 
   const paintSelection = useCallback(() => {
-    const table = tableRef.current;
+    
+    document.querySelectorAll('td[data-row][data-col], th[data-col]').forEach((el) => { el.classList.remove('bg-blue-100', 'bg-sky-100', 'ring-2', 'ring-blue-500', 'ring-inset'); });
+const table = tableRef.current;
     if (!table) return;
     const { start, end } = selRef.current;
 
@@ -706,7 +824,7 @@ export default function LoadPlanPage() {
     if (rMin <= -1 && rMax >= -1) {
       const hCols: string[] = [];
       for (let c = cMin; c <= cMax; c++) {
-        const col = orderedCols[c];
+        const col = displayCols[c];
         hCols.push(col ? col.label : '');
       }
       lines.push(hCols.join('\t'));
@@ -717,7 +835,7 @@ export default function LoadPlanPage() {
       if (!rowData) continue;
       const cols: string[] = [];
       for (let c = cMin; c <= cMax; c++) {
-        const col = orderedCols[c];
+        const col = displayCols[c];
         cols.push(col ? formatCellValue(rowData[col.key], col) : '');
       }
       lines.push(cols.join('\t'));
@@ -729,7 +847,7 @@ export default function LoadPlanPage() {
     } catch {
       setStatusMsg('Copy thất bại — vui lòng thử lại.');
     }
-  }, [filteredRows, orderedCols, viewMode]);
+  }, [filteredRows, displayCols, orderedCols, viewMode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -770,6 +888,7 @@ export default function LoadPlanPage() {
         selRef.current = { start: { r, c: visualC }, end: { r, c: visualC } };
         isDraggingRef.current = true;
       }
+      if (r < 0) { setActiveCell(null); }
       setHasSelection(true);
       paintSelection();
     },
@@ -938,6 +1057,21 @@ export default function LoadPlanPage() {
     }
     return { prs, ctns, nw, gw, cbm, fob };
   }, [filteredRows]);
+
+  const displayRows = useMemo(() => {
+    if (exitDayTab === 'ALL') return filteredRows;
+    const targetDay = exit3Days.days.find((d) => d.id === exitDayTab);
+    if (!targetDay) return filteredRows;
+    const allowedSet = new Set(targetDay.rows);
+    const allowedKeys = new Set(
+      targetDay.rows.map((r) => `${(r as any).id ?? ''}|${(r as any).invoice_number ?? ''}|${(r as any).factory_po_number ?? ''}|${(r as any).po_number ?? ''}`)
+    );
+    return filteredRows.filter((r) => {
+      if (allowedSet.has(r)) return true;
+      const k = `${(r as any).id ?? ''}|${(r as any).invoice_number ?? ''}|${(r as any).factory_po_number ?? ''}|${(r as any).po_number ?? ''}`;
+      return allowedKeys.has(k);
+    });
+  }, [filteredRows, exitDayTab, exit3Days]);
 
   const renderCellContent = (r: LoadPlanRow, col: ColumnDef, rowIdx: number) => {
     const isEditing = editingCell?.rowIdx === rowIdx && editingCell?.key === col.key;
@@ -1166,15 +1300,7 @@ export default function LoadPlanPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {hasSelection && (
-            <button
-              type="button"
-              onClick={copySelectedRange}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-white hover:bg-amber-600 shadow-sm"
-            >
-              Copy vùng chọn
-            </button>
-          )}
+          
           <input
             ref={fileInputRef}
             type="file"
@@ -1191,103 +1317,73 @@ export default function LoadPlanPage() {
             Import Final Load Plan (.xlsx)
           </button>
           )}
-          <button
-            type="button"
-            onClick={() => setShowInvoiceCols((v) => !v)}
-            className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
-          >
-            {showInvoiceCols ? 'Ẩn nhóm cột Invoice/Booking' : 'Hiện nhóm cột Invoice/Booking'}
-          </button>
-          <div className="relative">
+
+        {/* Hàng nút Export Dropdown */}
+        {hasPermission('load_plan', 'export') && (
+          <div className="relative shrink-0">
             <button
               type="button"
-              onClick={() => setShowColumnMenu((v) => !v)}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
+              onClick={() => setShowExportMenu((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-xs transition"
             >
-              Ẩn/Hiện cột ({COLUMNS.length - hiddenCols.length}/{COLUMNS.length})
+              <span>{isVi ? 'Export báo cáo' : 'Export'}</span>
+              <span className="text-[10px]">▾</span>
             </button>
-            {showColumnMenu && (
-              <div className="absolute right-0 mt-1 z-40 w-72 max-h-80 overflow-y-auto bg-white border border-slate-300 rounded-lg shadow-xl p-2.5">
-                <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-200 text-xs">
-                  <span className="font-semibold">Tùy chọn cột hiển thị</span>
-                  <button
-                    type="button"
-                    onClick={() => setHiddenCols([])}
-                    className="text-blue-600 hover:underline"
-                  >
-                    Hiện tất cả
-                  </button>
-                </div>
-                {COLUMNS.map((c) => {
-                  const checked = !hiddenCols.includes(c.key);
-                  return (
-                    <label key={c.key} className="flex items-center gap-2 text-xs py-0.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setHiddenCols((prev) => prev.filter((k) => k !== c.key));
-                          } else {
-                            setHiddenCols((prev) => [...prev, c.key]);
-                          }
-                        }}
-                      />
-                      <span className="truncate">{c.label}</span>
-                    </label>
-                  );
-                })}
+            {showExportMenu && (
+              <div
+                className="absolute right-0 top-full mt-1 w-56 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-40"
+                onMouseLeave={() => setShowExportMenu(false)}
+              >
+                <button
+                  type="button"
+                  onClick={() => { exportFinalLoadPlan(filteredRows); setShowExportMenu(false); }}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 font-medium"
+                >
+                  Final Load Plan (.xlsx)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const shippedOnly = rows.filter(
+                      (r) => String(r.shipment_status ?? '').trim().toLowerCase() === 'shipped'
+                    );
+                    exportShipmentReport(shippedOnly);
+                    setShowExportMenu(false);
+                  }}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-amber-50 hover:text-amber-700 font-medium"
+                >
+                  01. Shipment report
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const notShipped = filteredRows.filter(
+                      (r) => String(r.shipment_status ?? '').trim().toLowerCase() !== 'shipped'
+                    );
+                    exportShipmentSchedule(notShipped);
+                    setShowExportMenu(false);
+                  }}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-teal-50 hover:text-teal-700 font-medium"
+                >
+                  02. Shipment schedule
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { exportWeeklyLoadingPlan(filteredRows); setShowExportMenu(false); }}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-cyan-50 hover:text-cyan-700 font-medium"
+                >
+                  03. Weekly loading plan
+                </button>
               </div>
             )}
           </div>
+        )}
         </div>
       </div>
 
       {/* Thanh xuất báo cáo chuẩn template + Bộ lọc tìm kiếm nhanh & Paste PO list */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3 p-2.5 bg-white border border-slate-200 rounded-xl shadow-xs">
-        {hasPermission('load_plan', 'export') && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-slate-600 mr-1">Xuất báo cáo chuẩn template:</span>
-          <button
-            type="button"
-            onClick={() => exportFinalLoadPlan(filteredRows)}
-            className="px-2.5 py-1 text-xs font-medium rounded-md bg-emerald-600 text-white hover:bg-emerald-700"
-          >
-            Final Load Plan (.xlsx)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const shippedOnly = rows.filter(
-                (r) => String(r.shipment_status ?? '').trim().toLowerCase() === 'shipped'
-              );
-              exportShipmentReport(shippedOnly);
-            }}
-            className="px-2.5 py-1 text-xs font-medium rounded-md bg-amber-500 text-slate-950 font-semibold hover:bg-amber-600"
-          >
-            01. Shipment report
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const notShipped = filteredRows.filter(
-                (r) => String(r.shipment_status ?? '').trim().toLowerCase() !== 'shipped'
-              );
-              exportShipmentSchedule(notShipped);
-            }}
-            className="px-2.5 py-1 text-xs font-medium rounded-md bg-teal-600 text-white hover:bg-teal-700"
-          >
-            02. Shipment schedule
-          </button>
-          <button
-            type="button"
-            onClick={() => exportWeeklyLoadingPlan(filteredRows)}
-            className="px-2.5 py-1 text-xs font-medium rounded-md bg-cyan-700 text-white hover:bg-cyan-800"
-          >
-            03. Weekly loading plan
-          </button>
-        </div>
-        )}
+
 
         <div className="flex items-center gap-2 flex-1 min-w-[300px] max-w-[540px] justify-end">
           <input
@@ -1313,6 +1409,59 @@ export default function LoadPlanPage() {
               ? `Filtered: ${poFilterList.length} POs`
               : 'Paste PO list'}
           </button>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowInvoiceCols((v) => !v)}
+              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
+            >
+              {showInvoiceCols ? 'Ẩn nhóm cột Invoice/Booking' : 'Hiện nhóm cột Invoice/Booking'}
+            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowColumnMenu((v) => !v)}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
+              >
+                Ẩn/Hiện cột ({COLUMNS.length - hiddenCols.length}/{COLUMNS.length})
+              </button>
+              {showColumnMenu && (
+                <div className="absolute right-0 mt-1 z-40 w-72 max-h-80 overflow-y-auto bg-white border border-slate-300 rounded-lg shadow-xl p-2.5">
+                  <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-200 text-xs">
+                    <span className="font-semibold">Tùy chọn cột hiển thị</span>
+                    <button
+                      type="button"
+                      onClick={() => setHiddenCols([])}
+                      className="text-blue-600 hover:underline"
+                    >
+                      Hiện tất cả
+                    </button>
+                  </div>
+                  {COLUMNS.map((col) => {
+                    const checked = !hiddenCols.includes(col.key);
+                    return (
+                      <label key={col.key} className="flex items-center gap-2 text-xs py-0.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setHiddenCols((prev) => prev.filter((k) => k !== col.key));
+                            } else {
+                              setHiddenCols((prev) => [...prev, col.key]);
+                            }
+                          }}
+                        />
+                        <span className="truncate">{col.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
 
           {(searchText || activeFilterCount > 0 || (poFilterList && poFilterList.length > 0)) && (
             <button
@@ -1329,7 +1478,6 @@ export default function LoadPlanPage() {
             </button>
           )}
         </div>
-      </div>
 
       {statusMsg && (
         <div className="mb-3 px-3 py-2 text-xs rounded-lg bg-blue-50 border border-blue-200 text-blue-900 flex items-center justify-between">
@@ -1441,39 +1589,88 @@ export default function LoadPlanPage() {
         </div>
       )}
 
-      {/* Thanh tổng hợp số liệu */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 mb-3">
-        <div className="bg-white border border-slate-200 rounded-xl p-2.5">
-          <div className="text-[11px] text-slate-500">Số dòng hiển thị</div>
-          <div className="text-base font-bold text-slate-900">{filteredRows.length}</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-2.5">
-          <div className="text-[11px] text-slate-500">Tổng PRS</div>
-          <div className="text-base font-bold text-slate-900">{totals.prs.toLocaleString('en-US')}</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-2.5">
-          <div className="text-[11px] text-slate-500">Tổng CTNS</div>
-          <div className="text-base font-bold text-slate-900">{totals.ctns.toLocaleString('en-US')}</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-2.5">
-          <div className="text-[11px] text-slate-500">Tổng N.W (kgs)</div>
-          <div className="text-base font-bold text-slate-900">
-            {totals.nw.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-2.5">
-          <div className="text-[11px] text-slate-500">Tổng CBM</div>
-          <div className="text-base font-bold text-slate-900">
-            {totals.cbm.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-2.5">
-          <div className="text-[11px] text-slate-500">Tổng FOB (USD)</div>
-          <div className="text-base font-bold text-emerald-700">
-            {totals.fob.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </div>
+                  {/* Toolbar Export Dropdown + 4 KPI Strip + Quick-filter Exit Factory (chuẩn ERP/Logistics) */}
+      <div className="space-y-2.5 mb-3">
+
+        {/* Dải 4 thẻ KPI mảnh */}
+        {(() => {
+          const activeStats =
+            exitDayTab === 'ALL'
+              ? exit3Days.all
+              : exit3Days.days.find((d) => d.id === exitDayTab) || exit3Days.all;
+          return (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div className="bg-white border border-slate-200 border-l-4 border-l-slate-800 rounded-xl px-3.5 py-2.5 shadow-xs">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {isVi ? 'Upcoming Shipments (3 ngày tới)' : 'Upcoming Shipments (3 Days)'}
+                </div>
+                <div className="text-lg font-bold text-slate-900 mt-0.5 tabular-nums">
+                  {activeStats.invoices} <span className="text-xs font-normal text-slate-500">{isVi ? 'lô (Invoices)' : 'invoices'}</span>
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 border-l-4 border-l-blue-600 rounded-xl px-3.5 py-2.5 shadow-xs">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {isVi ? 'Total Quantity' : 'Total Quantity'}
+                </div>
+                <div className="text-lg font-bold text-blue-700 mt-0.5 tabular-nums">
+                  {activeStats.prs.toLocaleString('en-US')} <span className="text-xs font-normal text-slate-500">PRS</span>
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 border-l-4 border-l-slate-400 rounded-xl px-3.5 py-2.5 shadow-xs">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {isVi ? 'Total CTNS / CBM' : 'Total CTNS / CBM'}
+                </div>
+                <div className="text-lg font-bold text-slate-900 mt-0.5 tabular-nums">
+                  {activeStats.ctns.toLocaleString('en-US')} <span className="text-xs font-normal text-slate-500">CTNS</span> · {activeStats.cbm.toFixed(2)} <span className="text-xs font-normal text-slate-500">CBM</span>
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 border-l-4 border-l-emerald-600 rounded-xl px-3.5 py-2.5 shadow-xs">
+                <div className="text-[11px] font-medium text-slate-500">
+                  {isVi ? 'Gross Weight (G.W)' : 'Gross Weight (G.W)'}
+                </div>
+                <div className="text-lg font-bold text-emerald-700 mt-0.5 tabular-nums">
+                  {activeStats.gw.toLocaleString('en-US', { maximumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-500">kg</span>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Hàng lọc nhanh Exit Factory trực tiếp trên bảng chính */}
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <span className="text-xs font-medium text-slate-500">
+            {isVi ? 'Lọc nhanh Exit Factory:' : 'Quick Filter Exit Factory:'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setExitDayTab('ALL')}
+            className={`px-3 py-1 rounded-full text-xs font-semibold border transition ${
+              exitDayTab === 'ALL'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            {isVi ? `Tất cả (${filteredRows.length})` : `All (${filteredRows.length})`}
+          </button>
+          {exit3Days.days.map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => setExitDayTab(d.id)}
+              className={`px-3 py-1 rounded-full text-xs font-semibold border transition inline-flex items-center gap-1.5 ${
+                exitDayTab === d.id
+                  ? 'bg-blue-50 text-blue-700 border-blue-400'
+                  : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {exitDayTab === d.id && <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />}
+              <span>{isVi ? d.titleVi : d.titleEn} {d.id !== 'D2' ? d.label : ''} ({d.count})</span>
+            </button>
+          ))}
         </div>
       </div>
+
+      {/* Đã ẩn thanh tổng hợp toàn bộ Load Plan */}
 
       {/* Bảng Load Plan */}
       <div className="bg-white border border-slate-300 rounded-xl shadow-xs overflow-auto max-h-[68vh] select-none">
@@ -1496,9 +1693,8 @@ export default function LoadPlanPage() {
                   }}
                 />
               </th>
-              {frozenLeftCols.map((col, idx) => renderHeaderCell(col, idx, true))}
-              {scrollableCols.map((col, idx) =>
-                renderHeaderCell(col, frozenLeftCols.length + idx, false)
+              {displayCols.map((col, idx) =>
+                renderHeaderCell(col, idx, false)
               )}
               {viewMode === 'archived' && (
                 <>
@@ -1526,7 +1722,7 @@ export default function LoadPlanPage() {
                 </td>
               </tr>
             ) : (
-              filteredRows.map((r, rIdx) => {
+              displayRows.map((r, rIdx) => {
                 const isRowActive = activeCell?.rowIdx === rIdx;
                 return (
                   <tr key={r.id || `${r.factory_po_number}-${rIdx}`}>
@@ -1546,8 +1742,8 @@ export default function LoadPlanPage() {
                         }}
                       />
                     </td>
-                    {orderedCols.map((col, visualIdx) => {
-                      const isFrozen = visualIdx < frozenLeftCols.length;
+                    {displayCols.map((col, visualIdx) => {
+                      const isFrozen = exitDayTab === 'ALL' && visualIdx < frozenLeftCols.length;
                       const isColActive = activeCell?.colKey === col.key;
                       const isExactCell = isRowActive && isColActive;
                       const alignClass =

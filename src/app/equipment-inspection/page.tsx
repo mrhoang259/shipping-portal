@@ -77,6 +77,40 @@ interface PoItem {
   customer_buyer_item?: string;
 }
 
+function parseContTruckAndSeals(rawCont: unknown, rawTruck: unknown, rawSeal: unknown) {
+  const contText = String(rawCont ?? '').trim();
+  const truckText = String(rawTruck ?? '').trim();
+  const cleanCont = contText.replace(/\s+/g, '').toUpperCase();
+  const isEmptyOrNA = (v: string) => !v || /^n\/?a$/i.test(v);
+
+  let equipNo = '';
+  let trailerNo = '';
+
+  if (!isEmptyOrNA(contText)) {
+    if (/^[A-Z]{4}\d{7}$/.test(cleanCont)) {
+      equipNo = cleanCont;
+      trailerNo = isEmptyOrNA(truckText) ? '' : truckText;
+    } else {
+      trailerNo = contText;
+    }
+  } else if (!isEmptyOrNA(truckText)) {
+    trailerNo = truckText;
+  }
+
+  const sealText = String(rawSeal ?? '').trim();
+  const seals = isEmptyOrNA(sealText)
+    ? []
+    : sealText.split(/[,./]+/).map((s) => s.trim()).filter((s) => s && !/^n\/?a$/i.test(s));
+
+  const seal1 = seals[0] || '';
+  const seal2 = seals.length > 1 ? seals.slice(1).join(' / ') : '';
+
+  return {
+    trailer_no: trailerNo,
+    equipment_no_seal: [equipNo, seal1, seal2].join(' | '),
+  };
+}
+
 interface EquipmentReport {
   id?: string;
   invoice_no: string;
@@ -902,8 +936,26 @@ export default function EquipmentReportPage() {
     if (!lookupMatch) return;
     const existing = reports.find((r) => r.invoice_no === lookupMatch.invoice);
     if (existing) {
-      setIsDirty(false);
-      setEditingReport(existing);
+      const firstRow = lookupMatch.rows[0];
+      const synced = parseContTruckAndSeals(firstRow?.container_no, firstRow?.truck_no, firstRow?.seal_no);
+      const existingParts = (existing.equipment_no_seal || '').split(' | ');
+      const syncedParts = (synced.equipment_no_seal || '').split(' | ');
+      const mergedTrailer = existing.trailer_no?.trim() || synced.trailer_no;
+      const mergedEquip = [
+        existingParts[0]?.trim() || syncedParts[0] || '',
+        existingParts[1]?.trim() || syncedParts[1] || '',
+        existingParts[2]?.trim() || syncedParts[2] || '',
+      ].join(' | ');
+      const changed = !existing.is_locked && (
+        mergedTrailer !== (existing.trailer_no || '') ||
+        mergedEquip !== (existing.equipment_no_seal || '')
+      );
+      setIsDirty(changed);
+      setEditingReport(
+        changed
+          ? { ...existing, trailer_no: mergedTrailer, equipment_no_seal: mergedEquip }
+          : existing
+      );
       setLookupOpen(false);
       return;
     }
@@ -928,8 +980,7 @@ export default function EquipmentReportPage() {
       final_destination: String(first.final_destination_nxs ?? first.final_destination ?? '').trim(),
       manufacturer_name: 'WHISTLING SCIF (VIET NAM) CO., LTD.',
       driver_name_tel: '',
-      trailer_no: String(first.truck_no ?? '').trim(),
-      equipment_no_seal: [first.container_no, first.seal_no].filter(Boolean).join(' / '),
+      ...parseContTruckAndSeals(first.container_no, first.truck_no, first.seal_no),
       equipment_type: 'Truck',
       shipment_method: String(first.shipment_method ?? '').trim(),
       ex_factory_date: getDateOnly((first as any).exit_factory || (first as any).exit_factory_date || (first as any).ex_factory_date || (first as any).etd || (first as any).cutoff_time),
@@ -984,9 +1035,66 @@ export default function EquipmentReportPage() {
       if (idx >= 0) return prev.map((r) => (r.invoice_no === saved.invoice_no ? saved : r));
       return [saved, ...prev];
     });
+    // Đồng bộ ngược EIR -> Load Plan (chỉ điền nếu ô bên Load Plan đang trống hoặc N/A)
+    let syncedToLp = false;
+    try {
+      const [eqPart = '', seal1Part = '', seal2Part = ''] = (saved.equipment_no_seal || '').split(' | ');
+      const contToSync = (eqPart.trim() || saved.trailer_no?.trim() || '');
+      const sealToSync = [seal1Part.trim(), seal2Part.trim()].filter(Boolean).join(' / ');
+      const isBlankOrNA = (v: unknown) => {
+        const s = String(v ?? '').trim();
+        return !s || /^n\/?a$/i.test(s);
+      };
+
+      if (contToSync || sealToSync) {
+        const { data: lpData } = await supabase
+          .from('load_plan_state')
+          .select('rows')
+          .eq('id', 'main')
+          .maybeSingle();
+
+        const currentRows = Array.isArray(lpData?.rows) ? (lpData.rows as LoadPlanRow[]) : lpRows;
+        let changedLp = false;
+        const updatedRows = currentRows.map((r) => {
+          if (getInvNo(r) !== saved.invoice_no) return r;
+          const next = { ...r };
+          if (contToSync && contToSync !== String(r.container_no ?? '').trim()) {
+            next.container_no = contToSync;
+            changedLp = true;
+          }
+          if (sealToSync && sealToSync !== String(r.seal_no ?? '').trim()) {
+            next.seal_no = sealToSync;
+            changedLp = true;
+          }
+          return next;
+        });
+
+        if (changedLp) {
+          const { error: lpErr } = await supabase
+            .from('load_plan_state')
+            .update({ rows: updatedRows })
+            .eq('id', 'main');
+          if (!lpErr) {
+            setLpRows(updatedRows);
+            syncedToLp = true;
+          }
+        }
+      }
+    } catch {
+      // Không làm gián đoạn việc lưu EIR nếu Load Plan sync gặp lỗi mạng
+    }
+
     setIsDirty(false);
     setEditingReport(saved);
-    showToast('ok', targetStatus === 'Completed' ? (isVi ? 'Đã hoàn thành báo cáo EIR!' : 'EIR report completed!') : (isVi ? 'Đã lưu bản nháp EIR!' : 'EIR draft saved!'));
+    const baseMsg = targetStatus === 'Completed'
+      ? (isVi ? 'Đã hoàn thành báo cáo EIR!' : 'EIR report completed!')
+      : (isVi ? 'Đã lưu bản nháp EIR!' : 'EIR draft saved!');
+    showToast(
+      'ok',
+      syncedToLp
+        ? `${baseMsg} ${isVi ? '(Đã đồng bộ Cont/Truck & Seal sang Load Plan)' : '(Synced Cont/Truck & Seal to Load Plan)'}`
+        : baseMsg
+    );
   };
 
   const handleToggleLock = async (rep: EquipmentReport) => {
@@ -1088,6 +1196,25 @@ export default function EquipmentReportPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
+              {!editingReport.is_locked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstRow = lpRows.find((r) => getInvNo(r) === editingReport.invoice_no);
+                    if (!firstRow) return;
+                    const synced = parseContTruckAndSeals(firstRow.container_no, firstRow.truck_no, firstRow.seal_no);
+                    setIsDirty(true);
+                    setEditingReport({
+                      ...editingReport,
+                      trailer_no: synced.trailer_no,
+                      equipment_no_seal: synced.equipment_no_seal,
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition"
+                >
+                  ↻ {isVi ? 'Đồng bộ Load Plan' : 'Sync Load Plan'}
+                </button>
+              )}
               <button onClick={() => setPreviewReport(editingReport)} className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-medium inline-flex items-center gap-1.5 hover:bg-slate-50">
                 <Eye className="w-4 h-4" /> {isVi ? 'Xem trước' : 'Preview'}
               </button>
@@ -1621,7 +1748,7 @@ export default function EquipmentReportPage() {
                     <span>Invoices No. <b className="text-slate-900">{rep.invoice_no}</b></span>
                     <span>TP# <b className="text-slate-900">{rep.tp_number || '—'}</b></span>
                     <span>Country <b className="text-slate-900">{rep.country || '—'}</b></span>
-                    <span>{rep.equipment_type === 'Truck' ? 'Truck No.' : 'Container No.'} <b className="text-slate-900">{rep.equipment_type === 'Truck' ? (rep.trailer_no || '—') : ((rep.equipment_no_seal || '').split(' | ')[0] || '—')}</b></span>
+                    <span>{rep.equipment_type === 'Truck' ? 'Truck No.' : 'Cont/Truck no.'} <b className="text-slate-900">{rep.equipment_type === 'Truck' ? (rep.trailer_no || '—') : ((rep.equipment_no_seal || '').split(' | ')[0] || '—')}</b></span>
                     <span>Carton Qty <b className="text-slate-900">{rep.carton_qty} Ctns</b></span>
                     <span>{isVi ? 'Ngày BC' : 'Report Date'} <b className="text-slate-900">{rep.report_date || '—'}</b></span>
                     <span className={`px-2 py-0.5 rounded-full font-semibold ${rep.status === 'Completed' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>

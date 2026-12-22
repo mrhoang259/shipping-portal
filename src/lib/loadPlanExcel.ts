@@ -296,7 +296,7 @@ const KNOWN_FIELD_ALIASES: { field: keyof LoadPlanRow; aliases: string[] }[] = [
   { field: 'vessel_flight_no', aliases: ['vessel or flight no.'] },
   { field: 'vessel_etd', aliases: ['vessel or flight etd', 'etd'] },
   { field: 'vessel_atd', aliases: ['vessel or flight atd', 'atd'] },
-  { field: 'container_no', aliases: ['container no.'] },
+  { field: 'container_no', aliases: ['Cont/Truck no.', 'cont/truck no.', 'cont/truck no'] },
   { field: 'seal_no', aliases: ['seal no.'] },
   { field: 'place_of_delivery', aliases: ['place of delivery'] },
   { field: 'final_destination', aliases: ['final destination'] },
@@ -518,7 +518,7 @@ export async function parseFinalLoadPlanWithSchema(
   const cVessel = findCol(['vessel or flight no.']);
   const cEtd = findCol(['vessel or flight etd', 'etd']);
   const cAtd = findCol(['vessel or flight atd', 'atd']);
-  const cCont = findCol(['container no.']);
+  const cCont = findCol(['Cont/Truck no.']);
   const cSeal = findCol(['seal no.']);
   const cPod = findCol(['place of delivery']);
   const cFinalDest = findCol(['final destination']);
@@ -869,7 +869,7 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
     'Requested ready date (RTD)', 'Ship Window End Date', 'Est Cargo Ready date in VB', 'Actual Ship Date',
     'Unit price (usd)', 'Total FOB amount', 'Extra cost (usd)', 'Nexus invoice amount (usd)', 'HTS Code',
     'PO Category', 'Season', 'Vendor name', 'Buyer Name', 'Final Destination_Nxs',
-    'Vessel or Flight no.', 'Vessel or Flight ETD', 'Vessel or Flight ATD (Departed)', 'Container No.', 'Seal No.',
+    'Vessel or Flight no.', 'Vessel or Flight ETD', 'Vessel or Flight ATD (Departed)', 'Cont/Truck no.', 'Seal No.',
     'Place of Delivery', 'Final Destination', 'SI/VGM cut-off date/time', ' Place of CFS/CY drop off', 'CFS/CY Cut-off date/time',
     'Exit Factory date/time', 'FI/DI schedule', 'Actual FI Date', 'Inspection Status', 'No. of Micro pak (strip)',
   ];
