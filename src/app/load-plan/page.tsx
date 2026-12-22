@@ -371,7 +371,7 @@ export default function LoadPlanPage() {
 
   // Modal chi tiết Invoice (tự co số cột vừa khít chiều ngang khi zoom 50%–500%)
   const [selectedInvoiceModalNo, setSelectedInvoiceModalNo] = useState<string | null>(null);
-  const [modalZoom, setModalZoom] = useState<number>(100);
+  const [modalZoom, setModalZoom] = useState<number>(125);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const filterPopoverRef = useRef<HTMLDivElement>(null);
@@ -907,7 +907,7 @@ const table = tableRef.current;
   const startEdit = (rowIdx: number, col: ColumnDef) => {
     setActiveCell({ rowIdx, colKey: col.key });
     if (!col.editable || col.lockedKey) return;
-    const r = filteredRows[rowIdx];
+    const r = exitDayTab === 'ALL' ? filteredRows[rowIdx] : displayRows[rowIdx];
     if (!r) return;
     setEditingCell({ rowIdx, key: col.key });
     setEditValue(r[col.key] === null || r[col.key] === undefined ? '' : String(r[col.key]));
@@ -916,7 +916,7 @@ const table = tableRef.current;
   const commitEdit = () => {
     if (!editingCell) return;
     const { rowIdx, key } = editingCell;
-    const target = filteredRows[rowIdx];
+    const target = exitDayTab === 'ALL' ? filteredRows[rowIdx] : displayRows[rowIdx];
     const colDef = COLUMNS.find((c) => c.key === key);
     if (!target || !colDef) {
       setEditingCell(null);
@@ -1037,7 +1037,7 @@ const table = tableRef.current;
     const inv = String(invoiceNo ?? '').trim();
     if (!inv) return;
     setSelectedInvoiceModalNo(inv);
-    setModalZoom(100);
+    setModalZoom(125);
   };
 
   const modalInvoiceRows = useMemo(() => {
@@ -1899,7 +1899,7 @@ const table = tableRef.current;
                   </span>
                   <button
                     type="button"
-                    onClick={() => setModalZoom(100)}
+                    onClick={() => setModalZoom(125)}
                     className="px-2 py-0.5 text-xs font-semibold rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800"
                     title="Đưa về kích thước mặc định 100%"
                   >
