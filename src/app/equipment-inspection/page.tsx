@@ -292,7 +292,7 @@ const compressImageToDataUrl = (file: File): Promise<string> =>
     reader.readAsDataURL(file);
   });
 
-function EirPrintStyles() {
+export function EirPrintStyles() {
   return (
     <style jsx global>{`
       @media print {
@@ -306,6 +306,17 @@ function EirPrintStyles() {
         #eir-print-root,
         #eir-print-root * {
           visibility: visible !important;
+        }
+        html, body {
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+          overflow: visible !important;
+          height: auto !important;
+        }
+        #eir-print-root,
+        #eir-print-root * {
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
         }
         #eir-print-root {
           position: absolute !important;
@@ -333,7 +344,7 @@ function EirPrintStyles() {
   );
 }
 
-function EirTemplatePreview({
+export function EirTemplatePreview({
   report,
   templateTitle,
   onClose,
