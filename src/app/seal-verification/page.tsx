@@ -49,6 +49,7 @@ export default function SealVerificationPage() {
   const [transferring, setTransferring] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [transferReason, setTransferReason] = useState('Transferred to Factory 2');
+  const [selectedSeals, setSelectedSeals] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -78,8 +79,31 @@ export default function SealVerificationPage() {
     setToast({ type: 'ok', text: `Đã xuất ${exportRows.length} dòng ra file Seal_Report_${today}.xlsx.` });
   };
 
+const toggleSelectAllSeals = () => {
+    if (allFilteredSealsSelected) {
+      const fSet = new Set(filtered.map((r) => r.seal_number));
+      setSelectedSeals((prev) => prev.filter((s) => !fSet.has(s)));
+    } else {
+      const merged = new Set([...selectedSeals, ...filtered.map((r) => r.seal_number)]);
+      setSelectedSeals(Array.from(merged));
+    }
+  };
+
+  const toggleSelectSeal = (sealNo: string) => {
+    setSelectedSeals((prev) =>
+      prev.includes(sealNo) ? prev.filter((s) => s !== sealNo) : [...prev, sealNo]
+    );
+  };
+
+  const getTransferTargets = () => {
+    if (selectedSeals.length > 0) {
+      return rows.filter((r) => r.status === 'In Stock' && selectedSeals.includes(r.seal_number));
+    }
+    return filtered.filter((r) => r.status === 'In Stock');
+  };
+
   const openTransferModal = () => {
-    const targets = filtered.filter((r) => r.status === 'In Stock');
+    const targets = getTransferTargets();
     if (targets.length === 0) {
       setToast({ type: 'err', text: 'Không có seal In Stock nào trong danh sách đang lọc để chuyển.' });
       return;
@@ -89,7 +113,7 @@ export default function SealVerificationPage() {
   };
 
   const handleConfirmTransfer = async () => {
-    const targets = filtered.filter((r) => r.status === 'In Stock').map((r) => r.seal_number);
+    const targets = getTransferTargets().map((r) => r.seal_number);
     const reason = transferReason.trim();
     if (!reason) {
       setToast({ type: 'err', text: 'Vui lòng nhập lý do trước khi xác nhận Transfer.' });
@@ -114,6 +138,7 @@ export default function SealVerificationPage() {
       setToast({ type: 'err', text: `Lỗi cập nhật Transfer: ${error.message}` });
     } else {
       setShowTransferModal(false);
+      setSelectedSeals([]);
       setToast({ type: 'ok', text: `Đã Transfer ${targets.length} mã seal. Lý do: ${reason}` });
       await loadSeals();
     }
@@ -368,6 +393,10 @@ export default function SealVerificationPage() {
     });
   }, [rows, search, statusFilter, typeFilter]);
 
+
+  const allFilteredSealsSelected =
+    filtered.length > 0 && filtered.every((r) => selectedSeals.includes(r.seal_number));
+
   return (
     <div className="h-screen bg-slate-50 p-4 md:p-5 flex flex-col overflow-hidden">
       <div className="max-w-7xl w-full mx-auto flex flex-col gap-4 flex-1 min-h-0">
@@ -577,7 +606,7 @@ export default function SealVerificationPage() {
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>
-            {search.trim().length > 0 && filtered.some((r) => r.status === 'In Stock') && (
+            {(selectedSeals.length > 0 || search.trim().length > 0) && getTransferTargets().length > 0 && (
               <button
                 type="button"
                 disabled={transferring}
@@ -586,7 +615,7 @@ export default function SealVerificationPage() {
               >
                 {transferring
                   ? 'Đang chuyển...'
-                  : `Transfer (${filtered.filter((r) => r.status === 'In Stock').length})`}
+                  : `Transfer (${getTransferTargets().length})`}
               </button>
             )}
           </div>
@@ -609,11 +638,11 @@ export default function SealVerificationPage() {
               <tbody className="divide-y divide-slate-200">
                 {loading ? (
                   <tr>
-                    <td colSpan={9} className="p-6 text-center text-slate-500">Đang tải dữ liệu...</td>
+                    <td colSpan={10} className="p-6 text-center text-slate-500">Đang tải dữ liệu...</td>
                   </tr>
                 ) : filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="p-6 text-center text-slate-400 italic">
+                    <td colSpan={10} className="p-6 text-center text-slate-400 italic">
                       Chưa có dữ liệu seal. Bấm "Upload danh sách Seal (Excel)" để nạp file.
                     </td>
                   </tr>
@@ -656,7 +685,7 @@ export default function SealVerificationPage() {
           <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">
-                Xác nhận Transfer ({filtered.filter((r) => r.status === 'In Stock').length} seal)
+                Xác nhận Transfer ({getTransferTargets().length} seal)
               </h3>
               <button
                 type="button"
