@@ -42,13 +42,24 @@ export default function AdminUsersPage() {
 
   const fetchData = useCallback(async () => {
     setLoading(true);
-    const [{ data: uData }, { data: dData }] = await Promise.all([
-      supabase.from('user_profiles').select('*').order('created_at', { ascending: false }),
-      supabase.from('departments').select('*').order('name'),
-    ]);
-    setUsers((uData as UserProfile[]) || []);
-    setDepartments((dData as Department[]) || []);
-    setLoading(false);
+    try {
+      const [uRes, dRes] = await Promise.all([
+        supabase.from('user_profiles').select('*').order('created_at', { ascending: false }),
+        supabase.from('departments').select('*').order('name'),
+      ]);
+      if (uRes.error) {
+        setMessage({ type: 'err', text: `Lỗi tải user_profiles: ${uRes.error.message}` });
+      }
+      if (dRes.error) {
+        setMessage({ type: 'err', text: `Lỗi tải departments: ${dRes.error.message}` });
+      }
+      setUsers((uRes.data as UserProfile[]) || []);
+      setDepartments((dRes.data as Department[]) || []);
+    } catch (err: any) {
+      setMessage({ type: 'err', text: `Lỗi tải dữ liệu phân quyền: ${err?.message || err}` });
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
