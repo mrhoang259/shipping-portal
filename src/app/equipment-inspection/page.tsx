@@ -355,6 +355,68 @@ export function EirTemplatePreview({
 }) {
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  const handleDownloadPdf = async () => {
+    const el = document.getElementById('eir-print-root');
+    if (!el) return;
+    setDownloadingPdf(true);
+    const prevMaxH = el.style.maxHeight;
+    const prevOverflow = el.style.overflow;
+    const toolbar = el.querySelector('.no-print') as HTMLElement | null;
+    const prevToolbarDisplay = toolbar ? toolbar.style.display : '';
+    try {
+      if (toolbar) toolbar.style.display = 'none';
+      el.style.maxHeight = 'none';
+      el.style.overflow = 'visible';
+
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas-pro'),
+        import('jspdf'),
+      ]);
+
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        windowWidth: el.scrollWidth,
+        windowHeight: el.scrollHeight,
+      });
+
+      const imgData = canvas.toDataURL('image/jpeg', 0.95);
+      const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+      const pdfW = pdf.internal.pageSize.getWidth();
+      const pdfH = pdf.internal.pageSize.getHeight();
+      const margin = 8;
+      const contentW = pdfW - margin * 2;
+      const contentH = (canvas.height * contentW) / canvas.width;
+      const pageH = pdfH - margin * 2;
+
+      let heightLeft = contentH;
+      let position = margin;
+
+      pdf.addImage(imgData, 'JPEG', margin, position, contentW, contentH);
+      heightLeft -= pageH;
+
+      while (heightLeft > 1) {
+        position = margin - (contentH - heightLeft);
+        pdf.addPage();
+        pdf.addImage(imgData, 'JPEG', margin, position, contentW, contentH);
+        heightLeft -= pageH;
+      }
+
+      pdf.save(`EIR_${report.invoice_no || 'report'}.pdf`);
+    } catch (e) {
+      console.error(e);
+      alert(isVi ? 'Không thể xuất PDF. Vui lòng thử lại.' : 'Failed to export PDF.');
+    } finally {
+      if (toolbar) toolbar.style.display = prevToolbarDisplay;
+      el.style.maxHeight = prevMaxH;
+      el.style.overflow = prevOverflow;
+      setDownloadingPdf(false);
+    }
+  };
+
   const equipParts = (report.equipment_no_seal || '').split(' | ');
   const equipSealText = equipParts.filter(Boolean).join(' / ') || '—';
 
@@ -368,10 +430,14 @@ export function EirTemplatePreview({
           <h3 className="font-bold text-slate-900">Preview: {report.invoice_no}</h3>
           <div className="flex gap-2">
             <button
-              onClick={() => window.print()}
-              className="px-3 py-1.5 rounded-lg bg-[#365F91] hover:bg-[#2b4d77] text-white text-xs font-semibold inline-flex items-center gap-1"
+              disabled={downloadingPdf}
+              onClick={handleDownloadPdf}
+              className="px-3 py-1.5 rounded-lg bg-[#365F91] hover:bg-[#2b4d77] text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-60"
             >
-              <Printer className="w-4 h-4" /> {isVi ? 'In / Xuất PDF' : 'Print / Export PDF'}
+              <Printer className="w-4 h-4" />{' '}
+              {downloadingPdf
+                ? (isVi ? 'Đang tạo PDF...' : 'Generating PDF...')
+                : (isVi ? 'Tải PDF' : 'Download PDF')}
             </button>
             <button
               onClick={onClose}
