@@ -1,4 +1,6 @@
 ﻿'use client';
+
+import { verifyAndConsumeSeals } from '@/lib/sealVerification';
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import DateTime24Picker from '@/components/DateTime24Picker';
@@ -414,6 +416,20 @@ export default function LoadPlanPage() {
           baseline_headers: baselineHeaders,
           updated_at: new Date().toISOString(),
         });
+        if (!saveErr) {
+          for (const r of rows as any[]) {
+            const rawSeal = String(r?.seal_no || '').trim();
+            if (!rawSeal) continue;
+            await verifyAndConsumeSeals({
+              rawSealInput: rawSeal,
+              truckNumber: String(r?.container_no || r?.truck_no || '').trim() || null,
+              releasedDate: r?.ex_factory_date || r?.etd || new Date().toISOString().slice(0, 10),
+              invoiceNo: String(r?.invoice_no || '').trim() || null,
+              sourceModule: 'load_plan',
+              consume: true,
+            });
+          }
+        }
       } catch (err) {
         console.error('Failed to save Load Plan to Supabase:', err);
       }

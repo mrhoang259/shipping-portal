@@ -37,6 +37,7 @@ const MODULES: NavModule[] = [
   { href: '/packing-list', labelKey: 'nav.packingList', descVi: 'Tạo phiếu theo đơn hàng', descEn: 'Manage packing lists', icon: Package, moduleKey: 'packing_list' },
   { href: '/shipping-docs', labelKey: 'nav.shippingDocs', descVi: 'Hóa đơn & phiếu đóng gói', descEn: 'Invoices & factory PLs', icon: Files, moduleKey: 'shipping_documents' },
   { href: '/equipment-inspection', labelKey: 'nav.eir', descVi: 'Kiểm tra phương tiện', descEn: 'Container & truck check', icon: ClipboardCheck, moduleKey: 'eir' },
+  { href: '/seal-verification', labelKey: 'Seal Verification', descVi: 'Kiểm tra & tồn kho seal', descEn: 'Verify & track seals', icon: ShieldCheck, moduleKey: 'eir' },
   { href: '/delivery-note', labelKey: 'nav.deliveryNote', descVi: 'Phiếu giao hàng', descEn: 'Delivery notes & ASP', icon: FileText, moduleKey: 'delivery_note' },
   { href: '/payment-tracking', labelKey: 'nav.paymentTracking', descVi: 'Theo dõi thanh toán', descEn: 'Payment status tracking', icon: CreditCard, moduleKey: 'payment_tracking' },
   { href: '/admin/users', labelKey: 'nav.adminUsers', descVi: 'Phòng ban & phân quyền', descEn: 'Departments & RBAC', icon: ShieldCheck, moduleKey: 'admin_users' },

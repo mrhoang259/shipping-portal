@@ -1,4 +1,6 @@
 ﻿'use client';
+
+import { verifyAndConsumeSeals } from '@/lib/sealVerification';
 import { useLanguage } from '@/components/LanguageProvider';
 import { useAuth } from '@/components/AuthProvider';
 
@@ -1300,6 +1302,26 @@ export default function EquipmentReportPage() {
     }
     if (!editingReport) return;
     setSaving(true);
+    // Kiem tra ma seal WSV-XXXXX truoc khi luu
+    const equipPartsForSeal = (editingReport.equipment_no_seal || '').split(' | ');
+    const truckForSeal = (equipPartsForSeal[0] || '').trim();
+    const rawSealInput = (equipPartsForSeal.slice(1).join(' | ') || '').trim();
+    if (rawSealInput) {
+      const sealCheck = await verifyAndConsumeSeals({
+        rawSealInput,
+        truckNumber: truckForSeal || null,
+        releasedDate: editingReport.ex_factory_date || new Date().toISOString().slice(0, 10),
+        invoiceNo: editingReport.invoice_no || null,
+        sourceModule: 'eir',
+        consume: true,
+      });
+      if (!sealCheck.ok) {
+        setSaving(false);
+        showToast('err', sealCheck.message || (isVi ? 'Mã seal không hợp lệ.' : 'Invalid seal number.'));
+        alert(sealCheck.message || 'Mã seal không hợp lệ.');
+        return;
+      }
+    }
     const payload = {
       ...editingReport,
       status: targetStatus,
