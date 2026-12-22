@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { supabase } from '@/lib/supabase';
 import { verifyAndConsumeSeals } from '@/lib/sealVerification';
-import { ShieldCheck, Upload, Search, CheckCircle2, Package, AlertTriangle, RefreshCw, X } from 'lucide-react';
+import { ShieldCheck, Upload, Search, CheckCircle2, Package, AlertTriangle, RefreshCw, X, Download } from 'lucide-react';
 
 interface SealRow {
   id: string;
@@ -45,33 +45,54 @@ export default function SealVerificationPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'In Stock' | 'Used' | 'Transferred'>('ALL');
   const [transferring, setTransferring] = useState(false);
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [transferReason, setTransferReason] = useState('Transferred to Factory 2');
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const handleMarkTransferred = async () => {
-    const targets = filtered.filter((r) => r.status === 'In Stock').map((r) => r.seal_number);
+  const handleExportExcel = () => {
+    if (filtered.length === 0) {
+      setToast({ type: 'err', text: 'Không có dữ liệu để xuất Excel.' });
+      return;
+    }
+    const exportRows = filtered.map((r, idx) => ({
+      STT: idx + 1,
+      'Seal Number': r.seal_number,
+      'Orders date': r.orders_date || '',
+      'Received date': r.received_date || '',
+      Status: r.status,
+      'Released date': r.released_date || '',
+      'Truck number': r.truck_number || '',
+      'Seal type': r.seal_type || '',
+      Invoice: r.invoice_no || '',
+      Remark: r.remark || '',
+    }));
+    const ws = XLSX.utils.json_to_sheet(exportRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Seals');
+    const today = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `Seal_Report_${today}.xlsx`);
+    setToast({ type: 'ok', text: `Đã xuất ${exportRows.length} dòng ra file Seal_Report_${today}.xlsx.` });
+  };
+
+  const openTransferModal = () => {
+    const targets = filtered.filter((r) => r.status === 'In Stock');
     if (targets.length === 0) {
       setToast({ type: 'err', text: 'Không có seal In Stock nào trong danh sách đang lọc để chuyển.' });
       return;
     }
+    setTransferReason('Transferred to Factory 2');
+    setShowTransferModal(true);
+  };
 
-    const inputReason = window.prompt(
-      `Nhập lý do Transfer cho ${targets.length} mã seal đang lọc (bắt buộc):`,
-      'Transferred to Factory 2'
-    );
-    if (inputReason === null) return;
-    const reason = inputReason.trim();
+  const handleConfirmTransfer = async () => {
+    const targets = filtered.filter((r) => r.status === 'In Stock').map((r) => r.seal_number);
+    const reason = transferReason.trim();
     if (!reason) {
       setToast({ type: 'err', text: 'Vui lòng nhập lý do trước khi xác nhận Transfer.' });
       return;
     }
-
-    const ok = window.confirm(
-      `Xác nhận Transfer ${targets.length} mã seal sang trạng thái "Transferred"?\nLý do: ${reason}`
-    );
-    if (!ok) return;
-
     setTransferring(true);
     setToast(null);
     const today = new Date().toISOString().slice(0, 10);
@@ -90,6 +111,7 @@ export default function SealVerificationPage() {
     if (error) {
       setToast({ type: 'err', text: `Lỗi cập nhật Transfer: ${error.message}` });
     } else {
+      setShowTransferModal(false);
       setToast({ type: 'ok', text: `Đã Transfer ${targets.length} mã seal. Lý do: ${reason}` });
       await loadSeals();
     }
@@ -377,6 +399,13 @@ export default function SealVerificationPage() {
             >
               <RefreshCw className="w-3.5 h-3.5" /> Làm mới
             </button>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" /> Xuất Excel
+            </button>
             <input
               ref={fileRef}
               type="file"
@@ -521,7 +550,7 @@ export default function SealVerificationPage() {
               <button
                 type="button"
                 disabled={transferring}
-                onClick={handleMarkTransferred}
+                onClick={openTransferModal}
                 className="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-60"
               >
                 {transferring
@@ -589,6 +618,68 @@ export default function SealVerificationPage() {
           </div>
         </div>
       </div>
+      {showTransferModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">
+                Xác nhận Transfer ({filtered.filter((r) => r.status === 'In Stock').length} seal)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowTransferModal(false)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Lý do Transfer (bắt buộc) <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  autoFocus
+                  value={transferReason}
+                  onChange={(e) => setTransferReason(e.target.value)}
+                  placeholder="Nhập lý do chuyển seal (vd: Transferred to Factory 2, Hỏng seal, Xuất mẫu...)"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {['Transferred to Factory 2', 'Hỏng seal', 'Xuất mẫu'].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setTransferReason(preset)}
+                    className="px-2.5 py-1 rounded-md text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTransferModal(false)}
+                className="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={transferring || !transferReason.trim()}
+                onClick={handleConfirmTransfer}
+                className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {transferring ? 'Đang xử lý...' : 'Xác nhận Transfer'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

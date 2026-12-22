@@ -30,6 +30,7 @@ export type ModuleKey =
   | 'eir'
   | 'eir_template'
   | 'delivery_note'
+  | 'seal_verification'
   | 'payment_tracking'
   | 'admin_users';
 
@@ -197,6 +198,17 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       { key: 'export', label: 'Xuất phiếu Excel (A4 ngang) / PDF / In' },
       { key: 'import_asp', label: 'Import file thực xuất ASP (.xlsx)' },
       { key: 'export_asp_tracking', label: 'Theo dõi ASP & Xuất Tango Balance Order' },
+    ],
+  },
+  {
+    key: 'seal_verification',
+    label: 'Seal Verification',
+    actions: ['view', 'create', 'edit', 'export'],
+    actionItems: [
+      { key: 'view', label: 'Xem danh sách & dashboard seal' },
+      { key: 'create', label: 'Upload file Excel danh sách seal' },
+      { key: 'edit', label: 'Transfer seal / Đồng bộ Load Plan & EIR' },
+      { key: 'export', label: 'Xuất báo cáo Excel' },
     ],
   },
   {
