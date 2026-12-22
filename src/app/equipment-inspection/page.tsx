@@ -348,10 +348,12 @@ export function EirTemplatePreview({
   report,
   templateTitle,
   onClose,
+  autoDownloadPdf = false,
 }: {
   report: EquipmentReport;
   templateTitle: string;
   onClose: () => void;
+  autoDownloadPdf?: boolean;
 }) {
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
@@ -447,6 +449,17 @@ export function EirTemplatePreview({
       setDownloadingPdf(false);
     }
   };
+
+  useEffect(() => {
+    if (!autoDownloadPdf) return;
+    const timer = setTimeout(() => {
+      handleDownloadPdf().finally(() => {
+        onClose();
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDownloadPdf]);
 
   const equipParts = (report.equipment_no_seal || '').split(' | ');
   const equipSealText = equipParts.filter(Boolean).join(' / ') || '—';
@@ -940,6 +953,7 @@ export default function EquipmentReportPage() {
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [templateTitle, setTemplateTitle] = useState('EQUIPMENT INSPECTION REPORT FORM');
+  const [autoPdf, setAutoPdf] = useState(false);
   const [signOffPresets, setSignOffPresets] = useState<Record<'inspector' | 'warehouse' | 'security', Array<{ name: string; position: string }>>>(SIGN_OFF_PRESETS);
 
   useEffect(() => {
@@ -1925,7 +1939,7 @@ export default function EquipmentReportPage() {
 
         {/* Preview Modal */}
         <EirPrintStyles />
-        {previewReport && <EirTemplatePreview report={{ ...previewReport, po_items: (previewReport.po_items || []).map((p) => { if (p.buyer_item) return p; const match = lpRows.find((r) => (p.factory_po && String(r.factory_po_number ?? r.factory_po ?? '').trim() === p.factory_po.trim()) || (p.nexus_po && String(r.po_number ?? r.nexus_po ?? '').trim() === p.nexus_po.trim())); return { ...p, buyer_item: String(match?.buyer_item_number ?? (match as any)?.buyer_item ?? '') }; }) }} templateTitle={templateTitle} onClose={() => setPreviewReport(null)} />}
+        {previewReport && <EirTemplatePreview report={{ ...previewReport, po_items: (previewReport.po_items || []).map((p) => { if (p.buyer_item) return p; const match = lpRows.find((r) => (p.factory_po && String(r.factory_po_number ?? r.factory_po ?? '').trim() === p.factory_po.trim()) || (p.nexus_po && String(r.po_number ?? r.nexus_po ?? '').trim() === p.nexus_po.trim())); return { ...p, buyer_item: String(match?.buyer_item_number ?? (match as any)?.buyer_item ?? '') }; }) }} templateTitle={templateTitle} autoDownloadPdf={autoPdf} onClose={() => { setAutoPdf(false); setPreviewReport(null); }} />}
       </div>
     );
   }
@@ -2067,8 +2081,8 @@ export default function EquipmentReportPage() {
                     </button>
                     <button
                       onClick={() => {
+                        setAutoPdf(true);
                         setPreviewReport(rep);
-                        setTimeout(() => window.print(), 300);
                       }}
                       className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50 inline-flex items-center gap-1"
                     >
@@ -2174,7 +2188,7 @@ export default function EquipmentReportPage() {
 
       {/* Preview Modal from List */}
       <EirPrintStyles />
-      {previewReport && !editingReport && <EirTemplatePreview report={{ ...previewReport, po_items: (previewReport.po_items || []).map((p) => { if (p.buyer_item) return p; const match = lpRows.find((r) => (p.factory_po && String(r.factory_po_number ?? r.factory_po ?? '').trim() === p.factory_po.trim()) || (p.nexus_po && String(r.po_number ?? r.nexus_po ?? '').trim() === p.nexus_po.trim())); return { ...p, buyer_item: String(match?.buyer_item_number ?? (match as any)?.buyer_item ?? '') }; }) }} templateTitle={templateTitle} onClose={() => setPreviewReport(null)} />}
+      {previewReport && !editingReport && <EirTemplatePreview report={{ ...previewReport, po_items: (previewReport.po_items || []).map((p) => { if (p.buyer_item) return p; const match = lpRows.find((r) => (p.factory_po && String(r.factory_po_number ?? r.factory_po ?? '').trim() === p.factory_po.trim()) || (p.nexus_po && String(r.po_number ?? r.nexus_po ?? '').trim() === p.nexus_po.trim())); return { ...p, buyer_item: String(match?.buyer_item_number ?? (match as any)?.buyer_item ?? '') }; }) }} templateTitle={templateTitle} autoDownloadPdf={autoPdf} onClose={() => { setAutoPdf(false); setPreviewReport(null); }} />}
     </div>
   );
 }
