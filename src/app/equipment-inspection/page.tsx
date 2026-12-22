@@ -1115,6 +1115,14 @@ export default function EquipmentReportPage() {
         .join(' ')
         .toLowerCase()
         .includes(q);
+    }).sort((a, b) => {
+      const aDraft = a.status === 'Draft' ? 0 : 1;
+      const bDraft = b.status === 'Draft' ? 0 : 1;
+      if (aDraft !== bDraft) return aDraft - bDraft;
+      return String(b.invoice_no || '').localeCompare(String(a.invoice_no || ''), undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
     });
   }, [reports, searchTerm, statusFilter]);
 
