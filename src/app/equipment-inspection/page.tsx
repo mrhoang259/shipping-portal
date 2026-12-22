@@ -1046,7 +1046,7 @@ export default function EquipmentReportPage() {
         return !s || /^n\/?a$/i.test(s);
       };
 
-      if (contToSync || sealToSync) {
+      if ((contToSync || sealToSync) && (hasPermission('eir', 'edit') || hasPermission('load_plan', 'edit'))) {
         const { data: lpData } = await supabase
           .from('load_plan_state')
           .select('rows')
@@ -1196,7 +1196,7 @@ export default function EquipmentReportPage() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {!editingReport.is_locked && (
+              {!editingReport.is_locked && hasPermission('eir', 'edit') && (
                 <button
                   type="button"
                   onClick={() => {
