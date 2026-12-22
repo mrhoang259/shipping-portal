@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { supabase } from '@/lib/supabase';
+import SealGeneratorTab from '@/components/SealGeneratorTab';
 import { verifyAndConsumeSeals } from '@/lib/sealVerification';
 import { ShieldCheck, Upload, Search, CheckCircle2, Package, AlertTriangle, RefreshCw, X, Download } from 'lucide-react';
 
@@ -41,6 +42,7 @@ export default function SealVerificationPage() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [activeTab, setActiveTab] = useState<'tracking' | 'generator'>('tracking');
   const [syncWarnings, setSyncWarnings] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'In Stock' | 'Used' | 'Transferred'>('ALL');
@@ -429,6 +431,35 @@ export default function SealVerificationPage() {
           </div>
         </div>
 
+                <div className="inline-flex rounded-lg bg-slate-200/70 p-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('tracking')}
+            className={`px-4 py-1.5 rounded-md text-xs font-semibold transition ${
+              activeTab === 'tracking'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Theo dõi Seal
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('generator')}
+            className={`px-4 py-1.5 rounded-md text-xs font-semibold transition ${
+              activeTab === 'generator'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Tạo số Seal
+          </button>
+        </div>
+
+        {activeTab === 'generator' ? (
+          <SealGeneratorTab onStockTransferred={loadSeals} />
+        ) : (
+        <>
         {toast && (
           <div
             className={`px-4 py-2.5 rounded-lg text-xs font-medium border ${
@@ -617,6 +648,8 @@ export default function SealVerificationPage() {
             </table>
           </div>
         </div>
+        </>
+        )}
       </div>
       {showTransferModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
