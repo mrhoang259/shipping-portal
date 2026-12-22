@@ -817,6 +817,20 @@ async function exportReportWithTemplate(rep: EquipmentReport): Promise<void> {
   a.remove();
   URL.revokeObjectURL(url);
 }
+const SIGN_OFF_PRESETS: Record<'inspector' | 'warehouse' | 'security', Array<{ name: string; position: string }>> = {
+  inspector: [
+    { name: 'Nguyễn Văn A', position: 'QA / Inspector' },
+    { name: 'Trần Thị B', position: 'QC Staff' },
+  ],
+  warehouse: [
+    { name: 'Lê Văn C', position: 'Warehouse Supervisor' },
+    { name: 'Phạm Thị D', position: 'Warehouse Staff' },
+  ],
+  security: [
+    { name: 'Hoàng Văn E', position: 'Security Guard' },
+    { name: 'Đỗ Văn F', position: 'Security Leader' },
+  ],
+};
 export default function EquipmentReportPage() {
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
@@ -840,6 +854,31 @@ export default function EquipmentReportPage() {
   const [saving, setSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [templateTitle, setTemplateTitle] = useState('EQUIPMENT INSPECTION REPORT FORM');
+  const [signOffPresets, setSignOffPresets] = useState<Record<'inspector' | 'warehouse' | 'security', Array<{ name: string; position: string }>>>(SIGN_OFF_PRESETS);
+
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase
+        .from('eir_signoff_presets')
+        .select('role_group, name, position, is_active')
+        .eq('is_active', true)
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true });
+      if (data && data.length > 0) {
+        const next: Record<'inspector' | 'warehouse' | 'security', Array<{ name: string; position: string }>> = {
+          inspector: [],
+          warehouse: [],
+          security: [],
+        };
+        data.forEach((r: any) => {
+          if (r.role_group === 'inspector' || r.role_group === 'warehouse' || r.role_group === 'security') {
+            next[r.role_group as 'inspector' | 'warehouse' | 'security'].push({ name: r.name, position: r.position || '' });
+          }
+        });
+        setSignOffPresets(next);
+      }
+    })();
+  }, []);
   const [templateFileName, setTemplateFileName] = useState('');
 
   useEffect(() => {
@@ -1740,14 +1779,41 @@ export default function EquipmentReportPage() {
                           <div>Inspection Date:</div>
                           <div className="text-[10px] italic font-normal text-slate-500">Ngày kiểm tra</div>
                         </div>
-                        <input type="date" value={sigData.date || ''} onChange={(e) => updateSig('date', e.target.value)} className="col-span-3 px-2 py-2 focus:outline-none" />
+                        <input type="date" value={sigData.date || editingReport.ex_factory_date || ''} onChange={(e) => updateSig('date', e.target.value)} className="col-span-3 px-2 py-2 focus:outline-none" />
                       </div>
                       <div className="grid grid-cols-5 items-center">
                         <div className="col-span-2 bg-blue-50 px-2 py-2 font-semibold text-slate-700 border-r border-slate-300">
                           <div>{col.nameLabel.split(' / ')[0]}:</div>
                           <div className="text-[10px] italic font-normal text-slate-500">{col.nameLabel.split(' / ')[1]}</div>
                         </div>
-                        <input type="text" value={sigData.name || ''} onChange={(e) => updateSig('name', e.target.value)} placeholder="Nhập tên..." className="col-span-3 px-2 py-2 focus:outline-none" />
+                        <select
+                          value={sigData.name || ''}
+                          onChange={(e) => {
+                            const selectedName = e.target.value;
+                            const presetList = signOffPresets[col.key as 'inspector' | 'warehouse' | 'security'] || [];
+                            const matched = presetList.find((item) => item.name === selectedName);
+                            setIsDirty(true);
+                            setEditingReport({
+                              ...editingReport,
+                              checklist_iii: {
+                                ...editingReport.checklist_iii,
+                                ['__sig_' + col.key]: {
+                                  ...sigData,
+                                  name: selectedName,
+                                  position: matched ? matched.position : sigData.position,
+                                },
+                              } as any,
+                            });
+                          }}
+                          className="col-span-3 px-2 py-2 bg-white focus:outline-none"
+                        >
+                          <option value="">-- Chọn tên --</option>
+                          {(signOffPresets[col.key as 'inspector' | 'warehouse' | 'security'] || []).map((person) => (
+                            <option key={person.name} value={person.name}>
+                              {person.name}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                       <div className="grid grid-cols-5 items-center">
                         <div className="col-span-2 bg-blue-50 px-2 py-2 font-semibold text-slate-700 border-r border-slate-300">

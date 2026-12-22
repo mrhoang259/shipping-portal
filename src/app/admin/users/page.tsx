@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import EirSignoffPresetsManager from '@/components/EirSignoffPresetsManager';
 import { useAuth } from '@/components/AuthProvider';
 import {
   PERMISSION_MODULES,
@@ -788,6 +789,7 @@ export default function AdminUsersPage() {
           </div>
         </div>
       )}
+      <EirSignoffPresetsManager />
     </div>
   );
 }
