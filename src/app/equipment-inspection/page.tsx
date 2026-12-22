@@ -356,6 +356,37 @@ export function EirTemplatePreview({
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [lightboxImg, setLightboxImg] = useState<string | null>(null);
+  const [lightboxZoom, setLightboxZoom] = useState(1);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLightboxImg(null);
+        setLightboxZoom(1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const handleDownloadImage = async (url: string) => {
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl;
+      const ext = (blob.type.split('/')[1] || 'jpg').split(';')[0];
+      a.download = `EIR_${report.invoice_no || 'photo'}_${Date.now()}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objUrl);
+    } catch {
+      window.open(url, '_blank');
+    }
+  };
 
   const handleDownloadPdf = async () => {
     const el = document.getElementById('eir-print-root');
@@ -612,7 +643,7 @@ export function EirTemplatePreview({
                     {hasImg ? (
                       <div className={`grid w-full h-full gap-1 ${pair.filter(Boolean).length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                         {pair.filter(Boolean).map((u, idx) => (
-                          <img key={idx} src={u} className="w-full h-24 object-cover rounded border border-slate-200" />
+                          <img key={idx} src={u} onClick={() => { setLightboxImg(u); setLightboxZoom(1); }} title={isVi ? "Bấm để phóng to / tải ảnh" : "Click to zoom / download"} className="w-full h-24 object-cover rounded border border-slate-200 cursor-zoom-in hover:opacity-90 transition" />
                         ))}
                       </div>
                     ) : (
@@ -650,7 +681,7 @@ export function EirTemplatePreview({
                     {hasImg ? (
                       <div className={`grid w-full h-full gap-1 ${pair.filter(Boolean).length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                         {pair.filter(Boolean).map((u, idx) => (
-                          <img key={idx} src={u} className="w-full h-24 object-cover rounded border border-slate-200" />
+                          <img key={idx} src={u} onClick={() => { setLightboxImg(u); setLightboxZoom(1); }} title={isVi ? "Bấm để phóng to / tải ảnh" : "Click to zoom / download"} className="w-full h-24 object-cover rounded border border-slate-200 cursor-zoom-in hover:opacity-90 transition" />
                         ))}
                       </div>
                     ) : (
@@ -738,6 +769,61 @@ export function EirTemplatePreview({
           })}
         </div>
       </div>
+      {lightboxImg && (
+        <div
+          className="fixed inset-0 z-[1200] bg-black/85 flex flex-col items-center justify-center p-4 no-print"
+          onClick={() => { setLightboxImg(null); setLightboxZoom(1); }}
+        >
+          <div
+            className="flex items-center gap-2 mb-3 bg-slate-900/90 text-white px-3 py-1.5 rounded-full text-xs shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+              className="px-2 py-1 rounded hover:bg-white/15 font-bold"
+              title="Zoom Out"
+            >
+              −
+            </button>
+            <span className="min-w-[44px] text-center">{Math.round(lightboxZoom * 100)}%</span>
+            <button
+              type="button"
+              onClick={() => setLightboxZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))))}
+              className="px-2 py-1 rounded hover:bg-white/15 font-bold"
+              title="Zoom In"
+            >
+              +
+            </button>
+            <span className="w-px h-4 bg-white/25 mx-1" />
+            <button
+              type="button"
+              onClick={() => handleDownloadImage(lightboxImg)}
+              className="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-700 font-semibold"
+            >
+              {isVi ? 'Tải ảnh' : 'Download'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setLightboxImg(null); setLightboxZoom(1); }}
+              className="px-2.5 py-1 rounded bg-white/15 hover:bg-white/25 font-semibold"
+            >
+              {isVi ? 'Đóng' : 'Close'}
+            </button>
+          </div>
+          <div
+            className="max-w-[92vw] max-h-[84vh] overflow-auto rounded-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <img
+              src={lightboxImg}
+              alt="Inspection photo"
+              style={{ transform: `scale(${lightboxZoom})`, transformOrigin: 'center center' }}
+              className="max-w-full max-h-[82vh] object-contain transition-transform duration-150"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
