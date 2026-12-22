@@ -139,6 +139,12 @@ export default function SealGeneratorTab({
     loadOrders();
   }, []);
 
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
   const filtered = useMemo(() => {
     return rows.filter((r) => statusFilter === 'ALL' || r.status === statusFilter);
   }, [rows, statusFilter]);

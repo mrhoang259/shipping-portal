@@ -52,6 +52,12 @@ export default function SealVerificationPage() {
   const [selectedSeals, setSelectedSeals] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const handleExportExcel = () => {
