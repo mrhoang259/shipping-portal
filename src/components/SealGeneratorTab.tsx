@@ -17,6 +17,9 @@ import {
   X,
   QrCode,
   ScanBarcode,
+  ScanLine,
+  CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface SealOrderRow {
@@ -27,6 +30,8 @@ interface SealOrderRow {
   orders_date: string | null;
   received_date: string | null;
   remark: string | null;
+  is_passed: boolean;
+  scan_remark: string | null;
   created_at: string;
 }
 
@@ -113,13 +118,24 @@ export default function SealGeneratorTab({
   const [receivedDate, setReceivedDate] = useState<string>(
     new Date().toISOString().slice(0, 10)
   );
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'draft' | 'ordered' | 'stocked'>('ALL');
 
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [showStockModal, setShowStockModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showScanModal, setShowScanModal] = useState(false);
+
   const [orderRemark, setOrderRemark] = useState('');
+  const [unpassedReason, setUnpassedReason] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  // State cho Modal Kiem tra Seal (Scan QR / Barcode)
+  const [scanInput, setScanInput] = useState('');
+  const [scanFeedback, setScanFeedback] = useState<{ type: 'ok' | 'err' | 'warn'; text: string } | null>(null);
+  const [recentScanned, setRecentScanned] = useState<string[]>([]);
+  const scanInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadOrders = async () => {
     setLoading(true);
@@ -145,9 +161,22 @@ export default function SealGeneratorTab({
     return () => clearTimeout(timer);
   }, [toast]);
 
+  useEffect(() => {
+    if (showScanModal) {
+      setTimeout(() => scanInputRef.current?.focus(), 100);
+    }
+  }, [showScanModal]);
+
   const filtered = useMemo(() => {
     return rows.filter((r) => statusFilter === 'ALL' || r.status === statusFilter);
   }, [rows, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedRows = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
 
   const draftRows = useMemo(() => {
     const selectedSet = new Set(selectedIds);
@@ -162,6 +191,11 @@ export default function SealGeneratorTab({
     if (selectedIds.length === 0) return allOrdered;
     return allOrdered.filter((r) => selectedSet.has(r.id));
   }, [rows, selectedIds]);
+
+  const unpassedOrderedRows = useMemo(
+    () => orderedRows.filter((r) => !r.is_passed),
+    [orderedRows]
+  );
 
   const deletableRows = useMemo(() => {
     const selectedSet = new Set(selectedIds);
@@ -194,6 +228,99 @@ export default function SealGeneratorTab({
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
   };
+
+  // Xu ly tu dong xac minh QR / Barcode (ho tro ca may scan co Enter va khong co Enter)
+  const verifyScannedCode = async (rawValue: string) => {
+    const raw = rawValue.trim().toUpperCase();
+    setScanInput('');
+    if (!raw) {
+      scanInputRef.current?.focus();
+      return;
+    }
+
+    const target = rows.find((r) => r.seal_number.toUpperCase() === raw);
+    if (!target) {
+      setScanFeedback({
+        type: 'err',
+        text: `Không xác minh được số seal "${raw}" (không có trong danh sách tạo/đặt seal).`,
+      });
+      scanInputRef.current?.focus();
+      return;
+    }
+
+    if (target.status === 'draft') {
+      setScanFeedback({
+        type: 'err',
+        text: `Không xác minh được số seal "${raw}" (đang ở trạng thái Mới tạo, chưa chuyển đơn mua).`,
+      });
+      scanInputRef.current?.focus();
+      return;
+    }
+
+    if (target.status === 'stocked') {
+      setScanFeedback({
+        type: 'warn',
+        text: `Mã "${raw}" đã được chuyển Stock trước đó.`,
+      });
+      scanInputRef.current?.focus();
+      return;
+    }
+
+    if (target.is_passed) {
+      setScanFeedback({
+        type: 'warn',
+        text: `Mã "${raw}" đã được quét Pass trước đó.`,
+      });
+      setSelectedIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
+      scanInputRef.current?.focus();
+      return;
+    }
+
+    const { error } = await supabase
+      .from('seal_orders')
+      .update({
+        is_passed: true,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', target.id);
+
+    if (error) {
+      setScanFeedback({
+        type: 'err',
+        text: `Không xác minh được số seal "${raw}": ${error.message}`,
+      });
+      scanInputRef.current?.focus();
+      return;
+    }
+
+    setRows((prev) =>
+      prev.map((r) => (r.id === target.id ? { ...r, is_passed: true } : r))
+    );
+    setSelectedIds((prev) => (prev.includes(target.id) ? prev : [...prev, target.id]));
+    setRecentScanned((prev) => [raw, ...prev.filter((x) => x !== raw)]);
+    setScanFeedback({
+      type: 'ok',
+      text: `PASS: Đã xác nhận "${raw}" và ghi vào danh sách chuyển Stock!`,
+    });
+    scanInputRef.current?.focus();
+  };
+
+  const handleScanSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await verifyScannedCode(scanInput);
+  };
+
+  // Auto-verify sau 250ms khi may scan khong gui phim Enter
+  useEffect(() => {
+    if (!showScanModal) return;
+    const val = scanInput.trim();
+    if (val.length < 4) return;
+    const timer = setTimeout(() => {
+      verifyScannedCode(val);
+    }, 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scanInput, showScanModal]);
 
   const handleGenerate = async () => {
     const count = Math.max(1, Math.min(500, Math.floor(Number(qty) || 0)));
@@ -241,6 +368,7 @@ export default function SealGeneratorTab({
         orders_date: null,
         received_date: null,
         remark: null,
+        is_passed: false,
       }));
 
       const { error } = await supabase.from('seal_orders').insert(payload);
@@ -260,7 +388,6 @@ export default function SealGeneratorTab({
     }
   };
 
-  // Xuat Excel kem hinh anh QR / Barcode nhung truc tiep vao tung o
   const handleExportExcel = async () => {
     const targets = getExportTargetRows();
     if (targets.length === 0) {
@@ -279,6 +406,7 @@ export default function SealGeneratorTab({
         { header: 'Seal Number', key: 'seal_number', width: 18 },
         { header: 'Loại Seal', key: 'seal_type', width: 15 },
         { header: codeMode === 'qr' ? 'QR Code' : 'Barcode', key: 'code_img', width: codeMode === 'qr' ? 16 : 28 },
+        { header: 'Kiểm tra', key: 'pass', width: 12 },
         { header: 'Trạng thái', key: 'status', width: 18 },
         { header: 'Ngày đặt', key: 'orders_date', width: 14 },
         { header: 'Ngày nhận seal', key: 'received_date', width: 14 },
@@ -297,6 +425,7 @@ export default function SealGeneratorTab({
           seal_number: r.seal_number,
           seal_type: r.seal_type,
           code_img: '',
+          pass: r.is_passed ? 'PASS' : '',
           status:
             r.status === 'draft'
               ? 'Mới tạo'
@@ -305,7 +434,7 @@ export default function SealGeneratorTab({
               : 'Đã chuyển Stock',
           orders_date: r.orders_date || '',
           received_date: r.received_date || '',
-          remark: r.remark || '',
+          remark: r.remark || r.scan_remark || '',
         });
 
         row.height = codeMode === 'qr' ? 76 : 52;
@@ -314,10 +443,7 @@ export default function SealGeneratorTab({
 
         const dataUrl = await generateCodeDataUrl(r.seal_number, codeMode);
         const base64 = dataUrl.split(',')[1];
-        const imageId = workbook.addImage({
-          base64,
-          extension: 'png',
-        });
+        const imageId = workbook.addImage({ base64, extension: 'png' });
 
         sheet.addImage(imageId, {
           tl: { col: 3.12, row: rowIndex - 1 + 0.08 },
@@ -348,7 +474,6 @@ export default function SealGeneratorTab({
     }
   };
 
-  // Xuat PDF tai thang file PDF chua ma QR / Barcode
   const handleExportPdf = async () => {
     const targets = getExportTargetRows();
     if (targets.length === 0) {
@@ -503,20 +628,35 @@ export default function SealGeneratorTab({
       return;
     }
 
+    const needReason = unpassedOrderedRows.length > 0;
+    const reason = unpassedReason.trim();
+    if (needReason && !reason) {
+      setToast({
+        type: 'err',
+        text: `Có ${unpassedOrderedRows.length} seal chưa Pass, vui lòng nhập lý do (comment reason).`,
+      });
+      return;
+    }
+
     setProcessing(true);
     setToast(null);
     const today = new Date().toISOString().slice(0, 10);
 
-    const sealPayload = orderedRows.map((r) => ({
-      seal_number: r.seal_number.toUpperCase(),
-      orders_date: r.orders_date || today,
-      received_date: receivedDate,
-      status: 'In Stock',
-      seal_type: r.seal_type || 'Bolt seal',
-      remark: r.remark || null,
-      source_module: 'generator',
-      updated_at: new Date().toISOString(),
-    }));
+    const sealPayload = orderedRows.map((r) => {
+      const mergedRemark = !r.is_passed && reason
+        ? `[Chưa Pass] ${reason}`
+        : r.remark || null;
+      return {
+        seal_number: r.seal_number.toUpperCase(),
+        orders_date: r.orders_date || today,
+        received_date: receivedDate,
+        status: 'In Stock',
+        seal_type: r.seal_type || 'Bolt seal',
+        remark: mergedRemark,
+        source_module: 'generator',
+        updated_at: new Date().toISOString(),
+      };
+    });
 
     const { error: insertErr } = await supabase
       .from('seals')
@@ -528,35 +668,53 @@ export default function SealGeneratorTab({
       return;
     }
 
-    const { error: updateErr } = await supabase
-      .from('seal_orders')
-      .update({
-        status: 'stocked',
-        received_date: receivedDate,
-        updated_at: new Date().toISOString(),
-      })
-      .in(
-        'id',
-        orderedRows.map((r) => r.id)
-      );
+    // Cap nhat tung nhom co scan_remark rieng neu chua pass
+    const passedIds = orderedRows.filter((r) => r.is_passed).map((r) => r.id);
+    const unpassedIds = orderedRows.filter((r) => !r.is_passed).map((r) => r.id);
 
-    if (updateErr) {
-      setToast({ type: 'err', text: `Lỗi cập nhật trạng thái đơn mua: ${updateErr.message}` });
-    } else {
-      setShowStockModal(false);
-      setSelectedIds([]);
-      setToast({
-        type: 'ok',
-        text: `Đã chuyển ${orderedRows.length} mã seal sang Stock (trang Theo dõi Seal).`,
-      });
-      await loadOrders();
-      onStockTransferred?.();
+    if (passedIds.length > 0) {
+      await supabase
+        .from('seal_orders')
+        .update({
+          status: 'stocked',
+          received_date: receivedDate,
+          updated_at: new Date().toISOString(),
+        })
+        .in('id', passedIds);
     }
+
+    if (unpassedIds.length > 0) {
+      const { error: updateErr } = await supabase
+        .from('seal_orders')
+        .update({
+          status: 'stocked',
+          received_date: receivedDate,
+          scan_remark: reason,
+          remark: `[Chưa Pass] ${reason}`,
+          updated_at: new Date().toISOString(),
+        })
+        .in('id', unpassedIds);
+      if (updateErr) {
+        setToast({ type: 'err', text: `Lỗi cập nhật lý do chưa Pass: ${updateErr.message}` });
+        setProcessing(false);
+        return;
+      }
+    }
+
+    setShowStockModal(false);
+    setUnpassedReason('');
+    setSelectedIds([]);
+    setToast({
+      type: 'ok',
+      text: `Đã chuyển ${orderedRows.length} mã seal sang Stock (trang Theo dõi Seal).`,
+    });
+    await loadOrders();
+    onStockTransferred?.();
     setProcessing(false);
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 flex flex-col flex-1 min-h-0">
       {toast && (
         <div
           className={`px-4 py-2.5 rounded-lg text-xs font-medium border ${
@@ -571,20 +729,11 @@ export default function SealGeneratorTab({
 
       {/* Control Panel */}
       <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-slate-900">Tạo số Seal mới (WSV-XXXXX)</h2>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">
-              Không trùng lặp
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={loadOrders}
-            className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium inline-flex items-center gap-1.5"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Làm mới
-          </button>
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-bold text-slate-900">Tạo số Seal mới (WSV-XXXXX)</h2>
+          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600">
+            Không trùng lặp
+          </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
@@ -656,82 +805,108 @@ export default function SealGeneratorTab({
         </div>
       </div>
 
-      {/* Action Bar */}
-      <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={exporting !== null}
-            onClick={handleExportExcel}
-            className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {exporting === 'excel' ? 'Đang xuất...' : 'Xuất Excel'}
-          </button>
+      {/* Action Bar - chia 2 nhom ro rang theo luong nghiep vu */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100">
+        {/* Thanh cong cu 1 hang duy nhat */}
+        <div className="p-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <select
+              value={statusFilter}
+              onChange={(e) => { setStatusFilter(e.target.value as any); setPage(1); }}
+              className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-medium text-slate-700"
+            >
+              <option value="ALL">Tất cả trạng thái</option>
+              <option value="draft">Mới tạo</option>
+              <option value="ordered">Đã gửi đơn mua</option>
+              <option value="stocked">Đã chuyển Stock</option>
+            </select>
 
-          <button
-            type="button"
-            disabled={exporting !== null}
-            onClick={handleExportPdf}
-            className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            {exporting === 'pdf' ? 'Đang tạo PDF...' : 'Xuất PDF'}
-          </button>
+            <button
+              type="button"
+              onClick={loadOrders}
+              title="Làm mới"
+              className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Làm mới
+            </button>
 
-          <button
-            type="button"
-            disabled={deletableRows.length === 0}
-            onClick={() => setShowDeleteModal(true)}
-            className="px-3.5 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
-            title="Chọn các dòng Mới tạo hoặc Đã gửi đơn mua để xóa"
-          >
-            <Trash2 className="w-3.5 h-3.5" /> Xóa ({deletableRows.length})
-          </button>
+            <span className="h-5 w-px bg-slate-200 mx-0.5 hidden sm:inline-block" />
 
-          <button
-            type="button"
-            disabled={draftRows.length === 0}
-            onClick={() => setShowOrderModal(true)}
-            className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
-          >
-            <ShoppingCart className="w-3.5 h-3.5" /> Chuyển đơn mua ({draftRows.length})
-          </button>
+            <button
+              type="button"
+              disabled={draftRows.length === 0}
+              onClick={handleConfirmOrder}
+              className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+            >
+              <ShoppingCart className="w-3.5 h-3.5" />
+              1. Đơn mua ({draftRows.length})
+            </button>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-          >
-            <option value="ALL">Tất cả trạng thái</option>
-            <option value="draft">Mới tạo</option>
-            <option value="ordered">Đã gửi đơn mua</option>
-            <option value="stocked">Đã chuyển Stock</option>
-          </select>
-        </div>
+            <button
+              type="button"
+              onClick={() => setShowScanModal(true)}
+              className="px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+            >
+              <ScanLine className="w-3.5 h-3.5" />
+              2. Scan
+            </button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs font-semibold text-slate-600">Ngày nhận seal:</label>
-          <input
-            type="date"
-            value={receivedDate}
-            onChange={(e) => setReceivedDate(e.target.value)}
-            className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-          />
-          <button
-            type="button"
-            disabled={orderedRows.length === 0}
-            onClick={() => setShowStockModal(true)}
-            className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
-          >
-            <ArrowRightLeft className="w-3.5 h-3.5" /> Chuyển Stock ({orderedRows.length})
-          </button>
+            <input
+              type="date"
+              value={receivedDate}
+              onChange={(e) => setReceivedDate(e.target.value)}
+              title="Ngày nhận seal"
+              className="px-2 py-1 text-xs border border-slate-300 rounded-lg bg-white text-slate-700"
+            />
+
+            <button
+              type="button"
+              disabled={orderedRows.length === 0}
+              onClick={handleConfirmTransferStock}
+              className="px-2.5 py-1.5 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5" />
+              3. Stock ({orderedRows.length})
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {deletableRows.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(true)}
+                className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold inline-flex items-center gap-1"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Xóa ({deletableRows.length})
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={exporting !== null}
+              onClick={handleExportExcel}
+              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {exporting === 'excel' ? '...' : 'Excel'}
+            </button>
+
+            <button
+              type="button"
+              disabled={exporting !== null}
+              onClick={handleExportPdf}
+              className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              {exporting === 'pdf' ? '...' : 'PDF'}
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="overflow-auto max-h-[60vh]">
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col flex-1 min-h-0">
+        <div className="overflow-auto flex-1 min-h-0">
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-100 text-slate-700 sticky top-0 z-10 border-b border-slate-200">
               <tr>
@@ -750,6 +925,7 @@ export default function SealGeneratorTab({
                 <th className="px-3 py-2.5 font-semibold">
                   {codeMode === 'qr' ? 'QR Code' : 'Mã vạch (Barcode)'}
                 </th>
+                <th className="px-3 py-2.5 font-semibold">Kiểm tra</th>
                 <th className="px-3 py-2.5 font-semibold">Trạng thái đơn mua</th>
                 <th className="px-3 py-2.5 font-semibold">Ngày đặt</th>
                 <th className="px-3 py-2.5 font-semibold">Ngày nhận seal</th>
@@ -759,13 +935,13 @@ export default function SealGeneratorTab({
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={10} className="px-4 py-8 text-center text-slate-400">
                     Đang tải danh sách...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={10} className="px-4 py-8 text-center text-slate-400">
                     Chưa có mã seal nào được tạo. Chọn số lượng và bấm "Generate Seal".
                   </td>
                 </tr>
@@ -780,7 +956,7 @@ export default function SealGeneratorTab({
                         className="rounded border-slate-300 cursor-pointer"
                       />
                     </td>
-                    <td className="px-3 py-2 text-slate-500">{idx + 1}</td>
+                    <td className="px-3 py-2 text-slate-500">{(safePage - 1) * pageSize + idx + 1}</td>
                     <td className="px-3 py-2 font-mono font-bold text-slate-900">
                       {r.seal_number}
                     </td>
@@ -790,6 +966,15 @@ export default function SealGeneratorTab({
                         <QrCell value={r.seal_number} />
                       ) : (
                         <BarcodeCell value={r.seal_number} />
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {r.is_passed ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700">
+                          <CheckCircle2 className="w-3 h-3" /> Pass
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">Chưa scan</span>
                       )}
                     </td>
                     <td className="px-3 py-2">
@@ -811,7 +996,7 @@ export default function SealGeneratorTab({
                     </td>
                     <td className="px-3 py-2 text-slate-600">{r.orders_date || '-'}</td>
                     <td className="px-3 py-2 text-slate-600">{r.received_date || '-'}</td>
-                    <td className="px-3 py-2 text-slate-500">{r.remark || '-'}</td>
+                    <td className="px-3 py-2 text-slate-500">{r.remark || r.scan_remark || '-'}</td>
                   </tr>
                 ))
               )}
@@ -819,6 +1004,94 @@ export default function SealGeneratorTab({
           </table>
         </div>
       </div>
+
+      {/* Modal Kiem tra Seal (Scan QR / Barcode) */}
+      {showScanModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ScanLine className="w-4 h-4 text-teal-600" />
+                <h3 className="text-sm font-bold text-slate-900">
+                  Kiểm tra Seal bằng máy quét (QR / Barcode)
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowScanModal(false)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <form onSubmit={handleScanSubmit} className="flex gap-2">
+                <input
+                  ref={scanInputRef}
+                  type="text"
+                  autoFocus
+                  value={scanInput}
+                  onChange={(e) => setScanInput(e.target.value)}
+                  placeholder="Đưa con trỏ vào đây và quét mã QR/Barcode (hoặc gõ rồi Enter)..."
+                  className="flex-1 px-3 py-2.5 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold"
+                >
+                  Xác nhận
+                </button>
+              </form>
+
+              {scanFeedback && (
+                <div
+                  className={`px-3.5 py-2.5 rounded-lg text-xs font-medium border ${
+                    scanFeedback.type === 'ok'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : scanFeedback.type === 'warn'
+                      ? 'bg-amber-50 border-amber-200 text-amber-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                  }`}
+                >
+                  {scanFeedback.text}
+                </div>
+              )}
+
+              <div>
+                <div className="text-[11px] font-semibold text-slate-600 mb-1.5">
+                  Vừa quét Pass trong phiên này ({recentScanned.length}):
+                </div>
+                <div className="max-h-40 overflow-auto border border-slate-200 rounded-lg p-2 bg-slate-50 flex flex-wrap gap-1.5">
+                  {recentScanned.length === 0 ? (
+                    <span className="text-xs text-slate-400">Chưa có mã nào được quét.</span>
+                  ) : (
+                    recentScanned.map((code) => (
+                      <span
+                        key={code}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono text-[11px] font-semibold"
+                      >
+                        <CheckCircle2 className="w-3 h-3" /> {code}
+                      </span>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+              <span className="text-[11px] text-slate-500">
+                Các mã Pass đã được tự động tích chọn để chuyển Stock.
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowScanModal(false)}
+                className="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal xac nhan Xoa */}
       {showDeleteModal && (
@@ -936,7 +1209,7 @@ export default function SealGeneratorTab({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-2 text-xs text-slate-600">
+            <div className="p-5 space-y-3 text-xs text-slate-600">
               <p>
                 Chuyển <strong>{orderedRows.length}</strong> mã seal sang danh sách{' '}
                 <strong>Theo dõi Seal (In Stock)</strong> (chỉ chuyển dữ liệu số seal, không bao gồm mã QR/mã vạch).
@@ -944,6 +1217,24 @@ export default function SealGeneratorTab({
               <p>
                 Ngày nhận seal: <strong className="text-slate-900">{receivedDate}</strong>
               </p>
+
+              {unpassedOrderedRows.length > 0 && (
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 space-y-2">
+                  <div className="flex items-start gap-1.5 text-amber-800 font-semibold">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      Có {unpassedOrderedRows.length} seal chưa được quét Pass! Vui lòng nhập lý do trước khi chuyển Stock.
+                    </span>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={unpassedReason}
+                    onChange={(e) => setUnpassedReason(e.target.value)}
+                    placeholder="Nhập comment reason (bắt buộc cho các seal chưa Pass)..."
+                    className="w-full px-3 py-2 text-xs border border-amber-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+              )}
             </div>
             <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
               <button
@@ -955,7 +1246,9 @@ export default function SealGeneratorTab({
               </button>
               <button
                 type="button"
-                disabled={processing}
+                disabled={
+                  processing || (unpassedOrderedRows.length > 0 && !unpassedReason.trim())
+                }
                 onClick={handleConfirmTransferStock}
                 className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-50"
               >
