@@ -71,7 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (loading) return;
-    if (!userId && pathname !== '/login') {
+    if (!userId && pathname !== '/login' && !pathname.startsWith('/public/')) {
       router.replace('/login');
     } else if (userId && pathname === '/login') {
       router.replace('/');
@@ -102,7 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const shouldBlockRender =
     loading ||
-    (!userId && pathname !== '/login') ||
+    (!userId && pathname !== '/login' && !pathname.startsWith('/public/')) ||
     (Boolean(userId) && pathname === '/login');
 
   return (

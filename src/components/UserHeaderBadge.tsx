@@ -50,7 +50,7 @@ export function UserHeaderBadge() {
     };
   }, []);
 
-  if (pathname === '/login') {
+  if (pathname === '/login' || pathname.startsWith('/public/')) {
     return null;
   }
 

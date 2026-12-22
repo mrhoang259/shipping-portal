@@ -1189,7 +1189,7 @@ export default function EquipmentReportPage() {
   };
 
   const handleCopyLink = (rep: EquipmentReport) => {
-    const url = `${window.location.origin}/equipment-inspection?invoice=${encodeURIComponent(rep.invoice_no)}`;
+    const url = `${window.location.origin}/public/eir/${encodeURIComponent(rep.invoice_no)}`;
     navigator.clipboard?.writeText(url);
     showToast('ok', isVi ? `Đã sao chép đường dẫn báo cáo ${rep.invoice_no}` : `Copied link for report ${rep.invoice_no}`);
   };
