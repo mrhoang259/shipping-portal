@@ -1575,7 +1575,7 @@ export default function DeliveryNotePage() {
             {isVi ? 'Phiếu giao hàng' : 'Delivery Note'}
           </h1>
           <p className="text-xs md:text-sm text-slate-500 mt-0.5">
-            Quản lý &amp; theo dõi giao hàng cho khách hàng ON &amp; ASP — Tổng SL đơn lấy từ Shipping Summary (SS)
+            {isVi ? 'Quản lý & theo dõi giao hàng cho khách hàng ON & ASP — Tổng SL đơn lấy từ Shipping Summary (SS)' : 'Manage & track deliveries for ON & ASP — Total order qty from Shipping Summary (SS)'}
           </p>
         </div>
         <button
@@ -1598,7 +1598,7 @@ export default function DeliveryNotePage() {
               : 'border-transparent text-slate-600 hover:text-slate-900'
           }`}
         >
-          Tạo phiếu &amp; Lịch sử DN ({savedDNs.length})
+          {isVi ? 'Tạo phiếu & Lịch sử DN' : 'Create DN & History'} ({savedDNs.length})
         </button>
         {canAspTracking && (<button
           onClick={() => setActiveTab('asp_tracking')}
@@ -1634,7 +1634,7 @@ export default function DeliveryNotePage() {
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                 <div className="flex items-center gap-2 font-semibold">
                   <Pencil className="w-3.5 h-3.5" />
-                  <span>Đang chỉnh sửa phiếu {editingDN.dn_number} (Invoice: {editingDN.invoice_no})</span>
+                  <span>{isVi ? `Đang chỉnh sửa phiếu ${editingDN.dn_number} (Invoice: ${editingDN.invoice_no})` : `Editing ${editingDN.dn_number} (Invoice: ${editingDN.invoice_no})`}</span>
                 </div>
                 <button
                   onClick={handleCancelEdit}
@@ -1731,6 +1731,17 @@ export default function DeliveryNotePage() {
                 >
                   <Download className="w-3.5 h-3.5" />
                   {isVi ? 'Chỉ xuất bảng tính' : 'Export Excel Only'}
+                </button>
+                <button
+                  onClick={() => {
+                    setPreviewDN(editingDN || null);
+                    setShowPreview(true);
+                    setTimeout(() => window.print(), 300);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  {isVi ? 'Xuất PDF' : 'Export PDF'}
                 </button>
               </div>
             </div>
@@ -1842,7 +1853,7 @@ export default function DeliveryNotePage() {
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Ghi chú</label>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">{isVi ? 'GHI CHÚ' : 'NOTE'}</label>
                 <input
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
@@ -1854,15 +1865,15 @@ export default function DeliveryNotePage() {
             {/* Lưới Size chi tiết (sửa tay trực tiếp) */}
             <div className="flex items-center justify-between pt-2">
               <div className="text-xs font-semibold text-slate-600">
-                Bảng chi tiết FPO &amp; Size ({items.length} dòng) — Tổng SL:{' '}
-                <span className="text-blue-700 font-bold">{grandTotalQty.toLocaleString()} PRS</span> | Tổng CTNS:{' '}
+                {isVi ? `Bảng chi tiết FPO & Size (${items.length} dòng) — Tổng SL:` : `FPO & Size Details (${items.length} rows) — Total Qty:`}{' '}
+                <span className="text-blue-700 font-bold">{grandTotalQty.toLocaleString()} PRS</span> | {isVi ? 'Tổng CTNS:' : 'Total CTNS:'}{' '}
                 <span className="text-blue-700 font-bold">{grandTotalCtns.toLocaleString()}</span>
               </div>
               <button
                 onClick={addEmptyRow}
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-slate-300 hover:bg-slate-100"
               >
-                <Plus className="w-3.5 h-3.5" /> Thêm dòng
+                <Plus className="w-3.5 h-3.5" /> {isVi ? 'Thêm dòng' : 'Add row'}
               </button>
             </div>
 
@@ -2434,7 +2445,7 @@ export default function DeliveryNotePage() {
               <div className="flex items-center gap-2">
                 <Eye className="w-4 h-4 text-blue-600" />
                 <span className="font-bold text-sm text-slate-900">
-                  {isVi ? 'Xem trước' : 'Preview'} Delivery Note (A4 ngang) — {previewDN ? `${previewDN.dn_number} (${pvInvoice})` : (pvInvoice || 'Chưa có số Invoice')}
+                  {isVi ? 'Xem trước' : 'Preview'} {isVi ? 'Phiếu giao hàng (A4 ngang)' : 'Delivery Note (A4 Landscape)'} — {previewDN ? `${previewDN.dn_number} (${pvInvoice})` : (pvInvoice || (isVi ? 'Chưa có số Invoice' : 'No Invoice No.'))}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -2442,13 +2453,13 @@ export default function DeliveryNotePage() {
                   onClick={() => handleExportExcel({ dnNumber: previewDN?.dn_number, invoiceNo: pvInvoice, consignee: pvConsignee, address: pvAddress, country: pvCountry, style: pvStyle, buyerItem: pvBuyerItem, deliveryDate: pvDate, contTruckNo: pvCont, seal1: pvSeal1, seal2: pvSeal2, items: pvItems })}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
                 >
-                  <Download className="w-3.5 h-3.5" /> Tải Excel
+                  <Download className="w-3.5 h-3.5" /> {isVi ? 'Tải Excel' : 'Download Excel'}
                 </button>
                 <button
                   onClick={() => window.print()}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100"
                 >
-                  <Printer className="w-3.5 h-3.5" /> In
+                  <Printer className="w-3.5 h-3.5" /> {isVi ? 'In' : 'Print'}
                 </button>
                 <button
                   onClick={() => { setShowPreview(false); setPreviewDN(null); }}
