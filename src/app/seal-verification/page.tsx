@@ -55,7 +55,21 @@ export default function SealVerificationPage() {
       setToast({ type: 'err', text: 'Không có seal In Stock nào trong danh sách đang lọc để chuyển.' });
       return;
     }
-    const ok = window.confirm(`Xác nhận chuyển ${targets.length} mã seal đang lọc sang trạng thái "Transferred" (Nhà máy 2)?`);
+
+    const inputReason = window.prompt(
+      `Nhập lý do Transfer cho ${targets.length} mã seal đang lọc (bắt buộc):`,
+      'Transferred to Factory 2'
+    );
+    if (inputReason === null) return;
+    const reason = inputReason.trim();
+    if (!reason) {
+      setToast({ type: 'err', text: 'Vui lòng nhập lý do trước khi xác nhận Transfer.' });
+      return;
+    }
+
+    const ok = window.confirm(
+      `Xác nhận Transfer ${targets.length} mã seal sang trạng thái "Transferred"?\nLý do: ${reason}`
+    );
     if (!ok) return;
 
     setTransferring(true);
@@ -67,16 +81,16 @@ export default function SealVerificationPage() {
         status: 'Transferred',
         released_date: today,
         truck_number: null,
-        remark: 'Transferred to Factory 2',
+        remark: reason,
         source_module: 'manual',
         updated_at: new Date().toISOString(),
       })
       .in('seal_number', targets);
 
     if (error) {
-      setToast({ type: 'err', text: `Lỗi cập nhật chuyển NM2: ${error.message}` });
+      setToast({ type: 'err', text: `Lỗi cập nhật Transfer: ${error.message}` });
     } else {
-      setToast({ type: 'ok', text: `Đã chuyển ${targets.length} mã seal sang Nhà máy 2 (Transferred).` });
+      setToast({ type: 'ok', text: `Đã Transfer ${targets.length} mã seal. Lý do: ${reason}` });
       await loadSeals();
     }
     setTransferring(false);
@@ -424,7 +438,7 @@ export default function SealVerificationPage() {
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
             <div>
-              <div className="text-xs text-slate-500">Đã chuyển NM2 (Transferred)</div>
+              <div className="text-xs text-slate-500">Đã chuyển (Transferred)</div>
               <div className="text-2xl font-bold text-indigo-600 mt-1">{totals.transferred}</div>
             </div>
             <Package className="w-8 h-8 text-indigo-500 opacity-80" />
@@ -451,7 +465,7 @@ export default function SealVerificationPage() {
                   <div className="mt-2 flex items-center justify-between text-[11px] text-slate-600">
                     <span>Tổng: <strong className="text-slate-900">{s.total}</strong></span>
                     <span>Đã dùng: <strong className="text-amber-600">{s.used}</strong></span>
-                    <span>Chuyển NM2: <strong className="text-indigo-600">{s.transferred}</strong></span>
+                    <span>Transfer: <strong className="text-indigo-600">{s.transferred}</strong></span>
                     <span>Tồn: <strong className="text-emerald-600">{s.inStock}</strong></span>
                   </div>
                 </div>
@@ -512,7 +526,7 @@ export default function SealVerificationPage() {
               >
                 {transferring
                   ? 'Đang chuyển...'
-                  : `Chuyển NM2 (${filtered.filter((r) => r.status === 'In Stock').length})`}
+                  : `Transfer (${filtered.filter((r) => r.status === 'In Stock').length})`}
               </button>
             )}
           </div>
