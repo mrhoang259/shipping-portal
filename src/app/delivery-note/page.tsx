@@ -612,7 +612,7 @@ export default function DeliveryNotePage() {
     const d = deliveryDate ? new Date(deliveryDate) : new Date();
     const ym = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
     const prefix = `DN-${ym}-`;
-    const sameMonth = savedDNs.filter((x) => x.dn_number?.startsWith(prefix));
+    const sameMonth = savedDNs.filter((x) => x.dn_number?.startsWith(prefix) && x.status !== 'Draft');
     const maxSeq = sameMonth.reduce((m, x) => {
       const n = Number(x.dn_number.slice(prefix.length)) || 0;
       return Math.max(m, n);
@@ -622,6 +622,7 @@ export default function DeliveryNotePage() {
 
   // Lưu Delivery Note lên Supabase (hỗ trợ tạo mới, lưu nháp Draft và cập nhật khi Edit)
   const handleSaveDN = async (overrideStatus?: 'Draft' | 'Issued'): Promise<string | null> => {
+    if (saving) return null;
     const finalStatus = overrideStatus || 'Issued';
     if (!invoiceNo.trim()) {
       showToast('error', 'Vui lòng nhập Số Invoice trước khi lưu.');
@@ -657,9 +658,14 @@ export default function DeliveryNotePage() {
 
       if (editingDN) {
         // Cập nhật đè lại đúng phiếu đang chỉnh sửa
+        const isDraftNumber = editingDN.dn_number?.startsWith('DRAFT-');
+        targetDnNumber = (payloadHeader.status === 'Issued' && isDraftNumber)
+          ? generateDNNumber()
+          : editingDN.dn_number;
+
         const { error: upErr } = await supabase
           .from('delivery_notes')
-          .update(payloadHeader)
+          .update({ ...payloadHeader, dn_number: targetDnNumber })
           .eq('id', editingDN.id);
         if (upErr) throw upErr;
 
@@ -670,16 +676,38 @@ export default function DeliveryNotePage() {
         if (delErr) throw delErr;
 
         targetDnId = editingDN.id;
-        targetDnNumber = editingDN.dn_number;
       } else {
-        targetDnNumber = generateDNNumber();
-        const { data: dnRow, error: dnErr } = await supabase
-          .from('delivery_notes')
-          .insert({ dn_number: targetDnNumber, ...payloadHeader })
-          .select()
-          .single();
-        if (dnErr) throw dnErr;
-        targetDnId = dnRow.id;
+        const cleanInv = String(payloadHeader.invoice_no ?? '').trim();
+        const existingDraft = payloadHeader.status === 'Draft' && cleanInv
+          ? savedDNs.find((x) => x.status === 'Draft' && String(x.invoice_no || '').trim().toUpperCase() === cleanInv.toUpperCase())
+          : undefined;
+
+        if (existingDraft) {
+          targetDnId = existingDraft.id;
+          targetDnNumber = existingDraft.dn_number;
+          const { error: upErr } = await supabase
+            .from('delivery_notes')
+            .update({ ...payloadHeader, dn_number: targetDnNumber })
+            .eq('id', existingDraft.id);
+          if (upErr) throw upErr;
+
+          const { error: delErr } = await supabase
+            .from('delivery_note_items')
+            .delete()
+            .eq('dn_id', existingDraft.id);
+          if (delErr) throw delErr;
+        } else {
+          targetDnNumber = payloadHeader.status === 'Draft'
+            ? `DRAFT-${cleanInv || Date.now().toString().slice(-6)}`
+            : generateDNNumber();
+          const { data: dnRow, error: dnErr } = await supabase
+            .from('delivery_notes')
+            .insert({ dn_number: targetDnNumber, ...payloadHeader })
+            .select()
+            .single();
+          if (dnErr) throw dnErr;
+          targetDnId = dnRow.id;
+        }
       }
 
       const payloadItems = items
@@ -891,13 +919,22 @@ export default function DeliveryNotePage() {
     ws.getCell('U6').alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
 
     ws.mergeCells('R7:T7');
-    ws.getCell('R7').value = 'Delivery date:';
+    ws.getCell('R7').value = isVi ? 'Ngày giao hàng:' : 'Delivery date:';
     ws.getCell('R7').font = { name: 'Arial', size: 9.5, bold: true };
     ws.getCell('R7').alignment = { horizontal: 'right', vertical: 'middle' };
     ws.mergeCells('U7:AA7');
     ws.getCell('U7').value = formatDateDisplay(src.deliveryDate);
     ws.getCell('U7').font = { name: 'Arial', size: 9.5 };
     ws.getCell('U7').alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+
+    ws.mergeCells('R8:T8');
+    ws.getCell('R8').value = isVi ? 'Số DN:' : 'DN No.:';
+    ws.getCell('R8').font = { name: 'Arial', size: 9.5, bold: true };
+    ws.getCell('R8').alignment = { horizontal: 'right', vertical: 'middle' };
+    ws.mergeCells('U8:AA8');
+    ws.getCell('U8').value = (src.dnNumber && !String(src.dnNumber).startsWith('DRAFT-')) ? src.dnNumber : '';
+    ws.getCell('U8').font = { name: 'Arial', size: 9.5, bold: true };
+    ws.getCell('U8').alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
 
     ws.getRow(11).height = 10;
 
@@ -1084,12 +1121,37 @@ export default function DeliveryNotePage() {
   };
 
   const handleDeleteDN = async (dn: DeliveryNoteRecord) => {
-    if (!confirm(`Xoá phiếu ${dn.dn_number} (Invoice ${dn.invoice_no})?`)) return;
+    const isOfficial = dn.status === 'Issued' && !dn.dn_number?.startsWith('DRAFT-');
+    if (isOfficial) {
+      const reason = prompt(
+        isVi
+          ? `Phiếu ${dn.dn_number} đã phát hành. Số DN này sẽ bị BỎ QUA và không được cấp lại.\nVui lòng nhập LÝ DO XÓA / HỦY:`
+          : `Note ${dn.dn_number} is already issued. This DN number will be retired and never reused.\nPlease enter the DELETE / CANCEL REASON:`
+      );
+      if (!reason || !reason.trim()) {
+        showToast('error', isVi ? 'Bạn phải nhập lý do khi xóa phiếu đã phát hành.' : 'Reason is required to delete an issued DN.');
+        return;
+      }
+      const cancelNote = `[ĐÃ HỦY: ${reason.trim()}]${dn.note ? ' ' + dn.note : ''}`;
+      const { error } = await supabase
+        .from('delivery_notes')
+        .update({ status: 'Deleted' as any, note: cancelNote })
+        .eq('id', dn.id);
+      if (error) {
+        showToast('error', isVi ? `Lỗi hủy phiếu: ${error.message}` : `Failed to cancel: ${error.message}`);
+      } else {
+        showToast('success', isVi ? `Đã hủy phiếu ${dn.dn_number} (giữ vết số DN).` : `Cancelled ${dn.dn_number} (number retired).`);
+        await fetchAllData();
+      }
+      return;
+    }
+
+    if (!confirm(isVi ? `Xoá phiếu nháp ${dn.dn_number} (Invoice ${dn.invoice_no})?` : `Delete draft ${dn.dn_number}?`)) return;
     const { error } = await supabase.from('delivery_notes').delete().eq('id', dn.id);
     if (error) {
-      showToast('error', `Lỗi xoá: ${error.message}`);
+      showToast('error', isVi ? `Lỗi xoá: ${error.message}` : `Delete error: ${error.message}`);
     } else {
-      showToast('success', `Đã xoá phiếu ${dn.dn_number}.`);
+      showToast('success', isVi ? `Đã xoá phiếu nháp ${dn.dn_number}.` : `Deleted draft ${dn.dn_number}.`);
       await fetchAllData();
     }
   };
@@ -1662,8 +1724,7 @@ export default function DeliveryNotePage() {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold disabled:opacity-60"
                  title={isVi ? 'Xuất phiếu' : 'Issue Note'}>
                   <Download className="w-3.5 h-3.5" />
-                  {saving ? 'Đang xử lý...' : editingDN ? (isVi ? 'Cập nhật & Phát hành phiếu' : 'Update & Issue Note') : (isVi ? '' : '')}
-                 <span>{isVi ? 'Xuất phiếu' : 'Issue Note'}</span></button>
+                  <span>{saving ? (isVi ? 'Đang xử lý...' : 'Processing...') : editingDN ? (isVi ? 'Cập nhật & Xuất phiếu' : 'Update & Issue Note') : (isVi ? 'Xuất phiếu' : 'Issue Note')}</span></button>
                 <button
                   onClick={() => handleExportExcel()}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
@@ -1818,8 +1879,8 @@ export default function DeliveryNotePage() {
                         {sc.uk}
                       </th>
                     ))}
-                    <th rowSpan={3} className="px-2 py-2 border border-slate-700 min-w-[72px]">Total Qty</th>
-                    <th rowSpan={3} className="px-2 py-2 border border-slate-700 min-w-[68px]">CTNS</th>
+                    <th rowSpan={3} className="px-2 py-2 border border-slate-700 w-[80px] min-w-[76px] text-center">Total Qty</th>
+                    <th rowSpan={3} className="px-2 py-2 border border-slate-700 w-[76px] min-w-[72px] text-center">CTNS</th>
                     <th rowSpan={3} className="px-2 py-2 border border-slate-700 w-9"></th>
                   </tr>
                   <tr className="bg-slate-800 text-[10px]">
@@ -1890,8 +1951,9 @@ export default function DeliveryNotePage() {
                           <input
                             type="number"
                             min={0}
-                            value={it.ctns || ''}
-                            onChange={(e) => updateItemField(idx, 'ctns', Number(e.target.value) || 0)}
+                            value={it.ctns === 0 ? '' : it.ctns}
+                            placeholder="0"
+                            onChange={(e) => updateItemField(idx, 'ctns', e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0))}
                             className="w-14 text-center py-1 text-xs font-semibold rounded border border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none"
                           />
                         </td>
@@ -2403,20 +2465,26 @@ export default function DeliveryNotePage() {
                 <div className="text-[11px] text-slate-600">
                   Lot B-5B5-CN, My Phuoc 3 Industrial Park, Thoi Hoa Ward, Ho Chi Minh City, Vietnam
                 </div>
-                <div className="text-xl font-bold mt-2 tracking-wide">DELIVERY NOTE</div>
+                <div className="text-xl font-bold mt-2 tracking-wide">{isVi ? "PHIẾU GIAO HÀNG" : "DELIVERY NOTE"}</div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs mb-4">
                 <div className="space-y-1">
-                  <div><span className="font-bold inline-block w-24">Consignee:</span> <span className="font-semibold">{pvConsignee || '—'}</span></div>
-                  <div><span className="font-bold inline-block w-24">Address:</span> <span>{pvAddress || ''}</span></div>
-                  <div><span className="font-bold inline-block w-24">Country:</span> <span>{pvCountry || '—'}</span></div>
-                  <div><span className="font-bold inline-block w-24">Style:</span> <span>{pvStyle || '—'}</span></div>
-                  <div><span className="font-bold inline-block w-24">Buyer Item:</span> <span>{pvBuyerItem || '—'}</span></div>
+                  <div><span className="font-bold inline-block w-28">{isVi ? 'Người nhận:' : 'Consignee:'}</span> <span className="font-semibold">{pvConsignee || '—'}</span></div>
+                  <div><span className="font-bold inline-block w-28">{isVi ? 'Địa chỉ:' : 'Address:'}</span> <span>{pvAddress || ''}</span></div>
+                  <div><span className="font-bold inline-block w-28">{isVi ? 'Quốc gia:' : 'Country:'}</span> <span>{pvCountry || '—'}</span></div>
+                  <div><span className="font-bold inline-block w-28">{isVi ? 'Mã hàng (Style):' : 'Style:'}</span> <span>{pvStyle || '—'}</span></div>
+                  <div><span className="font-bold inline-block w-28">{isVi ? 'Mã khách hàng:' : 'Buyer Item:'}</span> <span>{pvBuyerItem || '—'}</span></div>
                 </div>
-                <div className="space-y-1 md:text-right">
-                  <div><span className="font-bold">Invoice no.:</span> <span className="ml-2 font-semibold">{invoiceNo || '—'}</span></div>
-                  <div><span className="font-bold">Delivery date:</span> <span className="ml-2">{formatDateDisplay(pvDate)}</span></div>
+                <div className="md:flex md:justify-end">
+                  <div className="grid grid-cols-[auto_minmax(115px,auto)] gap-x-3 gap-y-1 items-baseline">
+                    <span className="font-bold text-right">{isVi ? 'Số hóa đơn:' : 'Invoice no.:'}</span>
+                    <span className="font-semibold text-left">{pvInvoice || '—'}</span>
+                    <span className="font-bold text-right">{isVi ? 'Ngày giao hàng:' : 'Delivery date:'}</span>
+                    <span className="text-left">{formatDateDisplay(pvDate)}</span>
+                    <span className="font-bold text-right">{isVi ? 'Số DN:' : 'DN No.:'}</span>
+                    <span className="font-semibold text-blue-700 text-left">{(previewDN && previewDN.status === 'Issued' && !previewDN.dn_number?.startsWith('DRAFT-')) ? previewDN.dn_number : '\u00A0'}</span>
+                  </div>
                 </div>
               </div>
 
