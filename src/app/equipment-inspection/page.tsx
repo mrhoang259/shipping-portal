@@ -743,7 +743,7 @@ async function exportReportWithTemplate(rep: EquipmentReport): Promise<void> {
 export default function EquipmentReportPage() {
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
-  const { hasPermission } = useAuth();
+  const { hasPermission, profile, user } = useAuth() as any;
   const [lpRows, setLpRows] = useState<LoadPlanRow[]>([]);
   const [reports, setReports] = useState<EquipmentReport[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1011,7 +1011,69 @@ export default function EquipmentReportPage() {
     }
   };
 
+  const isAdmin =
+    String(profile?.role || user?.role || '').toLowerCase() === 'admin' ||
+    hasPermission('admin', 'all');
+  const canUnlockEir = isAdmin || hasPermission('equipment_inspection', 'unlock');
+
+  const getEirLockState = (rep: Partial<EquipmentReport> | null | undefined) => {
+    if (!rep) return { isOver7Days: false, isOver24h: false, lockedForUser: false, reason: '' };
+    const now = Date.now();
+    const exDateStr = getDateOnly(rep.ex_factory_date || '');
+    const exDateMs = exDateStr ? new Date(exDateStr + 'T00:00:00').getTime() : NaN;
+    const isOver7Days = !isNaN(exDateMs) && now - exDateMs > 7 * 24 * 60 * 60 * 1000;
+
+    const updatedMs = rep.updated_at ? new Date(rep.updated_at).getTime() : NaN;
+    const isOver24h =
+      rep.status === 'Completed' &&
+      !isNaN(updatedMs) &&
+      now - updatedMs > 24 * 60 * 60 * 1000;
+
+    if (isAdmin) {
+      return { isOver7Days, isOver24h, lockedForUser: false, reason: '' };
+    }
+    if (rep.is_locked) {
+      return { isOver7Days, isOver24h, lockedForUser: true, reason: 'Phiếu đã bị khóa.' };
+    }
+    if (isOver7Days) {
+      return {
+        isOver7Days: true,
+        isOver24h,
+        lockedForUser: true,
+        reason: 'Đã quá 7 ngày kể từ Ex-Factory Date — chỉ Admin mới có thể tạo/sửa hoặc mở khóa.',
+      };
+    }
+    if (isOver24h) {
+      return {
+        isOver7Days: false,
+        isOver24h: true,
+        lockedForUser: !canUnlockEir,
+        reason: 'Đã quá 24 giờ sau khi Complete — cần Admin hoặc người được cấp quyền mở khóa.',
+      };
+    }
+    return { isOver7Days, isOver24h, lockedForUser: false, reason: '' };
+  };
+
+  const handleToggleUnlock = async () => {
+    if (!editingReport) return;
+    const nextLocked = !editingReport.is_locked;
+    setEditingReport({ ...editingReport, is_locked: nextLocked });
+    if (editingReport.id) {
+      await supabase
+        .from('equipment_reports')
+        .update({ is_locked: nextLocked, updated_at: new Date().toISOString() })
+        .eq('id', editingReport.id);
+    }
+  };
+
   const handleSaveReport = async (targetStatus: 'Draft' | 'Completed') => {
+    if (editingReport) {
+      const ls = getEirLockState(editingReport);
+      if (ls.lockedForUser) {
+        alert(ls.reason || 'Bạn không có quyền chỉnh sửa phiếu EIR này.');
+        return;
+      }
+    }
     if (!editingReport) return;
     setSaving(true);
     const payload = {
@@ -1218,10 +1280,15 @@ export default function EquipmentReportPage() {
               <button onClick={() => setPreviewReport(editingReport)} className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-medium inline-flex items-center gap-1.5 hover:bg-slate-50">
                 <Eye className="w-4 h-4" /> {isVi ? 'Xem trước' : 'Preview'}
               </button>
-              <button disabled={saving || editingReport.is_locked} onClick={() => handleSaveReport('Draft')} className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-100 text-sm font-medium inline-flex items-center gap-1.5 disabled:opacity-50">
+              {((canUnlockEir && !getEirLockState(editingReport).isOver7Days) || isAdmin) && (editingReport.is_locked || getEirLockState(editingReport).isOver24h || getEirLockState(editingReport).isOver7Days) && (
+            <button onClick={handleToggleUnlock} className="px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-50 text-amber-800 text-sm font-medium inline-flex items-center gap-1.5 hover:bg-amber-100">
+              {editingReport.is_locked ? 'Unlock Edit' : 'Lock Edit'}
+            </button>
+          )}
+          <button disabled={saving || getEirLockState(editingReport).lockedForUser} onClick={() => handleSaveReport('Draft')} className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-100 text-sm font-medium inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
                 <Save className="w-4 h-4" /> {isVi ? 'Lưu nháp' : 'Save Draft'}
               </button>
-              <button disabled={saving || editingReport.is_locked} onClick={() => handleSaveReport('Completed')} className="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-medium inline-flex items-center gap-1.5 hover:bg-blue-700 disabled:opacity-50">
+              <button disabled={saving || editingReport.status === 'Completed' || getEirLockState(editingReport).lockedForUser} onClick={() => handleSaveReport('Completed')} className="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-medium inline-flex items-center gap-1.5 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed">
                 <CheckCircle2 className="w-4 h-4" /> {isVi ? 'Hoàn thành' : 'Complete'}
               </button>
             </div>
