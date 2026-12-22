@@ -2010,7 +2010,7 @@ export default function DeliveryNotePage() {
                               min={0}
                               value={it.sizes[sc.uk] || ''}
                               onChange={(e) => updateSizeValue(idx, sc.uk, e.target.value)}
-                              className="w-11 text-center py-1 text-xs rounded border border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none"
+                              className="w-full min-w-[40px] text-center py-1 text-xs rounded border border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                             />
                           </td>
                         ))}
@@ -2024,7 +2024,7 @@ export default function DeliveryNotePage() {
                             value={it.ctns === 0 ? '' : it.ctns}
                             placeholder="0"
                             onChange={(e) => updateItemField(idx, 'ctns', e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0))}
-                            className="w-14 text-center py-1 text-xs font-semibold rounded border border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none"
+                            className="w-full min-w-[52px] text-right pr-2 py-1 text-xs font-semibold rounded border border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                           />
                         </td>
                         <td className="border border-slate-200 text-center">
@@ -2040,6 +2040,30 @@ export default function DeliveryNotePage() {
                     ))
                   )}
                 </tbody>
+                {items.length > 0 && (
+                  <tfoot className="bg-slate-100 font-bold text-slate-900">
+                    <tr>
+                      <td colSpan={4} className="border border-slate-200 px-3 py-2 text-center uppercase tracking-wide">
+                        TOTAL
+                      </td>
+                      {SIZE_COLUMNS.map((sc) => {
+                        const sumSize = items.reduce((acc, it) => acc + (Number(it.sizes?.[sc.uk]) || 0), 0);
+                        return (
+                          <td key={`tot-${sc.uk}`} className="border border-slate-200 px-1 py-2 text-center text-xs">
+                            {sumSize > 0 ? sumSize.toLocaleString() : '-'}
+                          </td>
+                        );
+                      })}
+                      <td className="border border-slate-200 px-2 py-2 text-right text-xs">
+                        {items.reduce((acc, it) => acc + (Number(it.total_qty) || 0), 0).toLocaleString()}
+                      </td>
+                      <td className="border border-slate-200 px-2 py-2 text-right text-xs">
+                        {items.reduce((acc, it) => acc + (Number(it.ctns) || 0), 0).toLocaleString()}
+                      </td>
+                      <td className="border border-slate-200" />
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
           </div>
