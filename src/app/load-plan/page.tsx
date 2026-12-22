@@ -534,6 +534,10 @@ export default function LoadPlanPage() {
       'destination_country',
       'exit_factory_datetime',
       'place_of_cfs_cy',
+      'container_no',
+      'seal_no',
+      'container_no',
+      'seal_no',
     ],
     []
   );
