@@ -83,6 +83,7 @@ interface DeliveryNoteRecord {
   style: string | null;
   buyer_item: string | null;
   delivery_date: string;
+  delivered_by?: string | null;
   cont_truck_no: string | null;
   seal_1: string | null;
   seal_2: string | null;
@@ -246,6 +247,7 @@ export default function DeliveryNotePage() {
   const [style, setStyle] = useState('');
   const [buyerItem, setBuyerItem] = useState('');
   const [deliveryDate, setDeliveryDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [deliveredBy, setDeliveredBy] = useState('');
   const [contTruckNo, setContTruckNo] = useState('');
   const [seal1, setSeal1] = useState('');
   const [seal2, setSeal2] = useState('');
@@ -388,6 +390,14 @@ export default function DeliveryNotePage() {
     setContTruckNo(conts.join(' / '));
     setSeal1(seals[0] || '');
     setSeal2(seals[1] || '');
+    const fwdRaw = matchedLP
+      .map((r: any) => String(r.forwarder_name ?? r.forwarder_name_lsp ?? r.lsp ?? r['Forwarder name (LSP)'] ?? '').trim())
+      .find(Boolean) || '';
+    const fwdLower = fwdRaw.toLowerCase();
+    if (fwdLower.includes('fedex')) setDeliveredBy('Fedex');
+    else if (fwdLower.includes('ups')) setDeliveredBy('UPS');
+    else if (fwdLower.includes('dhl')) setDeliveredBy('DHL');
+    else setDeliveredBy('AN NGUYÊN PHÁT');
 
     const firstSS = matchedSS[0] || matchedLP[0];
     const buyerRaw = getSSBuyer(firstSS).toUpperCase();
@@ -407,21 +417,51 @@ export default function DeliveryNotePage() {
         getSSBuyerItem(matchedLP[0])
     );
 
-    // Map số carton từ packing_lists theo FPO
+    // Map số carton từ packing_lists (và dự phòng matchedLP) theo FPO
     const ctnsByFpo = new Map<string, number>();
     for (const pl of packingLists) {
-      const f = String(pl.factory_po_number || '').trim().toLowerCase();
+      const f = String(
+        pl.factory_po_number ?? pl.factory_po ?? pl.fpo ?? pl['Factory PO Number'] ?? ''
+      )
+        .trim()
+        .toLowerCase();
       if (!f) continue;
-      const c = Number(pl.ctns ?? pl.cartons ?? pl.number_of_carton ?? 0) || 0;
+      const c =
+        Number(
+          pl.ctns ??
+            pl.total_ctns ??
+            pl.cartons ??
+            pl.total_cartons ??
+            pl.number_of_carton ??
+            pl.ctn ??
+            0
+        ) || 0;
       ctnsByFpo.set(f, (ctnsByFpo.get(f) || 0) + c);
+    }
+    const lpCtnsByFpo = new Map<string, number>();
+    for (const lp of matchedLP) {
+      const f = getSSFpo(lp).trim().toLowerCase();
+      if (!f) continue;
+      const c =
+        Number(
+          (lp as any).ctns ??
+            (lp as any).total_ctns ??
+            (lp as any).cartons ??
+            (lp as any).total_cartons ??
+            (lp as any).ctn ??
+            0
+        ) || 0;
+      if (c > 0) lpCtnsByFpo.set(f, (lpCtnsByFpo.get(f) || 0) + c);
     }
 
     const builtItems: DNLineItem[] = (matchedSS.length > 0 ? matchedSS : matchedLP).map((r) => {
       const fpo = getSSFpo(r);
+      const fpoKey = fpo.trim().toLowerCase();
       const sizes = extractSizesFromSS(r);
       const ssQty = getSSQty(r) || sumSizes(sizes);
       const total = sumSizes(sizes) || ssQty;
-      const ctns = ctnsByFpo.get(fpo.toLowerCase()) || 0;
+      const rawCtns = ctnsByFpo.get(fpoKey) || lpCtnsByFpo.get(fpoKey) || 0;
+      const ctns = ssQty > 0 && total < ssQty ? 0 : rawCtns;
       return {
         fpo,
         po_number: getSSPo(r),
@@ -553,7 +593,7 @@ export default function DeliveryNotePage() {
           buyer_item: bi || (ssMatch ? getSSBuyerItem(ssMatch) : ''),
           sizes,
           total_qty: total,
-          ctns: ctnsByFpo.get(fpo.toLowerCase()) || 0,
+          ctns: ssMatch && getSSQty(ssMatch) > 0 && total < getSSQty(ssMatch) ? 0 : (ctnsByFpo.get(fpo.toLowerCase()) || 0),
           ss_qty: ssMatch ? getSSQty(ssMatch) : undefined,
         });
       }
@@ -584,7 +624,7 @@ export default function DeliveryNotePage() {
         const nextSizes = { ...it.sizes };
         if (num === 0) delete nextSizes[ukKey];
         else nextSizes[ukKey] = num;
-        return { ...it, sizes: nextSizes, total_qty: sumSizes(nextSizes) };
+        const nextTotal = sumSizes(nextSizes); return { ...it, sizes: nextSizes, total_qty: nextTotal, ctns: it.ss_qty && it.ss_qty > 0 && nextTotal < it.ss_qty ? 0 : it.ctns };
       })
     );
   };
@@ -644,6 +684,7 @@ export default function DeliveryNotePage() {
         style: style.trim() || null,
         buyer_item: buyerItem.trim() || null,
         delivery_date: deliveryDate,
+        delivered_by: deliveredBy.trim() || null,
         cont_truck_no: contTruckNo.trim() || null,
         seal_1: seal1.trim() || null,
         seal_2: seal2.trim() || null,
@@ -757,6 +798,7 @@ export default function DeliveryNotePage() {
     setStyle(dn.style || '');
     setBuyerItem(dn.buyer_item || '');
     setDeliveryDate(dn.delivery_date || new Date().toISOString().slice(0, 10));
+    setDeliveredBy(dn.delivered_by || '');
     setContTruckNo(dn.cont_truck_no || '');
     setSeal1(dn.seal_1 || '');
     setSeal2(dn.seal_2 || '');
@@ -796,6 +838,7 @@ export default function DeliveryNotePage() {
     setCountry('');
     setStyle('');
     setBuyerItem('');
+    setDeliveredBy('');
     setContTruckNo('');
     setSeal1('');
     setSeal2('');
@@ -812,9 +855,11 @@ export default function DeliveryNotePage() {
     style: string;
     buyerItem: string;
     deliveryDate: string;
+    deliveredBy?: string;
     contTruckNo: string;
     seal1: string;
     seal2: string;
+    note?: string;
     items: DNLineItem[];
   }) => {
     const src = dnOverride || {
@@ -825,9 +870,11 @@ export default function DeliveryNotePage() {
       style,
       buyerItem,
       deliveryDate,
+      deliveredBy,
       contTruckNo,
       seal1,
       seal2,
+      note,
       items,
     };
 
@@ -1023,7 +1070,7 @@ export default function DeliveryNotePage() {
     // Footer DELIVERED BY & Tổng hợp bên phải (merge rộng không cắt chữ)
     const fRow = totalRow + 2;
     ws.getRow(fRow).height = 18;
-    ws.getCell(`A${fRow}`).value = 'DELIVERED BY';
+    ws.getCell(`A${fRow}`).value = src.deliveredBy ? `DELIVERED BY: ${src.deliveredBy}` : 'DELIVERED BY';
     ws.getCell(`A${fRow}`).font = { name: 'Arial', size: 9.5, bold: true };
 
     ws.getRow(fRow + 1).height = 19;
@@ -1073,6 +1120,18 @@ export default function DeliveryNotePage() {
     ws.getCell(`A${fRow + 3}`).font = { name: 'Arial', size: 9.5 };
     ws.mergeCells(`B${fRow + 3}:E${fRow + 3}`);
     ws.getCell(`B${fRow + 3}`).value = src.seal2;
+    const cleanNote = (src.note ?? '').trim();
+    const noteOffset = cleanNote ? 1 : 0;
+    if (noteOffset) {
+      const noteRow = fRow + 4;
+      ws.mergeCells(`A${noteRow}:O${noteRow}`);
+      const nCell = ws.getCell(`A${noteRow}`);
+      nCell.value = `NOTE: ${cleanNote}`;
+      nCell.font = { size: 9, italic: true };
+      nCell.alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
+      const lines = Math.max(1, Math.ceil(cleanNote.length / 75));
+      ws.getRow(noteRow).height = Math.max(18, lines * 14);
+    }
     ws.getCell(`B${fRow + 3}`).font = { name: 'Arial', size: 9.5, bold: true };
 
     // Hàng ký tên (chừa khoảng trống rộng để ký)
@@ -1732,17 +1791,6 @@ export default function DeliveryNotePage() {
                   <Download className="w-3.5 h-3.5" />
                   {isVi ? 'Chỉ xuất bảng tính' : 'Export Excel Only'}
                 </button>
-                <button
-                  onClick={() => {
-                    setPreviewDN(editingDN || null);
-                    setShowPreview(true);
-                    setTimeout(() => window.print(), 300);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  {isVi ? 'Xuất PDF' : 'Export PDF'}
-                </button>
               </div>
             </div>
 
@@ -1829,6 +1877,16 @@ export default function DeliveryNotePage() {
                 />
               </div>
               <div>
+                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Delivered By (Vận tải)</label>
+                <input
+                  type="text"
+                  value={deliveredBy}
+                  onChange={(e) => setDeliveredBy(e.target.value)}
+                  placeholder="AN NGUYÊN PHÁT / Fedex / UPS / DHL..."
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+              <div>
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Cont / Truck No.</label>
                 <input
                   value={contTruckNo}
@@ -1856,7 +1914,8 @@ export default function DeliveryNotePage() {
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">{isVi ? 'GHI CHÚ' : 'NOTE'}</label>
                 <input
                   value={note}
-                  onChange={(e) => setNote(e.target.value)}
+                  maxLength={200}
+                  onChange={(e) => setNote(e.target.value.slice(0, 200))}
                   className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
                 />
               </div>
@@ -1996,7 +2055,7 @@ export default function DeliveryNotePage() {
               </h2>
               <span className="text-[11px] text-slate-500">{isVi ? 'Phiếu tạo sẵn chờ ngày xuất hàng — cảnh báo nếu quá 7 ngày' : 'Prepared notes awaiting shipment date — alert after 7 days'}</span>
             </div>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto print:overflow-visible">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-700 text-white uppercase">
                   <tr>
@@ -2080,7 +2139,7 @@ export default function DeliveryNotePage() {
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900">{isVi ? 'Lịch sử phiếu giao hàng đã phát hành' : 'Issued Delivery Note History'}</h2>
             </div>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto print:overflow-visible">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-900 text-white uppercase">
                   <tr>
@@ -2155,7 +2214,8 @@ export default function DeliveryNotePage() {
                                   style: dn.style || '',
                                   buyerItem: dn.buyer_item || '',
                                   deliveryDate: dn.delivery_date,
-                                  contTruckNo: dn.cont_truck_no || '',
+                                  deliveredBy: dn.delivered_by || '',
+      contTruckNo: dn.cont_truck_no || '',
                                   seal1: dn.seal_1 || '',
                                   seal2: dn.seal_2 || '',
                                   items: (dn.items || []).map((x) => ({
@@ -2283,7 +2343,7 @@ export default function DeliveryNotePage() {
 
           {/* Bảng theo dõi ASP */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto print:overflow-visible">
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-900 text-white uppercase">
                   <tr>
@@ -2414,7 +2474,7 @@ export default function DeliveryNotePage() {
           </div>
         </div>
       )}
-      {/* Modal {isVi ? 'Xem trước' : 'Preview'} Delivery Note chuẩn A4 ngang */}
+              {/* Modal {isVi ? 'Xem trước' : 'Preview'} Delivery Note chuẩn A4 ngang */}
       {showPreview && (() => {
         const pvInvoice = previewDN ? previewDN.invoice_no : invoiceNo;
         const pvConsignee = previewDN ? (previewDN.consignee || '') : consignee;
@@ -2423,9 +2483,11 @@ export default function DeliveryNotePage() {
         const pvStyle = previewDN ? (previewDN.style || '') : style;
         const pvBuyerItem = previewDN ? (previewDN.buyer_item || '') : buyerItem;
         const pvDate = previewDN ? previewDN.delivery_date : deliveryDate;
-        const pvCont = previewDN ? (previewDN.cont_truck_no || '') : contTruckNo;
+        const pvDeliveredBy = previewDN ? (previewDN.delivered_by || '') : deliveredBy;
+  const pvCont = previewDN ? (previewDN.cont_truck_no || '') : contTruckNo;
         const pvSeal1 = previewDN ? (previewDN.seal_1 || '') : seal1;
         const pvSeal2 = previewDN ? (previewDN.seal_2 || '') : seal2;
+  const pvNote = previewDN ? (previewDN.note || '') : note;
         const pvItems: DNLineItem[] = previewDN
           ? (previewDN.items || []).map((x) => ({
               fpo: x.fpo,
@@ -2438,10 +2500,11 @@ export default function DeliveryNotePage() {
           : items;
         const pvTotalQty = pvItems.reduce((a, b) => a + (Number(b.total_qty) || 0), 0);
         const pvTotalCtns = pvItems.reduce((a, b) => a + (Number(b.ctns) || 0), 0);
+        const isPreviewDraft = !previewDN || previewDN.status !== 'Issued' || Boolean(previewDN.dn_number?.startsWith('DRAFT-'));
         return (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 md:p-6 overflow-auto">
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-[1200px] max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-3 md:p-6 overflow-auto print:static print:inset-auto print:bg-white print:p-0 print:block print:overflow-visible">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-[1200px] max-h-[92vh] flex flex-col overflow-hidden print:shadow-none print:rounded-none print:max-w-none print:max-h-none print:overflow-visible">
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50 print:hidden">
               <div className="flex items-center gap-2">
                 <Eye className="w-4 h-4 text-blue-600" />
                 <span className="font-bold text-sm text-slate-900">
@@ -2450,13 +2513,67 @@ export default function DeliveryNotePage() {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => handleExportExcel({ dnNumber: previewDN?.dn_number, invoiceNo: pvInvoice, consignee: pvConsignee, address: pvAddress, country: pvCountry, style: pvStyle, buyerItem: pvBuyerItem, deliveryDate: pvDate, contTruckNo: pvCont, seal1: pvSeal1, seal2: pvSeal2, items: pvItems })}
+                  onClick={() => handleExportExcel({ dnNumber: previewDN?.dn_number, invoiceNo: pvInvoice, consignee: pvConsignee, address: pvAddress, country: pvCountry, style: pvStyle, buyerItem: pvBuyerItem, deliveryDate: pvDate, deliveredBy: pvDeliveredBy, contTruckNo: pvCont, seal1: pvSeal1, seal2: pvSeal2, note: pvNote, items: pvItems })}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
                 >
                   <Download className="w-3.5 h-3.5" /> {isVi ? 'Tải Excel' : 'Download Excel'}
                 </button>
                 <button
-                  onClick={() => window.print()}
+                  onClick={async () => {
+                    const el = document.querySelector('.dn-print-area') as HTMLElement | null;
+                    if (!el) return;
+                    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+                      import('html2canvas-pro'),
+                      import('jspdf'),
+                    ]);
+                    const canvas = await html2canvas(el, {
+                      scale: 2,
+                      useCORS: true,
+                      backgroundColor: '#ffffff',
+                    });
+                    const imgData = canvas.toDataURL('image/png');
+                    const pdf = new jsPDF({
+                      orientation: 'landscape',
+                      unit: 'mm',
+                      format: 'a4',
+                    });
+                    const pageW = pdf.internal.pageSize.getWidth();
+                    const pageH = pdf.internal.pageSize.getHeight();
+                    const margin = 6;
+                    const maxW = pageW - margin * 2;
+                    const maxH = pageH - margin * 2;
+                    const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+                    const imgW = canvas.width * ratio;
+                    const imgH = canvas.height * ratio;
+                    pdf.addImage(imgData, 'PNG', margin, margin, imgW, imgH);
+                    const fileName = `DN_${previewDN?.dn_number || pvInvoice || 'DeliveryNote'}.pdf`;
+                    pdf.save(fileName);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100"
+                >
+                  <Download className="w-3.5 h-3.5" /> {isVi ? 'Tải PDF' : 'Download PDF'}
+                </button>
+                <button
+                  onClick={() => {
+                    const el = document.querySelector('.dn-print-area');
+                    if (!el) { window.print(); return; }
+                    const w = window.open('', '_blank', 'width=1200,height=800');
+                    if (!w) { window.print(); return; }
+                    const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+                      .map((n) => n.outerHTML)
+                      .join('\n');
+                    w.document.open();
+                    w.document.write(`<!doctype html><html><head><title>Delivery Note</title>${styles}<style>
+                      @page { size: A4 landscape; margin: 6mm; }
+                      body { background: #fff !important; margin: 0 !important; padding: 4mm !important; }
+                      .dn-print-area { width: 100% !important; max-width: none !important; overflow: visible !important; padding: 0 !important; }
+                      table { width: 100% !important; border-collapse: collapse !important; font-size: 9px !important; }
+                      th, td { padding: 2px 3px !important; }
+                    </style></head><body>${el.outerHTML}</body></html>`);
+                    w.document.close();
+                    w.focus();
+                    setTimeout(() => { w.print(); }, 400);
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100"
                 >
                   <Printer className="w-3.5 h-3.5" /> {isVi ? 'In' : 'Print'}
@@ -2470,7 +2587,14 @@ export default function DeliveryNotePage() {
               </div>
             </div>
 
-            <div className="p-6 overflow-auto bg-white text-slate-900">
+            <div className="dn-print-area relative p-6 overflow-auto bg-white text-slate-900">
+              {isPreviewDraft && (
+                <div className="pointer-events-none select-none fixed sm:absolute inset-0 flex items-center justify-center z-0 overflow-hidden">
+                  <span className="-rotate-25 text-[88px] font-black tracking-[0.22em] text-rose-500/15 uppercase whitespace-nowrap">
+                    DRAFT
+                  </span>
+                </div>
+              )}
               <div className="text-center mb-4">
                 <div className="text-base font-bold uppercase">WHISTLING SCIF (VIET NAM) CO., LTD</div>
                 <div className="text-[11px] text-slate-600">
@@ -2479,7 +2603,7 @@ export default function DeliveryNotePage() {
                 <div className="text-xl font-bold mt-2 tracking-wide">{isVi ? "PHIẾU GIAO HÀNG" : "DELIVERY NOTE"}</div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs mb-4">
+              <div className="grid grid-cols-2 gap-4 text-xs mb-4">
                 <div className="space-y-1">
                   <div><span className="font-bold inline-block w-28">{isVi ? 'Người nhận:' : 'Consignee:'}</span> <span className="font-semibold">{pvConsignee || '—'}</span></div>
                   <div><span className="font-bold inline-block w-28">{isVi ? 'Địa chỉ:' : 'Address:'}</span> <span>{pvAddress || ''}</span></div>
@@ -2487,7 +2611,7 @@ export default function DeliveryNotePage() {
                   <div><span className="font-bold inline-block w-28">{isVi ? 'Mã hàng (Style):' : 'Style:'}</span> <span>{pvStyle || '—'}</span></div>
                   <div><span className="font-bold inline-block w-28">{isVi ? 'Mã khách hàng:' : 'Buyer Item:'}</span> <span>{pvBuyerItem || '—'}</span></div>
                 </div>
-                <div className="md:flex md:justify-end">
+                <div className="flex justify-end">
                   <div className="grid grid-cols-[auto_minmax(115px,auto)] gap-x-3 gap-y-1 items-baseline">
                     <span className="font-bold text-right">{isVi ? 'Số hóa đơn:' : 'Invoice no.:'}</span>
                     <span className="font-semibold text-left">{pvInvoice || '—'}</span>
@@ -2499,7 +2623,7 @@ export default function DeliveryNotePage() {
                 </div>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto print:overflow-visible">
                 <table className="w-full text-[10px] border-collapse border border-slate-700">
                   <thead className="bg-slate-200">
                     <tr>
@@ -2564,10 +2688,15 @@ export default function DeliveryNotePage() {
 
               <div className="grid grid-cols-2 gap-4 text-xs mt-5">
                 <div className="space-y-1">
-                  <div className="font-bold">DELIVERED BY</div>
+                  <div className="font-bold">DELIVERED BY{pvDeliveredBy ? `: ${pvDeliveredBy}` : ''}</div>
                   <div><span className="inline-block w-28">Cont/Truck No.</span> <b>{pvCont}</b></div>
                   <div><span className="inline-block w-28">{isVi ? 'SỐ KẸP CHÌ 1' : 'SEAL 1'}</span> <b>{pvSeal1}</b></div>
                   <div><span className="inline-block w-28">{isVi ? 'SỐ KẸP CHÌ 2' : 'SEAL 2'}</span> <b>{pvSeal2}</b></div>
+              {pvNote && (
+                <div className="mt-1 max-w-md whitespace-pre-wrap break-words text-[11px] text-slate-700">
+                  <span className="font-semibold">NOTE:</span> {pvNote}
+                </div>
+              )}
                 </div>
                 <div className="space-y-1 text-right">
                   <div><span className="font-bold">TOTAL DELIVERY Q&apos;TY:</span> <b className="inline-block w-16">{pvTotalQty.toLocaleString()}</b> PRS</div>

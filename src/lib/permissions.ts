@@ -18,7 +18,8 @@
   | 'export_shipment_schedule'
   | 'export_weekly_plan'
   | 'import_asp'
-  | 'export_asp_tracking';
+  | 'export_asp_tracking'
+  | 'sync_eir_truck_seal';
 
 export type ModuleKey =
   | 'dashboard'
@@ -117,6 +118,7 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       'view',
       'create',
       'edit',
+      'sync_eir_truck_seal',
       'archive',
       'delete',
       'export_final',
@@ -128,6 +130,7 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       { key: 'view', label: 'Xem bảng & lọc / tìm kiếm' },
       { key: 'create', label: 'Import Final Load Plan (.xlsx)' },
       { key: 'edit', label: 'Sửa ô & Copy thông tin Shipment cho các PO' },
+      { key: 'sync_eir_truck_seal', label: 'Đồng bộ & sửa Cont/Truck no., Seal no. từ EIR' },
       { key: 'archive', label: 'Chuyển vào lưu trữ / Khôi phục' },
       { key: 'delete', label: 'Xóa dòng' },
       { key: 'export_final', label: 'Xuất Final Load Plan (.xlsx)' },
@@ -243,4 +246,5 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   export_weekly_plan: 'Xuất 03. Weekly loading plan',
   import_asp: 'Import thực xuất ASP',
   export_asp_tracking: 'Xuất Tango Balance Order (ASP)',
+  sync_eir_truck_seal: 'Đồng bộ Cont/Truck & Seal (EIR)',
 };

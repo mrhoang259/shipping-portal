@@ -197,6 +197,10 @@ function rawFilterToken(val: unknown, col: ColumnDef): string {
 
 export default function LoadPlanPage() {
   const { hasPermission } = useAuth();
+  const canEditAll = hasPermission('load_plan', 'edit');
+  const canSyncTruckSeal = hasPermission('load_plan', 'sync_eir_truck_seal');
+  const canEditColumn = (colKey: keyof LoadPlanRow) =>
+    canEditAll || (canSyncTruckSeal && (colKey === 'container_no' || colKey === 'seal_no'));
   const [rows, setRows] = useState<LoadPlanRow[]>([]);
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
@@ -811,6 +815,7 @@ const table = tableRef.current;
     }
   }, [viewMode]);
 
+  const displayRowsRef = useRef<any[]>([]);
   const copySelectedRange = useCallback(async () => {
     const { start, end } = selRef.current;
     if (!start || !end) return;
@@ -831,7 +836,7 @@ const table = tableRef.current;
     }
 
     for (let r = Math.max(0, rMin); r <= rMax; r++) {
-      const rowData = filteredRows[r];
+      const rowData = displayRowsRef.current[r];
       if (!rowData) continue;
       const cols: string[] = [];
       for (let c = cMin; c <= cMax; c++) {
@@ -847,7 +852,7 @@ const table = tableRef.current;
     } catch {
       setStatusMsg('Copy thất bại — vui lòng thử lại.');
     }
-  }, [filteredRows, displayCols, orderedCols, viewMode]);
+  }, [displayCols, orderedCols, viewMode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -906,7 +911,7 @@ const table = tableRef.current;
 
   const startEdit = (rowIdx: number, col: ColumnDef) => {
     setActiveCell({ rowIdx, colKey: col.key });
-    if (!col.editable || col.lockedKey) return;
+    if (!col.editable || col.lockedKey || !canEditColumn(col.key)) return;
     const r = exitDayTab === 'ALL' ? filteredRows[rowIdx] : displayRows[rowIdx];
     if (!r) return;
     setEditingCell({ rowIdx, key: col.key });
@@ -952,7 +957,7 @@ const table = tableRef.current;
   };
 
   const updateRowFromModal = (rowId: string, col: ColumnDef, rawVal: string) => {
-    if (col.key === 'invoice_number') return;
+    if (col.key === 'invoice_number' || !canEditColumn(col.key)) return;
     let nextRows: LoadPlanRow[] = [];
     setRows((prev) => {
       nextRows = prev.map((r) => {
@@ -985,7 +990,7 @@ const table = tableRef.current;
 
   // Cập nhật thông tin CHUNG (Shipment) cho toàn bộ PO có cùng số Invoice
   const updateShipmentFieldForInvoice = (invoiceNo: string, col: ColumnDef, rawVal: string) => {
-    if (col.key === 'invoice_number') return;
+    if (col.key === 'invoice_number' || !canEditColumn(col.key)) return;
     const invKey = String(invoiceNo ?? '').trim();
     if (!invKey) return;
 
@@ -1072,6 +1077,7 @@ const table = tableRef.current;
       return allowedKeys.has(k);
     });
   }, [filteredRows, exitDayTab, exit3Days]);
+  displayRowsRef.current = displayRows;
 
   const renderCellContent = (r: LoadPlanRow, col: ColumnDef, rowIdx: number) => {
     const isEditing = editingCell?.rowIdx === rowIdx && editingCell?.key === col.key;
@@ -1145,7 +1151,7 @@ const table = tableRef.current;
     const bgClass = isActiveCol
       ? 'bg-blue-100 text-blue-950'
       : col.group === 'invoice'
-      ? 'bg-amber-100/90 text-slate-900'
+      ? 'bg-amber-100 text-slate-900'
       : isFrozen
       ? 'bg-slate-200 text-slate-900'
       : 'bg-slate-100 text-slate-900';
@@ -1694,7 +1700,7 @@ const table = tableRef.current;
                 />
               </th>
               {displayCols.map((col, idx) =>
-                renderHeaderCell(col, idx, false)
+                renderHeaderCell(col, idx, exitDayTab === 'ALL' && idx < frozenLeftCols.length)
               )}
               {viewMode === 'archived' && (
                 <>
@@ -1757,7 +1763,7 @@ const table = tableRef.current;
                         : isRowActive
                         ? 'bg-blue-100'
                         : isColActive
-                        ? 'bg-blue-50/70'
+                        ? 'bg-blue-50'
                         : 'bg-white';
                       return (
                         <td
@@ -2011,7 +2017,7 @@ const table = tableRef.current;
                                 ) : c.type === 'date' ? (
                                   <input
                                     type="date"
-                                    disabled={isInvoiceLocked}
+                                    disabled={isInvoiceLocked || !canEditColumn(c.key)}
                                     value={rawVal ? rawVal.slice(0, 10) : ''}
                                     style={{ fontSize: valueFontSize }}
                                     onChange={(e) =>
@@ -2022,7 +2028,7 @@ const table = tableRef.current;
                                 ) : (
                                   <input
                                     type="text"
-                                    disabled={isInvoiceLocked}
+                                    disabled={isInvoiceLocked || !canEditColumn(c.key)}
                                     value={rawVal}
                                     style={{ fontSize: valueFontSize }}
                                     onChange={(e) =>
@@ -2097,7 +2103,7 @@ const table = tableRef.current;
                                       type="text"
                                       value={rawVal}
                                       style={{ fontSize: valueFontSize }}
-                                      onChange={(e) => updateRowFromModal(item.id || '', c, e.target.value)}
+                                      disabled={!canEditColumn(c.key)} onChange={(e) => updateRowFromModal(item.id || '', c, e.target.value)}
                                       className="w-full font-semibold mt-0.5 bg-transparent text-slate-900 focus:outline-none"
                                     />
                                   )}
