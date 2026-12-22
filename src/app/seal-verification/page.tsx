@@ -4,14 +4,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { supabase } from '@/lib/supabase';
 import { verifyAndConsumeSeals } from '@/lib/sealVerification';
-import { ShieldCheck, Upload, Search, CheckCircle2, Package, AlertTriangle, RefreshCw } from 'lucide-react';
+import { ShieldCheck, Upload, Search, CheckCircle2, Package, AlertTriangle, RefreshCw, X } from 'lucide-react';
 
 interface SealRow {
   id: string;
   seal_number: string;
   orders_date: string | null;
   received_date: string | null;
-  status: 'In Stock' | 'Used';
+  status: 'In Stock' | 'Used' | 'Transferred';
   released_date: string | null;
   truck_number: string | null;
   seal_type: string;
@@ -43,10 +43,44 @@ export default function SealVerificationPage() {
   const [syncing, setSyncing] = useState(false);
   const [syncWarnings, setSyncWarnings] = useState<string[]>([]);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'In Stock' | 'Used'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'In Stock' | 'Used' | 'Transferred'>('ALL');
+  const [transferring, setTransferring] = useState(false);
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const handleMarkTransferred = async () => {
+    const targets = filtered.filter((r) => r.status === 'In Stock').map((r) => r.seal_number);
+    if (targets.length === 0) {
+      setToast({ type: 'err', text: 'Không có seal In Stock nào trong danh sách đang lọc để chuyển.' });
+      return;
+    }
+    const ok = window.confirm(`Xác nhận chuyển ${targets.length} mã seal đang lọc sang trạng thái "Transferred" (Nhà máy 2)?`);
+    if (!ok) return;
+
+    setTransferring(true);
+    setToast(null);
+    const today = new Date().toISOString().slice(0, 10);
+    const { error } = await supabase
+      .from('seals')
+      .update({
+        status: 'Transferred',
+        released_date: today,
+        truck_number: null,
+        remark: 'Transferred to Factory 2',
+        source_module: 'manual',
+        updated_at: new Date().toISOString(),
+      })
+      .in('seal_number', targets);
+
+    if (error) {
+      setToast({ type: 'err', text: `Lỗi cập nhật chuyển NM2: ${error.message}` });
+    } else {
+      setToast({ type: 'ok', text: `Đã chuyển ${targets.length} mã seal sang Nhà máy 2 (Transferred).` });
+      await loadSeals();
+    }
+    setTransferring(false);
+  };
 
   const handleSyncExistingData = async () => {
     setSyncing(true);
@@ -178,7 +212,7 @@ export default function SealVerificationPage() {
         if (!rawSeal || !/^WSV-[A-Z0-9]{5}$/.test(rawSeal)) continue;
 
         const rawStatus = String(lowerMap['status'] ?? 'In Stock').trim().toLowerCase();
-        const status: 'In Stock' | 'Used' = rawStatus.includes('used') ? 'Used' : 'In Stock';
+        const status: 'In Stock' | 'Used' | 'Transferred' = rawStatus.includes('transfer') ? 'Transferred' : rawStatus.includes('used') ? 'Used' : 'In Stock';
 
         const truck = String(lowerMap['truck number'] ?? lowerMap['truck_number'] ?? '').trim();
         const remark = String(lowerMap['remark'] ?? '').trim();
@@ -229,12 +263,13 @@ export default function SealVerificationPage() {
   }, [rows]);
 
   const statsByType = useMemo(() => {
-    const map = new Map<string, { total: number; used: number; inStock: number }>();
+    const map = new Map<string, { total: number; used: number; transferred: number; inStock: number }>();
     rows.forEach((r) => {
       const t = r.seal_type || 'Bolt seal';
-      const cur = map.get(t) || { total: 0, used: 0, inStock: 0 };
+      const cur = map.get(t) || { total: 0, used: 0, transferred: 0, inStock: 0 };
       cur.total += 1;
       if (r.status === 'Used') cur.used += 1;
+      else if (r.status === 'Transferred') cur.transferred += 1;
       else cur.inStock += 1;
       map.set(t, cur);
     });
@@ -243,7 +278,8 @@ export default function SealVerificationPage() {
 
   const totals = useMemo(() => {
     const used = rows.filter((r) => r.status === 'Used').length;
-    return { total: rows.length, used, inStock: rows.length - used };
+    const transferred = rows.filter((r) => r.status === 'Transferred').length;
+    return { total: rows.length, used, transferred, inStock: rows.length - used - transferred };
   }, [rows]);
 
   const filtered = useMemo(() => {
@@ -371,7 +407,7 @@ export default function SealVerificationPage() {
         )}
 
         {/* Dashboard tong quan */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
             <div>
               <div className="text-xs text-slate-500">Tổng lượng Seal</div>
@@ -385,6 +421,13 @@ export default function SealVerificationPage() {
               <div className="text-2xl font-bold text-amber-600 mt-1">{totals.used}</div>
             </div>
             <AlertTriangle className="w-8 h-8 text-amber-500 opacity-80" />
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+            <div>
+              <div className="text-xs text-slate-500">Đã chuyển NM2 (Transferred)</div>
+              <div className="text-2xl font-bold text-indigo-600 mt-1">{totals.transferred}</div>
+            </div>
+            <Package className="w-8 h-8 text-indigo-500 opacity-80" />
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
             <div>
@@ -408,6 +451,7 @@ export default function SealVerificationPage() {
                   <div className="mt-2 flex items-center justify-between text-[11px] text-slate-600">
                     <span>Tổng: <strong className="text-slate-900">{s.total}</strong></span>
                     <span>Đã dùng: <strong className="text-amber-600">{s.used}</strong></span>
+                    <span>Chuyển NM2: <strong className="text-indigo-600">{s.transferred}</strong></span>
                     <span>Tồn: <strong className="text-emerald-600">{s.inStock}</strong></span>
                   </div>
                 </div>
@@ -426,8 +470,18 @@ export default function SealVerificationPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm hoặc dán nhiều số seal, số xe, invoice (cách nhau bằng dấu cách, phẩy, xuống dòng)..."
-                className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg"
+                className="w-full pl-9 pr-8 py-2 text-xs border border-slate-300 rounded-lg"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  title="Xóa tìm kiếm"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
             <select
               value={statusFilter}
@@ -437,6 +491,7 @@ export default function SealVerificationPage() {
               <option value="ALL">Tất cả trạng thái</option>
               <option value="In Stock">In Stock</option>
               <option value="Used">Used</option>
+              <option value="Transferred">Transferred</option>
             </select>
             <select
               value={typeFilter}
@@ -448,6 +503,18 @@ export default function SealVerificationPage() {
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>
+            {search.trim().length > 0 && filtered.some((r) => r.status === 'In Stock') && (
+              <button
+                type="button"
+                disabled={transferring}
+                onClick={handleMarkTransferred}
+                className="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-60"
+              >
+                {transferring
+                  ? 'Đang chuyển...'
+                  : `Chuyển NM2 (${filtered.filter((r) => r.status === 'In Stock').length})`}
+              </button>
+            )}
           </div>
 
           <div className="overflow-auto flex-1">
@@ -488,6 +555,8 @@ export default function SealVerificationPage() {
                           className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                             r.status === 'In Stock'
                               ? 'bg-emerald-100 text-emerald-700'
+                              : r.status === 'Transferred'
+                              ? 'bg-indigo-100 text-indigo-700'
                               : 'bg-amber-100 text-amber-700'
                           }`}
                         >

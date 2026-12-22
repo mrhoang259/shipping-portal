@@ -134,6 +134,13 @@ export async function verifyAndConsumeSeals(params: {
     const row = dbMap.get(s);
     if (!row) {
       invalidSeals.push(s);
+    } else if (row.status === 'Transferred') {
+      alreadyUsedSeals.push({
+        seal_number: s,
+        truck_number: row.remark || 'Đã chuyển cho Nhà máy 2',
+        released_date: row.released_date || null,
+        invoice_no: null,
+      });
     } else if (row.status === 'Used') {
       const incomingInv = String(params.invoiceNo || '').trim();
       const existingInvs = String(row.invoice_no || '')
