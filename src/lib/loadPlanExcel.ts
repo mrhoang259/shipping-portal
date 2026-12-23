@@ -1759,11 +1759,19 @@ export async function exportWeeklyLoadPlan(rows: LoadPlanRow[]) {
     const cells: string[] = [];
 
     const st = (c: number) => colStyles[colLetter(c)];
-    // D (4): công thức SWED MONTH theo cột V
-    const dStyle = st(4) ? ` s="${st(4)}"` : '';
-    cells.push(
-      `<c r="D${rIdx}"${dStyle}><f>IF(V${rIdx}="","",DATE(YEAR(V${rIdx}),MONTH(V${rIdx}),1))</f></c>`
-    );
+    // D (4): SWED MONTH định dạng text "MM.YYYY" lấy từ Ship Window End Date (r.swed)
+    const toMmYyyy = (val: unknown): string => {
+      if (!val) return '';
+      const s = String(val).trim();
+      const datePart = s.split(/[ T]/)[0];
+      const d = new Date(datePart + 'T00:00:00Z');
+      if (Number.isNaN(d.getTime())) return '';
+      const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const yyyy = d.getUTCFullYear();
+      return `${mm}.${yyyy}`;
+    };
+    const swedMonthText = toMmYyyy(r.swed);
+    cells.push(buildCellXml(4, rIdx, swedMonthText, false, st(4)));
 
     cells.push(buildCellXml(5, rIdx, rAny.final_destination_nxs ?? rAny.final_destination ?? '', false, st(5)));
     cells.push(buildCellXml(6, rIdx, r.destination_country ?? '', false, st(6)));
@@ -1795,6 +1803,19 @@ export async function exportWeeklyLoadPlan(rows: LoadPlanRow[]) {
     cells.push(buildCellXml(32, rIdx, rAny.fty_equipment_remark ?? '', false, st(32)));
     cells.push(buildCellXml(33, rIdx, rAny.new_swed, true, st(33)));
     cells.push(buildCellXml(34, rIdx, rAny.late_vb_reason ?? '', false, st(34)));
+    cells.push(buildCellXml(35, rIdx, r.actual_ship_date ?? rAny.actual_ship_date, true, st(35)));
+    cells.push(buildCellXml(36, rIdx, rAny.si_vgm_cutoff ?? rAny.cfs_cy_cutoff ?? '', false, st(36)));
+    const isFcl = String(rAny.equip_type ?? '').toUpperCase().includes('FCL');
+    const etdVal = rAny.vessel_or_flight_etd ?? rAny.vessel_flight_etd ?? rAny.etd ?? rAny.vessel_etd ?? '';
+    const atdVal = rAny.vessel_or_flight_atd ?? rAny.vessel_flight_atd ?? rAny.atd ?? rAny.vessel_atd ?? rAny.vessel_flight_atd_departed ?? '';
+    cells.push(buildCellXml(37, rIdx, etdVal, true, st(37)));
+    cells.push(buildCellXml(38, rIdx, atdVal, true, st(38)));
+    cells.push(buildCellXml(39, rIdx, isFcl ? (rAny.cont_truck_no ?? rAny.container_no ?? '') : '', false, st(39)));
+    cells.push(buildCellXml(40, rIdx, isFcl ? (rAny.seal_no ?? '') : '', false, st(40)));
+    cells.push(buildCellXml(41, rIdx, rAny.invoice_number ?? '', false, st(41)));
+    cells.push(buildCellXml(42, rIdx, r.order_type ?? rAny.order_type ?? '', false, st(42)));
+    cells.push(buildCellXml(43, rIdx, rAny.season ?? '', false, st(43)));
+    cells.push(buildCellXml(44, rIdx, rAny.vendor_name ?? 'WSV', false, st(44)));
 
     dataRowsXml.push(`<row r="${rIdx}">${cells.filter(Boolean).join('')}</row>`);
     rIdx++;
