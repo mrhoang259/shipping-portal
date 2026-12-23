@@ -1028,7 +1028,7 @@ export default function EquipmentReportPage() {
     setLoading(true);
     const [lpRes, repRes] = await Promise.all([
       supabase.from('load_plan_state').select('rows').eq('id', 'main').maybeSingle(),
-      supabase.from('equipment_reports').select('*').order('updated_at', { ascending: false }),
+      supabase.from('equipment_reports').select('id,invoice_no,tp_number,vendor_booking_no,country,final_destination,manufacturer_name,driver_name_tel,trailer_no,equipment_no_seal,equipment_type,shipment_method,ex_factory_date,cutoff_time,report_date,carton_qty,total_qty,remark,status,is_locked,updated_by,checklist_ii,checklist_iii,po_items,updated_at').order('updated_at', { ascending: false }),
     ]);
     if (!lpRes.error && lpRes.data && Array.isArray(lpRes.data.rows)) {
       setLpRows(lpRes.data.rows as LoadPlanRow[]);
