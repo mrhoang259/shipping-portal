@@ -101,7 +101,7 @@ export async function verifyAndConsumeSeals(params: {
   truckNumber?: string | null;
   releasedDate?: string | null;
   invoiceNo?: string | null;
-  sourceModule: 'load_plan' | 'eir';
+  sourceModule: 'load_plan' | 'eir' | 'delivery_note_asp';
   consume?: boolean;
 }): Promise<SealCheckResult> {
   const foundSeals = extractSealNumbers(params.rawSealInput);

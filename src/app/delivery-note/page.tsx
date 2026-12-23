@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { verifyAndConsumeSeals } from '@/lib/sealVerification';
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 import {
@@ -748,6 +749,22 @@ export default function DeliveryNotePage() {
             .single();
           if (dnErr) throw dnErr;
           targetDnId = dnRow.id;
+        }
+      }
+
+      // Tu dong dong bo so seal (seal_1, seal_2) sang bang seals ngay khi luu phieu DN
+      const rawDnSeals = [payloadHeader.seal_1, payloadHeader.seal_2].filter(Boolean).join(', ');
+      if (rawDnSeals) {
+        const sealRes = await verifyAndConsumeSeals({
+          rawSealInput: rawDnSeals,
+          truckNumber: payloadHeader.cont_truck_no,
+          releasedDate: payloadHeader.delivery_date,
+          invoiceNo: payloadHeader.invoice_no || targetDnNumber,
+          sourceModule: 'load_plan',
+          consume: true,
+        });
+        if (!sealRes.ok) {
+          console.warn('Seal sync warning (DN):', sealRes.message);
         }
       }
 

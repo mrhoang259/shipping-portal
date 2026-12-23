@@ -316,10 +316,44 @@ const toggleSelectAllSeals = () => {
         }
       }
 
+      // 3. Quet Delivery Notes (ASP - vi ASP khong lam EIR va khong co trong Load Plan)
+      const { data: dns } = await supabase
+        .from('delivery_notes')
+        .select('*');
+
+      if (Array.isArray(dns)) {
+        for (const dn of dns as any[]) {
+          // Dong bo tat ca phieu DN co khai bao seal_1 / seal_2
+
+          const s1 = String(dn?.seal_1 || '').trim();
+          const s2 = String(dn?.seal_2 || '').trim();
+          const rawSeal = [s1, s2].filter(Boolean).join(', ');
+          if (!rawSeal) continue;
+
+          const truck = String(dn?.cont_truck_no || dn?.container_truck_no || dn?.truck_no || dn?.container_no || '').trim() || null;
+          const relDate = toDate10(dn?.delivery_date || dn?.created_at);
+          const inv = String(dn?.invoice_no || dn?.invoice_number || dn?.invoice || dn?.dn_number || dn?.dn_no || '').trim() || null;
+
+          const res = await verifyAndConsumeSeals({
+            rawSealInput: rawSeal,
+            truckNumber: truck,
+            releasedDate: relDate,
+            invoiceNo: inv,
+            sourceModule: 'load_plan',
+            consume: true,
+          });
+          if (res.ok && res.foundSeals.length > 0) updatedCount += res.foundSeals.length;
+          else if (!res.ok) {
+            warnCount += 1;
+            warnings.push(`[DN ASP] INV: ${inv || '-'} | Seal: ${rawSeal} => ${res.message}`);
+          }
+        }
+      }
+
       setSyncWarnings(warnings);
       setToast({
         type: 'ok',
-        text: `Đã đồng bộ xong từ Load Plan & EIR (${updatedCount} lượt seal hợp lệ${warnCount > 0 ? `, ${warnCount} dòng cần kiểm tra lại` : ''}).`,
+        text: `Đã đồng bộ xong từ Load Plan, EIR & DN ASP (${updatedCount} lượt seal hợp lệ${warnCount > 0 ? `, ${warnCount} dòng cần kiểm tra lại` : ''}).`,
       });
       await loadSeals();
     } catch (err: any) {
