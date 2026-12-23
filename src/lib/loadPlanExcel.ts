@@ -1185,8 +1185,25 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     // Fallback nếu không tải được DN
   }
 
-  let totalQty = 0;
-  let writtenRows = 0;
+  const onRows: Array<LoadPlanRow> = [];
+  const aspReportItems: Array<{
+    exFtDate: string;
+    onboardDate: string;
+    invNo: string;
+    poNo: string;
+    fpo: string;
+    buyerItem: string;
+    color: string;
+    country: string;
+    whCode: string;
+    method: string;
+    style: string;
+    gender: string;
+    orderType: string;
+    qty: number;
+    status: string;
+  }> = [];
+
   const handledPoKeys = new Set<string>();
 
   for (const r of rows) {
@@ -1200,31 +1217,82 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       const isPartial = (r.quantity_prs ?? 0) > 0 && shippedSum < (r.quantity_prs ?? 0);
 
       for (const batch of sorted) {
-        totalQty += batch.qty;
-        writtenRows++;
-        const dRow = ws.addRow([
-          formatDateDisplay(batch.dnDate || r.actual_ship_date || r.swed),
-          formatDateDisplay(batch.dnDate || r.vessel_atd || r.vessel_etd),
-          batch.dnNo || r.invoice_number || '',
-          r.po_number ?? '',
-          r.factory_po_number,
-          r.buyer_item_number ?? '',
-          r.color_description ?? '',
-          r.destination_country ?? '',
-          r.warehouse_code ?? '',
-          r.shipment_method ?? '',
-          r.style_description ?? '',
-          r.gender ?? '',
-          r.order_type ?? '',
-          batch.qty,
-          isPartial ? 'PARTIAL' : 'SHIPPED',
-        ]);
-        dRow.getCell(14).numFmt = '#,##0';
+        aspReportItems.push({
+          exFtDate: batch.dnDate || r.actual_ship_date || r.swed || '',
+          onboardDate: batch.dnDate || r.vessel_atd || r.vessel_etd || '',
+          invNo: batch.dnNo || r.invoice_number || '',
+          poNo: r.po_number ?? '',
+          fpo: r.factory_po_number,
+          buyerItem: r.buyer_item_number ?? '',
+          color: r.color_description ?? '',
+          country: r.destination_country || 'VIETNAM',
+          whCode: r.warehouse_code || 'WSV',
+          method: r.shipment_method || 'ExW',
+          style: r.style_description ?? '',
+          gender: r.gender ?? '',
+          orderType: r.order_type || 'ASP',
+          qty: batch.qty,
+          status: isPartial ? 'PARTIAL' : 'SHIPPED',
+        });
       }
       continue;
     }
 
-    // Lấy đúng ngày Exit Factory thực tế (nếu LoadPlanRow có trường ex_fty)
+    onRows.push(r);
+  }
+
+  // Bổ sung các PO ASP có phiếu DN thực xuất (Completed & Partial) nhưng KHÔNG nằm trong Load Plan
+  for (const [fpoKey, dnBatches] of aspDnByPo.entries()) {
+    if (handledPoKeys.has(fpoKey)) continue;
+    const ss = ssByPo.get(fpoKey) || {};
+    const orderQty = Number(ss.quantity_prs ?? 0);
+    const sorted = [...dnBatches].sort((a, b) => a.dnDate.localeCompare(b.dnDate));
+    const shippedSum = sorted.reduce((acc, b) => acc + b.qty, 0);
+    const isPartial = orderQty > 0 && shippedSum < orderQty;
+
+    for (const batch of sorted) {
+      aspReportItems.push({
+        exFtDate: batch.dnDate,
+        onboardDate: batch.dnDate,
+        invNo: batch.dnNo || String(ss.invoice_number ?? ''),
+        poNo: String(ss.customer_po_number ?? ss.po_number ?? ''),
+        fpo: String(ss.factory_po_number ?? fpoKey.toUpperCase()),
+        buyerItem: String(ss.buyer_item_number ?? ss.buyer_item ?? ''),
+        color: String(ss.color_description ?? ''),
+        country: String(ss.destination_country ?? ss.country ?? 'VIETNAM') || 'VIETNAM',
+        whCode: String(ss.warehouse_code ?? 'WSV') || 'WSV',
+        method: String(ss.shipment_method ?? 'ExW') || 'ExW',
+        style: String(ss.style_description ?? ''),
+        gender: String(ss.gender ?? ''),
+        orderType: 'ASP',
+        qty: batch.qty,
+        status: isPartial ? 'PARTIAL' : 'SHIPPED',
+      });
+    }
+  }
+
+  // Helper tô màu dòng Total (chuẩn mẫu anh gửi)
+  const styleSummaryRow = (row: ExcelJS.Row, bgArgb: string, fontArgb = 'FF0F172A') => {
+    for (let col = 1; col <= 15; col++) {
+      const cell = row.getCell(col);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
+      cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: fontArgb } };
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FF94A3B8' } },
+        bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
+        left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+        right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      };
+    }
+    row.getCell(14).numFmt = '#,##0';
+    row.height = 20;
+  };
+
+  // ── BẢNG 1: ON (Load Plan Shipped) ──
+  const onStartRow = ws.rowCount + 1;
+  let onTotalQty = 0;
+
+  for (const r of onRows) {
     const rAny = r as unknown as Record<string, unknown>;
     const exFtDate = String(
       rAny.actual_ex_fty_date ||
@@ -1235,8 +1303,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       ''
     );
 
-    totalQty += r.quantity_prs ?? 0;
-    writtenRows++;
+    onTotalQty += r.quantity_prs ?? 0;
     const dRow = ws.addRow([
       formatDateDisplay(exFtDate),
       formatDateDisplay(r.vessel_atd || r.vessel_etd),
@@ -1256,48 +1323,69 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     ]);
     dRow.getCell(14).numFmt = '#,##0';
   }
+  const onEndRow = ws.rowCount;
 
-  // Bổ sung các PO ASP có phiếu DN thực xuất (Completed & Partial) nhưng KHÔNG nằm trong Load Plan
-  for (const [fpoKey, dnBatches] of aspDnByPo.entries()) {
-    if (handledPoKeys.has(fpoKey)) continue;
-    const ss = ssByPo.get(fpoKey) || {};
-    const orderQty = Number(ss.quantity_prs ?? 0);
-    const sorted = [...dnBatches].sort((a, b) => a.dnDate.localeCompare(b.dnDate));
-    const shippedSum = sorted.reduce((acc, b) => acc + b.qty, 0);
-    const isPartial = orderQty > 0 && shippedSum < orderQty;
-
-    for (const batch of sorted) {
-      totalQty += batch.qty;
-      writtenRows++;
-      const dRow = ws.addRow([
-        formatDateDisplay(batch.dnDate),
-        formatDateDisplay(batch.dnDate),
-        batch.dnNo || String(ss.invoice_number ?? ''),
-        String(ss.customer_po_number ?? ss.po_number ?? ''),
-        String(ss.factory_po_number ?? fpoKey.toUpperCase()),
-        String(ss.buyer_item_number ?? ss.buyer_item ?? ''),
-        String(ss.color_description ?? ''),
-        String(ss.destination_country ?? ss.country ?? ''),
-        String(ss.warehouse_code ?? ''),
-        String(ss.shipment_method ?? ''),
-        String(ss.style_description ?? ''),
-        String(ss.gender ?? ''),
-        'ASP',
-        batch.qty,
-        isPartial ? 'PARTIAL' : 'SHIPPED',
-      ]);
-      dRow.getCell(14).numFmt = '#,##0';
-    }
-  }
-
-  const startDataRow = 9;
-  const endDataRow = Math.max(9, 8 + writtenRows);
-  const totRow = ws.addRow([
-    '', '', '', '', '', '', '', '', '', '', 'TOTAL', '', '',
-    { formula: `SUBTOTAL(9,N${startDataRow}:N${endDataRow})`, result: totalQty },
+  const onTotRow = ws.addRow([
+    '', '', '', '', '', '', '', '', '', '', 'TOTAL ON', '', '',
+    onRows.length > 0
+      ? { formula: `SUM(N${onStartRow}:N${onEndRow})`, result: onTotalQty }
+      : 0,
     '',
   ]);
-  totRow.getCell(14).numFmt = '#,##0';
+  const onTotRowNum = onTotRow.number;
+  styleSummaryRow(onTotRow, 'FFD9E1F2');
+
+  // ── BẢNG 2: ASP (Shipment Tracking / Delivery Notes) ──
+  const aspStartRow = ws.rowCount + 1;
+  let aspTotalQty = 0;
+
+  for (const item of aspReportItems) {
+    aspTotalQty += item.qty;
+    const dRow = ws.addRow([
+      formatDateDisplay(item.exFtDate),
+      formatDateDisplay(item.onboardDate),
+      item.invNo,
+      item.poNo,
+      item.fpo,
+      item.buyerItem,
+      item.color,
+      item.country,
+      item.whCode,
+      item.method,
+      item.style,
+      item.gender,
+      item.orderType,
+      item.qty,
+      item.status,
+    ]);
+    dRow.getCell(14).numFmt = '#,##0';
+  }
+  const aspEndRow = ws.rowCount;
+
+  const aspTotRow = ws.addRow([
+    '', '', '', '', '', '', '', '', '', '', 'TOTAL ASP', '', '',
+    aspReportItems.length > 0
+      ? { formula: `SUM(N${aspStartRow}:N${aspEndRow})`, result: aspTotalQty }
+      : 0,
+    '',
+  ]);
+  const aspTotRowNum = aspTotRow.number;
+  styleSummaryRow(aspTotRow, 'FFD9E1F2');
+
+  // 1 dòng trống trước GRAND TOTAL
+  ws.addRow([]);
+
+  // ── DÒNG GRAND TOTAL (nền xanh dương đậm nổi bật) ──
+  const grandTotalQty = onTotalQty + aspTotalQty;
+  const totRow = ws.addRow([
+    '', '', '', '', '', '', '', '', '', '', 'GRAND TOTAL', '', '',
+    { formula: `N${onTotRowNum}+N${aspTotRowNum}`, result: grandTotalQty },
+    '',
+  ]);
+  styleSummaryRow(totRow, 'FF00B0F0', 'FF0F172A');
+
+  const startDataRow = onStartRow;
+  const endDataRow = aspEndRow;
 
   applyNavyReportStyle(ws, {
     titleEn: 'SHIPMENT REPORT',
