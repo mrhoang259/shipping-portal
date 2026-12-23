@@ -214,7 +214,7 @@ function formatDateDisplay(iso: string): string {
   return `${day}-${months[d.getMonth()]}-${d.getFullYear()}`;
 }
 
-export default function DeliveryNotePage() {
+export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'tracking' } = {}) {
   const { hasPermission, isAdmin, loading: authLoading } = useAuth();
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
@@ -227,7 +227,7 @@ export default function DeliveryNotePage() {
   const canAspTracking = isAdmin || hasPermission('delivery_note', 'export_asp_tracking');
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [activeTab, setActiveTab] = useState<'create' | 'asp_tracking'>('create');
+  const [activeTab, setActiveTab] = useState<'create' | 'asp_tracking'>(mode === 'tracking' ? 'asp_tracking' : 'create');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -1815,7 +1815,7 @@ export default function DeliveryNotePage() {
         <div>
           <h1 className="text-xl md:text-2xl font-bold text-slate-900 flex items-center gap-2">
             <FileText className="w-6 h-6 text-blue-600" />
-            {isVi ? 'Phiếu giao hàng' : 'Delivery Note'}
+            {mode === 'tracking' ? (isVi ? 'Theo dõi giao hàng (Shipment Tracking)' : 'Shipment Tracking') : (isVi ? 'Phiếu giao hàng' : 'Delivery Note')}
           </h1>
           <p className="text-xs md:text-sm text-slate-500 mt-0.5">
             {isVi ? 'Quản lý & theo dõi giao hàng cho khách hàng ON & ASP — Tổng SL đơn lấy từ Shipping Summary (SS)' : 'Manage & track deliveries for ON & ASP — Total order qty from Shipping Summary (SS)'}
@@ -1833,29 +1833,8 @@ export default function DeliveryNotePage() {
       {/* Tabs + Thông báo nhắc nhở DN nháp quá 7 ngày */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 mb-5">
         <div className="flex items-center gap-2">
-        <button
-          onClick={() => setActiveTab('create')}
-          className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition ${
-            activeTab === 'create'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          {isVi ? 'Tạo phiếu & Lịch sử DN' : 'Create DN & History'} ({savedDNs.length})
-        </button>
-        {canAspTracking && (<button
-          onClick={() => setActiveTab('asp_tracking')}
-          className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition flex items-center gap-2 ${
-            activeTab === 'asp_tracking'
-              ? 'border-blue-600 text-blue-600'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <span>{isVi ? 'Theo dõi xuất hàng ASP' : 'ASP Shipment Tracking'}</span>
-          <span className="px-2 py-0.5 text-[11px] rounded-full bg-blue-100 text-blue-700">
-            {aspKpi.countAll} FPO
-          </span>
-        </button>)}
+
+
         </div>
 
         {overdueDrafts.length > 0 && (
@@ -1868,7 +1847,7 @@ export default function DeliveryNotePage() {
         )}
       </div>
 
-      {activeTab === 'create' ? (
+      {mode !== 'tracking' ? (
         <div className="space-y-6">
           {/* Card Tạo Delivery Note */}
           {(canCreate || (canEdit && editingDN)) && (

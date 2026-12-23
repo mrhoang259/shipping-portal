@@ -31,6 +31,7 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'nav.shippingDocs': 'Chứng từ xuất hàng',
     'nav.eir': 'Kiểm tra thiết bị (EIR)',
     'nav.deliveryNote': 'Phiếu giao hàng',
+    'nav.shipmentTracking': 'Theo dõi giao hàng',
     'nav.paymentTracking': 'Theo dõi thanh toán',
     'nav.adminUsers': 'Người dùng & Phân quyền',
 
@@ -129,6 +130,7 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'nav.shippingDocs': 'Shipping Documents',
     'nav.eir': 'Equipment Inspection (EIR)',
     'nav.deliveryNote': 'Delivery Note',
+    'nav.shipmentTracking': 'Shipment Tracking',
     'nav.paymentTracking': 'Payment Tracking',
     'nav.adminUsers': 'Users & Permissions',
 

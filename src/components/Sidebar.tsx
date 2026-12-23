@@ -9,7 +9,7 @@ import {
   Truck,
   Files,
   ClipboardCheck,
-  FileText,
+  FileText, PackageCheck,
   CreditCard,
   ShieldCheck,
   LayoutDashboard,
@@ -33,12 +33,13 @@ interface NavModule {
 const MODULES: NavModule[] = [
   { href: '/dashboard', labelKey: 'nav.dashboard', descVi: 'Tổng quan số liệu', descEn: 'Overview & metrics', icon: LayoutDashboard, moduleKey: 'dashboard' },
   { href: '/', labelKey: 'nav.ordersSummary', descVi: 'Nhập & tổng hợp đơn hàng', descEn: 'Import & shipping summary', icon: FileSpreadsheet, moduleKey: 'orders_summary' },
+  { href: '/shipment-tracking', labelKey: 'nav.shipmentTracking', descVi: 'Theo dõi giao hàng', descEn: 'ASP / ON tracking', icon: PackageCheck, moduleKey: 'delivery_note' },
   { href: '/load-plan', labelKey: 'nav.loadPlan', descVi: 'Kế hoạch đóng hàng', descEn: 'Loading plan & reports', icon: Truck, moduleKey: 'load_plan' },
   { href: '/packing-list', labelKey: 'nav.packingList', descVi: 'Tạo phiếu theo đơn hàng', descEn: 'Manage packing lists', icon: Package, moduleKey: 'packing_list' },
   { href: '/shipping-docs', labelKey: 'nav.shippingDocs', descVi: 'Hóa đơn & phiếu đóng gói', descEn: 'Invoices & factory PLs', icon: Files, moduleKey: 'shipping_documents' },
   { href: '/equipment-inspection', labelKey: 'nav.eir', descVi: 'Kiểm tra phương tiện', descEn: 'Container & truck check', icon: ClipboardCheck, moduleKey: 'eir' },
   { href: '/seal-verification', labelKey: 'Seal Verification', descVi: 'Kiểm tra & tồn kho seal', descEn: 'Verify & track seals', icon: ShieldCheck, moduleKey: 'seal_verification' },
-  { href: '/delivery-note', labelKey: 'nav.deliveryNote', descVi: 'Phiếu giao hàng', descEn: 'Delivery notes & ASP', icon: FileText, moduleKey: 'delivery_note' },
+  { href: '/delivery-note', labelKey: 'nav.deliveryNote', descVi: 'Phiếu giao hàng', descEn: 'Delivery notes', icon: FileText, moduleKey: 'delivery_note' },
   { href: '/payment-tracking', labelKey: 'nav.paymentTracking', descVi: 'Theo dõi thanh toán', descEn: 'Payment status tracking', icon: CreditCard, moduleKey: 'payment_tracking' },
   { href: '/admin/users', labelKey: 'nav.adminUsers', descVi: 'Phòng ban & phân quyền', descEn: 'Departments & RBAC', icon: ShieldCheck, moduleKey: 'admin_users' },
 ];
