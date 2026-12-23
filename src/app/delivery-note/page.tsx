@@ -1508,6 +1508,14 @@ export default function DeliveryNotePage() {
       return;
     }
 
+    let rowsToExport = filteredAspRows;
+    if (selectedAspFpos.size > 0) {
+      rowsToExport = filteredAspRows.filter((row) => selectedAspFpos.has(row.fpo));
+    } else {
+      const ok = window.confirm('Không có PO nào được chọn. Bạn có muốn xuất file không?');
+      if (!ok) return;
+    }
+
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Summary', {
       views: [{ state: 'frozen', xSplit: 11, ySplit: 6 }],
@@ -1625,7 +1633,7 @@ export default function DeliveryNotePage() {
     // 3. Ghi dữ liệu từ dòng 7: mỗi FPO chiếm 3 dòng (Orders / Delivery / Balance)
     const dataStartRow = 7;
     let curRow = dataStartRow;
-    for (const row of filteredAspRows) {
+    for (const row of rowsToExport) {
       const fpoKey = row.fpo.trim().toUpperCase();
       const ssMeta = metaByFpo.get(fpoKey) || {};
       const oSizes = orderSizesByFpo.get(fpoKey) || {};
@@ -2585,21 +2593,21 @@ export default function DeliveryNotePage() {
                       />
                     </th>
                     <th className="px-2 py-2.5 w-7"></th>
-                    <th className="px-2.5 py-2.5">Factory PO</th>
-                    <th className="px-2.5 py-2.5">PO Number</th>
-                    <th className="px-2.5 py-2.5 text-center">PO Category</th>
-                    <th className="px-2.5 py-2.5">Buyer Item</th>
-                    <th className="px-2.5 py-2.5">Color Description</th>
-                    <th className="px-2.5 py-2.5">Style Description</th>
-                    <th className="px-2.5 py-2.5 text-center">Gender</th>
-                    <th className="px-2.5 py-2.5 text-right">Order Qty</th>
-                    <th className="px-2.5 py-2.5 text-right">Shipped</th>
-                    <th className="px-2.5 py-2.5 text-right">Balance</th>
+                    <th data-asp-r={-1} data-asp-c={0} onMouseDown={() => { setAspSelStart({ r: -1, c: 0 }); setAspSelEnd({ r: -1, c: 0 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 0 }); }} className={`px-2.5 py-2.5 cursor-cell ${isAspCellSelected(-1, 0) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Factory PO</th>
+                    <th data-asp-r={-1} data-asp-c={1} onMouseDown={() => { setAspSelStart({ r: -1, c: 1 }); setAspSelEnd({ r: -1, c: 1 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 1 }); }} className={`px-2.5 py-2.5 cursor-cell ${isAspCellSelected(-1, 1) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>PO Number</th>
+                    <th data-asp-r={-1} data-asp-c={2} onMouseDown={() => { setAspSelStart({ r: -1, c: 2 }); setAspSelEnd({ r: -1, c: 2 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 2 }); }} className={`px-2.5 py-2.5 text-center cursor-cell ${isAspCellSelected(-1, 2) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>PO Category</th>
+                    <th data-asp-r={-1} data-asp-c={3} onMouseDown={() => { setAspSelStart({ r: -1, c: 3 }); setAspSelEnd({ r: -1, c: 3 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 3 }); }} className={`px-2.5 py-2.5 cursor-cell ${isAspCellSelected(-1, 3) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Buyer Item</th>
+                    <th data-asp-r={-1} data-asp-c={4} onMouseDown={() => { setAspSelStart({ r: -1, c: 4 }); setAspSelEnd({ r: -1, c: 4 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 4 }); }} className={`px-2.5 py-2.5 cursor-cell ${isAspCellSelected(-1, 4) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Color Description</th>
+                    <th data-asp-r={-1} data-asp-c={5} onMouseDown={() => { setAspSelStart({ r: -1, c: 5 }); setAspSelEnd({ r: -1, c: 5 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 5 }); }} className={`px-2.5 py-2.5 cursor-cell ${isAspCellSelected(-1, 5) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Style Description</th>
+                    <th data-asp-r={-1} data-asp-c={6} onMouseDown={() => { setAspSelStart({ r: -1, c: 6 }); setAspSelEnd({ r: -1, c: 6 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 6 }); }} className={`px-2.5 py-2.5 text-center cursor-cell ${isAspCellSelected(-1, 6) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Gender</th>
+                    <th data-asp-r={-1} data-asp-c={7} onMouseDown={() => { setAspSelStart({ r: -1, c: 7 }); setAspSelEnd({ r: -1, c: 7 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 7 }); }} className={`px-2.5 py-2.5 text-right cursor-cell ${isAspCellSelected(-1, 7) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Order Qty</th>
+                    <th data-asp-r={-1} data-asp-c={8} onMouseDown={() => { setAspSelStart({ r: -1, c: 8 }); setAspSelEnd({ r: -1, c: 8 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 8 }); }} className={`px-2.5 py-2.5 text-right cursor-cell ${isAspCellSelected(-1, 8) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Shipped</th>
+                    <th data-asp-r={-1} data-asp-c={9} onMouseDown={() => { setAspSelStart({ r: -1, c: 9 }); setAspSelEnd({ r: -1, c: 9 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 9 }); }} className={`px-2.5 py-2.5 text-right cursor-cell ${isAspCellSelected(-1, 9) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Balance</th>
                     <th className="px-2 py-2.5 text-center">Batches</th>
-                    <th className="px-2.5 py-2.5 text-center">Ship Date</th>
-                    <th className="px-2.5 py-2.5 text-center">Last DN Date</th>
-                    <th className="px-2.5 py-2.5">DN No.</th>
-                    <th className="px-2.5 py-2.5 text-center">Status</th>
+                    <th data-asp-r={-1} data-asp-c={11} onMouseDown={() => { setAspSelStart({ r: -1, c: 11 }); setAspSelEnd({ r: -1, c: 11 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 11 }); }} className={`px-2.5 py-2.5 text-center cursor-cell ${isAspCellSelected(-1, 11) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Ship Date</th>
+                    <th data-asp-r={-1} data-asp-c={12} onMouseDown={() => { setAspSelStart({ r: -1, c: 12 }); setAspSelEnd({ r: -1, c: 12 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 12 }); }} className={`px-2.5 py-2.5 text-center cursor-cell ${isAspCellSelected(-1, 12) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Last DN Date</th>
+                    <th data-asp-r={-1} data-asp-c={13} onMouseDown={() => { setAspSelStart({ r: -1, c: 13 }); setAspSelEnd({ r: -1, c: 13 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 13 }); }} className={`px-2.5 py-2.5 cursor-cell ${isAspCellSelected(-1, 13) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>DN No.</th>
+                    <th data-asp-r={-1} data-asp-c={14} onMouseDown={() => { setAspSelStart({ r: -1, c: 14 }); setAspSelEnd({ r: -1, c: 14 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 14 }); }} className={`px-2.5 py-2.5 text-center cursor-cell ${isAspCellSelected(-1, 14) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
