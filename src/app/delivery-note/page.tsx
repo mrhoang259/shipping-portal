@@ -258,6 +258,59 @@ export default function DeliveryNotePage() {
   // Tab Theo dõi ASP
   const [aspSearch, setAspSearch] = useState('');
   const [aspStatusFilter, setAspStatusFilter] = useState<'all' | 'partial' | 'unshipped' | 'done'>('all');
+  const [selectedAspFpos, setSelectedAspFpos] = useState<Set<string>>(new Set());
+  // Chọn vùng chữ nhật kiểu Excel cho bảng ASP Tracking
+  const [aspSelStart, setAspSelStart] = useState<{ r: number; c: number } | null>(null);
+  const [aspSelEnd, setAspSelEnd] = useState<{ r: number; c: number } | null>(null);
+  const [isAspDragging, setIsAspDragging] = useState(false);
+
+  const aspTableRef = React.useRef<HTMLTableElement | null>(null);
+
+  const isAspCellSelected = (r: number, c: number) => {
+    if (!aspSelStart || !aspSelEnd) return false;
+    const minR = Math.min(aspSelStart.r, aspSelEnd.r);
+    const maxR = Math.max(aspSelStart.r, aspSelEnd.r);
+    const minC = Math.min(aspSelStart.c, aspSelEnd.c);
+    const maxC = Math.max(aspSelStart.c, aspSelEnd.c);
+    return r >= minR && r <= maxR && c >= minC && c <= maxC;
+  };
+
+  useEffect(() => {
+    const handleMouseUp = () => setIsAspDragging(false);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAspSelStart(null);
+        setAspSelEnd(null);
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && aspSelStart && aspSelEnd && aspTableRef.current) {
+        const minR = Math.min(aspSelStart.r, aspSelEnd.r);
+        const maxR = Math.max(aspSelStart.r, aspSelEnd.r);
+        const minC = Math.min(aspSelStart.c, aspSelEnd.c);
+        const maxC = Math.max(aspSelStart.c, aspSelEnd.c);
+        const lines: string[] = [];
+        for (let r = minR; r <= maxR; r++) {
+          const vals: string[] = [];
+          for (let col = minC; col <= maxC; col++) {
+            const cell = aspTableRef.current.querySelector(`[data-asp-r="${r}"][data-asp-c="${col}"]`) as HTMLElement | null;
+            vals.push((cell?.innerText || '').replace(/\r?\n/g, ' ').trim());
+          }
+          lines.push(vals.join('\t'));
+        }
+        const tsv = lines.join('\n');
+        if (tsv) {
+          e.preventDefault();
+          navigator.clipboard?.writeText(tsv).catch(() => {});
+          showToast('success', `Đã copy ${(maxR - minR + 1) * (maxC - minC + 1)} ô (kiểu Excel).`);
+        }
+      }
+    };
+    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [aspSelStart, aspSelEnd]);
   const [expandedFpos, setExpandedFpos] = useState<Record<string, boolean>>({});
   const [showPreview, setShowPreview] = useState(false);
   const [previewDN, setPreviewDN] = useState<DeliveryNoteRecord | null>(null);
@@ -663,6 +716,24 @@ export default function DeliveryNotePage() {
 
   // Lưu Delivery Note lên Supabase (hỗ trợ tạo mới, lưu nháp Draft và cập nhật khi Edit)
   const handleSaveDN = async (overrideStatus?: 'Draft' | 'Issued'): Promise<string | null> => {
+    // Kiểm tra PO đã xuất hàng hết 100% (chỉ chặn khi lưu/xuất chính thức)
+    const targetStatusCheck = overrideStatus || 'Issued';
+    if (targetStatusCheck === 'Issued' && !editingDN) {
+      const doneFpos = new Set(
+        aspTrackingRows
+          .filter((row) => row.ss_qty > 0 && row.shipped_qty >= row.ss_qty)
+          .map((row) => row.fpo.trim().toUpperCase())
+      );
+      const conflictItem = (items || []).find((it: any) =>
+        doneFpos.has(String(it.fpo || '').trim().toUpperCase())
+      );
+      if (conflictItem) {
+        const msg = 'Giao hàng đã hoàn tất. Vui lòng kiểm tra lại.';
+        showToast('error', msg);
+        if (typeof window !== 'undefined') window.alert(msg);
+        return null;
+      }
+    }
     if (saving) return null;
     const finalStatus = overrideStatus || 'Issued';
     if (!invoiceNo.trim()) {
@@ -1189,10 +1260,31 @@ export default function DeliveryNotePage() {
     a.click();
     URL.revokeObjectURL(url);
   };
+  const cleanupDraftsForInvoice = async (inv: string) => {
+    const cleanInv = String(inv || '').trim().toUpperCase();
+    if (!cleanInv) return;
+    const draftsToDelete = savedDNs.filter(
+      (x) =>
+        (x.status === 'Draft' || String(x.dn_number || '').startsWith('DRAFT-')) &&
+        String(x.invoice_no || '').trim().toUpperCase() === cleanInv
+    );
+    if (draftsToDelete.length === 0) return;
+    const ids = draftsToDelete.map((d) => d.id).filter(Boolean);
+    if (ids.length > 0) {
+      try {
+        await supabase.from('delivery_note_items').delete().in('dn_id', ids);
+        await supabase.from('delivery_notes').delete().in('id', ids);
+      } catch (e) {
+        console.error('Cleanup draft DN error:', e);
+      }
+    }
+  };
+
   const handleSaveAndExport = async () => {
     const dnNo = await handleSaveDN();
     if (dnNo) {
       await handleExportExcel();
+    await cleanupDraftsForInvoice(invoiceNo);
     }
   };
 
@@ -1268,7 +1360,12 @@ export default function DeliveryNotePage() {
       {
         fpo: string;
         po_number: string;
+        po_category: string;
         buyer_item: string;
+        color_desc: string;
+        style_desc: string;
+        gender: string;
+        ship_date: string;
         ss_qty: number;
       }
     >();
@@ -1277,7 +1374,18 @@ export default function DeliveryNotePage() {
       const fpo = getSSFpo(r).trim().toUpperCase();
       if (!fpo) continue;
       const buyer = getSSBuyer(r).toUpperCase();
-      const isAsp = buyer.includes('ASP') || buyer.includes('AUGUST') || shippedByFpo.has(fpo);
+      const poUpper = getSSPo(r).toUpperCase();
+      const invUpper = String((r as any).invoice_no || (r as any).invoice_number || '').toUpperCase();
+      const rawBuyer = String((r as any).buyer_name ?? (r as any).buyer ?? (r as any).customer ?? '').toUpperCase();
+      const isAsp =
+        buyer.includes('ASP') ||
+        buyer.includes('AUGUST') ||
+        rawBuyer.includes('ASP') ||
+        rawBuyer.includes('AUGUST') ||
+        fpo.includes('ASP') ||
+        poUpper.includes('ASP') ||
+        invUpper.includes('ASP') ||
+        shippedByFpo.has(fpo);
       if (!isAsp) continue;
 
       const existing = fpoMap.get(fpo);
@@ -1285,10 +1393,16 @@ export default function DeliveryNotePage() {
       if (existing) {
         existing.ss_qty += q;
       } else {
+        const raw = r as any;
         fpoMap.set(fpo, {
           fpo,
           po_number: getSSPo(r),
+          po_category: String(raw.po_category ?? raw['PO Category'] ?? '').trim(),
           buyer_item: getSSBuyerItem(r),
+          color_desc: String(raw.color_description ?? raw.color_desc ?? raw['Color Description'] ?? '').trim(),
+          style_desc: String(raw.style_description ?? raw.style_desc ?? raw['Style Description'] ?? '').trim(),
+          gender: String(raw.gender ?? raw['Gender'] ?? '').trim(),
+          ship_date: String(raw.ship_window_end_date ?? raw['Ship Window End Date'] ?? '').trim(),
           ss_qty: q,
         });
       }
@@ -1297,7 +1411,7 @@ export default function DeliveryNotePage() {
     // Đảm bảo FPO có trong DN ASP nhưng chưa khớp SS vẫn hiện (ss_qty = 0)
     for (const fpo of shippedByFpo.keys()) {
       if (!fpoMap.has(fpo)) {
-        fpoMap.set(fpo, { fpo, po_number: '—', buyer_item: '—', ss_qty: 0 });
+        fpoMap.set(fpo, { fpo, po_number: '—', po_category: '—', buyer_item: '—', color_desc: '—', style_desc: '—', gender: '—', ship_date: '', ss_qty: 0 });
       }
     }
 
@@ -1318,15 +1432,60 @@ export default function DeliveryNotePage() {
   }, [ssRows, savedDNs]);
 
   const filteredAspRows = useMemo(() => {
-    const q = aspSearch.trim().toLowerCase();
+    const rawQ = aspSearch.trim().toLowerCase();
+    const tokens = rawQ
+      ? rawQ
+          .split(/[\n\r,;\t]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+
     return aspTrackingRows.filter((r) => {
       if (aspStatusFilter !== 'all' && r.status !== aspStatusFilter) return false;
-      if (!q) return true;
-      return (
-        r.fpo.toLowerCase().includes(q) ||
-        r.po_number.toLowerCase().includes(q) ||
-        r.buyer_item.toLowerCase().includes(q)
-      );
+      if (tokens.length === 0) return true;
+
+      const statusText =
+        r.status === 'done'
+          ? 'completed'
+          : r.status === 'partial'
+          ? 'partial'
+          : 'not yet';
+      const lastDnDate =
+        r.history.length > 0
+          ? formatDateDisplay(r.history.map((h) => h.delivery_date).sort().slice(-1)[0])
+          : '';
+      const dnNos = Array.from(new Set(r.history.map((h) => h.dn_number))).join(' ');
+      const invNos = Array.from(new Set(r.history.map((h) => h.invoice_no))).join(' ');
+      const shipDateDisplay = r.ship_date ? formatDateDisplay(r.ship_date) : '';
+
+      const haystack = [
+        r.fpo,
+        r.po_number,
+        r.po_category,
+        r.buyer_item,
+        r.color_desc,
+        r.style_desc,
+        r.gender,
+        r.ss_qty,
+        r.shipped_qty,
+        r.remaining_qty,
+        r.ship_date,
+        shipDateDisplay,
+        lastDnDate,
+        dnNos,
+        invNos,
+        statusText,
+      ]
+        .join(' ')
+        .toLowerCase();
+
+      return tokens.some((tok) => {
+        // Riêng 'men' chỉ khớp đúng từ trọn vẹn để không bị dính 'women'
+        if (tok === 'men') {
+          return /\bmen\b/i.test(haystack);
+        }
+        return haystack.includes(tok);
+      });
     });
   }, [aspTrackingRows, aspSearch, aspStatusFilter]);
 
@@ -2097,7 +2256,7 @@ export default function DeliveryNotePage() {
               <span className="text-[11px] text-slate-500">{isVi ? 'Phiếu tạo sẵn chờ ngày xuất hàng — cảnh báo nếu quá 7 ngày' : 'Prepared notes awaiting shipment date — alert after 7 days'}</span>
             </div>
             <div className="overflow-x-auto print:overflow-visible">
-              <table className="w-full text-xs text-left">
+              <table ref={aspTableRef} className="w-full text-xs text-left select-none">
                 <thead className="bg-slate-700 text-white uppercase">
                   <tr>
                     <th className="px-3 py-2.5">Mã DN</th>
@@ -2114,7 +2273,7 @@ export default function DeliveryNotePage() {
                 <tbody className="divide-y divide-slate-200">
                   {draftDNs.length === 0 ? (
                     <tr>
-                      <td colSpan={11} className="py-6 text-center text-slate-400">
+                      <td colSpan={17} className="py-6 text-center text-slate-400">
                         Chưa có phiếu DN nháp nào.
                       </td>
                     </tr>
@@ -2181,7 +2340,7 @@ export default function DeliveryNotePage() {
               <h2 className="text-sm font-bold text-slate-900">{isVi ? 'Lịch sử phiếu giao hàng đã phát hành' : 'Issued Delivery Note History'}</h2>
             </div>
             <div className="overflow-x-auto print:overflow-visible">
-              <table className="w-full text-xs text-left">
+              <table ref={aspTableRef} className="w-full text-xs text-left select-none">
                 <thead className="bg-slate-900 text-white uppercase">
                   <tr>
                     <th className="px-3 py-2.5">Mã DN</th>
@@ -2198,7 +2357,7 @@ export default function DeliveryNotePage() {
                 <tbody className="divide-y divide-slate-200">
                   {issuedDNs.length === 0 ? (
                     <tr>
-                      <td colSpan={11} className="py-8 text-center text-slate-400">
+                      <td colSpan={17} className="py-8 text-center text-slate-400">
                         {isVi ? 'Chưa có phiếu giao hàng nào được lưu.' : 'No issued delivery notes found.'}
                       </td>
                     </tr>
@@ -2348,9 +2507,31 @@ export default function DeliveryNotePage() {
                 <input
                   value={aspSearch}
                   onChange={(e) => setAspSearch(e.target.value)}
-                  placeholder="Tìm FPO, PO hoặc Buyer Item..."
-                  className="pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg bg-white w-60 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData.getData('text');
+                    if (/[\n\r\t]/.test(pasted)) {
+                      e.preventDefault();
+                      const formatted = pasted
+                        .split(/[\n\r\t,;]+/)
+                        .map((s) => s.trim())
+                        .filter(Boolean)
+                        .join(', ');
+                      setAspSearch(formatted);
+                    }
+                  }}
+                  placeholder="Tìm mọi cột hoặc dán DS (PO, FPO, Item...)"
+                  className="pl-9 pr-9 py-2 text-xs border border-slate-300 rounded-lg bg-white w-72 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                 />
+                {aspSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setAspSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-5 h-5 flex items-center justify-center rounded-full bg-slate-200/80 text-slate-600 hover:bg-slate-300 hover:text-slate-900 font-bold text-sm leading-none transition-colors"
+                    title="Xóa tìm kiếm"
+                  >
+                    ×
+                  </button>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 {[
@@ -2385,58 +2566,103 @@ export default function DeliveryNotePage() {
           {/* Bảng theo dõi ASP */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="overflow-x-auto print:overflow-visible">
-              <table className="w-full text-xs text-left">
-                <thead className="bg-slate-900 text-white uppercase">
+              <table ref={aspTableRef} className="w-full text-xs text-left select-none">
+                <thead className="bg-slate-900 text-white uppercase text-[11px] whitespace-nowrap">
                   <tr>
-                    <th className="px-3 py-3 w-8"></th>
-                    <th className="px-3 py-3">Factory PO</th>
-                    <th className="px-3 py-3">PO Number</th>
-                    <th className="px-3 py-3">Buyer Item</th>
-                    <th className="px-3 py-3 text-right">Tổng SL (SS)</th>
-                    <th className="px-3 py-3 text-right">Đã xuất</th>
-                    <th className="px-3 py-3 text-right">Còn lại</th>
-                    <th className="px-3 py-3 text-center">Số đợt</th>
-                    <th className="px-3 py-3 text-center">Ngày xuất gần nhất</th>
-                    <th className="px-3 py-3">Mã DN</th>
-                    <th className="px-3 py-3 text-center">Trạng thái</th>
+                    <th className="px-2.5 py-2.5 w-9 text-center">
+                      <input
+                        type="checkbox"
+                        checked={filteredAspRows.length > 0 && filteredAspRows.every((r) => selectedAspFpos.has(r.fpo))}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedAspFpos(new Set(filteredAspRows.map((r) => r.fpo)));
+                          } else {
+                            setSelectedAspFpos(new Set());
+                          }
+                        }}
+                        className="w-3.5 h-3.5 rounded border-slate-400 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        title="Chọn tất cả"
+                      />
+                    </th>
+                    <th className="px-2 py-2.5 w-7"></th>
+                    <th className="px-2.5 py-2.5">Factory PO</th>
+                    <th className="px-2.5 py-2.5">PO Number</th>
+                    <th className="px-2.5 py-2.5 text-center">PO Category</th>
+                    <th className="px-2.5 py-2.5">Buyer Item</th>
+                    <th className="px-2.5 py-2.5">Color Description</th>
+                    <th className="px-2.5 py-2.5">Style Description</th>
+                    <th className="px-2.5 py-2.5 text-center">Gender</th>
+                    <th className="px-2.5 py-2.5 text-right">Order Qty</th>
+                    <th className="px-2.5 py-2.5 text-right">Shipped</th>
+                    <th className="px-2.5 py-2.5 text-right">Balance</th>
+                    <th className="px-2 py-2.5 text-center">Batches</th>
+                    <th className="px-2.5 py-2.5 text-center">Ship Date</th>
+                    <th className="px-2.5 py-2.5 text-center">Last DN Date</th>
+                    <th className="px-2.5 py-2.5">DN No.</th>
+                    <th className="px-2.5 py-2.5 text-center">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {filteredAspRows.length === 0 ? (
                     <tr>
-                      <td colSpan={11} className="py-10 text-center text-slate-400">
-                        Chưa có dữ liệu FPO ASP phù hợp.
+                      <td colSpan={17} className="py-10 text-center text-slate-400">
+                        No matching ASP orders found.
                       </td>
                     </tr>
                   ) : (
-                    filteredAspRows.map((row) => {
+                    filteredAspRows.map((row, rowIdx) => {
                       const isExp = !!expandedFpos[row.fpo];
                       return (
                         <React.Fragment key={row.fpo}>
                           <tr
-                            onClick={() =>
-                              setExpandedFpos((prev) => ({ ...prev, [row.fpo]: !prev[row.fpo] }))
-                            }
-                            className="hover:bg-slate-50 cursor-pointer"
+                            className={`hover:bg-slate-50 ${selectedAspFpos.has(row.fpo) ? 'bg-blue-50/50' : ''}`}
                           >
-                            <td className="px-3 py-2.5 text-slate-400">
-                              {isExp ? (
-                                <ChevronDown className="w-4 h-4 text-blue-600" />
-                              ) : (
-                                <ChevronRight className="w-4 h-4" />
-                              )}
+                            <td className="px-2.5 py-2 text-center">
+                              <input
+                                type="checkbox"
+                                checked={selectedAspFpos.has(row.fpo)}
+                                onChange={(e) => {
+                                  setSelectedAspFpos((prev) => {
+                                    const next = new Set(prev);
+                                    if (e.target.checked) next.add(row.fpo);
+                                    else next.delete(row.fpo);
+                                    return next;
+                                  });
+                                }}
+                                className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                              />
                             </td>
-                            <td className="px-3 py-2.5 font-semibold text-blue-700">{row.fpo}</td>
-                            <td className="px-3 py-2.5">{row.po_number || '—'}</td>
-                            <td className="px-3 py-2.5">{row.buyer_item || '—'}</td>
-                            <td className="px-3 py-2.5 text-right font-semibold">
+                            <td className="px-2 py-2 text-slate-400">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedFpos((prev) => ({ ...prev, [row.fpo]: !prev[row.fpo] }))
+                                }
+                                className="p-0.5 rounded hover:bg-slate-200/70"
+                                title={isExp ? 'Thu gọn' : 'Xem lịch sử DN'}
+                              >
+                                {isExp ? (
+                                  <ChevronDown className="w-4 h-4 text-blue-600" />
+                                ) : (
+                                  <ChevronRight className="w-4 h-4" />
+                                )}
+                              </button>
+                            </td>
+                            <td data-asp-r={rowIdx} data-asp-c={0} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 0 }); setAspSelEnd({ r: rowIdx, c: 0 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 0 }); }} className={`${isAspCellSelected(rowIdx, 0) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 font-semibold text-blue-700 whitespace-nowrap`}>{row.fpo}</td>
+                            <td data-asp-r={rowIdx} data-asp-c={1} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 1 }); setAspSelEnd({ r: rowIdx, c: 1 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 1 }); }} className={`${isAspCellSelected(rowIdx, 1) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 whitespace-nowrap`}>{row.po_number || '—'}</td>
+                            <td data-asp-r={rowIdx} data-asp-c={2} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 2 }); setAspSelEnd({ r: rowIdx, c: 2 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 2 }); }} className={`${isAspCellSelected(rowIdx, 2) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center whitespace-nowrap`}>{row.po_category || '—'}</td>
+                            <td data-asp-r={rowIdx} data-asp-c={3} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 3 }); setAspSelEnd({ r: rowIdx, c: 3 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 3 }); }} className={`${isAspCellSelected(rowIdx, 3) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 whitespace-nowrap`}>{row.buyer_item || '—'}</td>
+                            <td data-asp-r={rowIdx} data-asp-c={4} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 4 }); setAspSelEnd({ r: rowIdx, c: 4 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 4 }); }} className={`${isAspCellSelected(rowIdx, 4) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 whitespace-nowrap`}>{row.color_desc || '—'}</td>
+                            <td data-asp-r={rowIdx} data-asp-c={5} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 5 }); setAspSelEnd({ r: rowIdx, c: 5 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 5 }); }} className={`${isAspCellSelected(rowIdx, 5) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 whitespace-nowrap`}>{row.style_desc || '—'}</td>
+                            <td data-asp-r={rowIdx} data-asp-c={6} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 6 }); setAspSelEnd({ r: rowIdx, c: 6 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 6 }); }} className={`${isAspCellSelected(rowIdx, 6) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center whitespace-nowrap`}>{row.gender || '—'}</td>
+                            <td data-asp-r={rowIdx} data-asp-c={7} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 7 }); setAspSelEnd({ r: rowIdx, c: 7 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 7 }); }} className={`${isAspCellSelected(rowIdx, 7) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-right font-semibold tabular-nums whitespace-nowrap`}>
                               {row.ss_qty.toLocaleString()}
                             </td>
-                            <td className="px-3 py-2.5 text-right font-semibold text-emerald-700">
+                            <td data-asp-r={rowIdx} data-asp-c={8} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 8 }); setAspSelEnd({ r: rowIdx, c: 8 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 8 }); }} className={`${isAspCellSelected(rowIdx, 8) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-right font-semibold text-emerald-700 tabular-nums whitespace-nowrap`}>
                               {row.shipped_qty.toLocaleString()}
                             </td>
                             <td
-                              className={`px-3 py-2.5 text-right font-bold ${
+                              data-asp-r={rowIdx} data-asp-c={9} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 9 }); setAspSelEnd({ r: rowIdx, c: 9 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 9 }); }} className={`px-2.5 py-2 text-right font-bold tabular-nums whitespace-nowrap ${isAspCellSelected(rowIdx, 9) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''} ${
                                 row.remaining_qty < 0
                                   ? 'text-rose-600'
                                   : row.remaining_qty === 0
@@ -2446,30 +2672,53 @@ export default function DeliveryNotePage() {
                             >
                               {row.remaining_qty.toLocaleString()}
                             </td>
-                            <td className="px-3 py-2.5 text-center">{row.history.length}</td>
-                            <td className="px-3 py-2.5 text-center text-slate-600">{row.history.length > 0 ? formatDateDisplay(row.history.map((h) => h.delivery_date).sort().slice(-1)[0]) : '—'}</td>
-                            <td className="px-3 py-2.5 font-medium text-slate-700">{Array.from(new Set(row.history.map((h) => h.dn_number))).join(', ') || '—'}</td>
-                            <td className="px-3 py-2.5 text-center">
+                            <td data-asp-r={rowIdx} data-asp-c={10} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 10 }); setAspSelEnd({ r: rowIdx, c: 10 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 10 }); }} className={`${isAspCellSelected(rowIdx, 10) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center tabular-nums`}>{row.history.length}</td>
+                            <td data-asp-r={rowIdx} data-asp-c={11} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 11 }); setAspSelEnd({ r: rowIdx, c: 11 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 11 }); }} className={`${isAspCellSelected(rowIdx, 11) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center text-slate-600 whitespace-nowrap`}>{row.ship_date ? formatDateDisplay(row.ship_date) : '—'}</td>
+                            <td data-asp-r={rowIdx} data-asp-c={12} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 12 }); setAspSelEnd({ r: rowIdx, c: 12 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 12 }); }} className={`${isAspCellSelected(rowIdx, 12) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center text-slate-600 whitespace-nowrap`}>{row.history.length > 0 ? formatDateDisplay(row.history.map((h) => h.delivery_date).sort().slice(-1)[0]) : '—'}</td>
+                            <td data-asp-r={rowIdx} data-asp-c={13} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 13 }); setAspSelEnd({ r: rowIdx, c: 13 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 13 }); }} className={`${isAspCellSelected(rowIdx, 13) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 font-medium text-slate-700 whitespace-nowrap`}>
+                              {row.history.length === 0 ? '—' : (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {Array.from(new Set(row.history.map((h) => h.dn_number))).map((dnNo) => (
+                                    <button
+                                      key={dnNo}
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        const found = savedDNs.find((d) => d.dn_number === dnNo);
+                                        if (found) {
+                                          setPreviewDN(found);
+                                          setShowPreview(true);
+                                        }
+                                      }}
+                                      className="text-blue-700 hover:underline font-semibold"
+                                    >
+                                      {dnNo}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td data-asp-r={rowIdx} data-asp-c={14} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 14 }); setAspSelEnd({ r: rowIdx, c: 14 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 14 }); }} className={`${isAspCellSelected(rowIdx, 14) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center whitespace-nowrap`}>
                               {row.status === 'done' && (
                                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-[11px]">
-                                  Hoàn tất
+                                  Completed
                                 </span>
                               )}
                               {row.status === 'partial' && (
                                 <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold text-[11px]">
-                                  Đang xuất dở
+                                  Partial
                                 </span>
                               )}
                               {row.status === 'unshipped' && (
                                 <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-[11px]">
-                                  Chưa xuất
+                                  Not yet
                                 </span>
                               )}
                             </td>
                           </tr>
                           {isExp && (
                             <tr className="bg-slate-50/70">
-                              <td colSpan={11} className="px-10 py-3">
+                              <td colSpan={17} className="px-10 py-3">
                                 {row.history.length === 0 ? (
                                   <div className="text-slate-400 italic">
                                     Chưa có đợt giao hàng nào cho FPO này.
@@ -2489,7 +2738,22 @@ export default function DeliveryNotePage() {
                                       <tbody className="divide-y divide-slate-100">
                                         {row.history.map((h, i) => (
                                           <tr key={i}>
-                                            <td className="px-3 py-2 font-medium text-blue-700">{h.dn_number}</td>
+                                            <td className="px-3 py-2 font-medium text-blue-700">
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              const found = savedDNs.find((d) => d.dn_number === h.dn_number);
+                                              if (found) {
+                                                setPreviewDN(found);
+                                                setShowPreview(true);
+                                              }
+                                            }}
+                                            className="hover:underline font-semibold"
+                                          >
+                                            {h.dn_number}
+                                          </button>
+                                        </td>
                                             <td className="px-3 py-2">{formatDateDisplay(h.delivery_date)}</td>
                                             <td className="px-3 py-2">{h.invoice_no}</td>
                                             <td className="px-3 py-2 text-right font-semibold">
