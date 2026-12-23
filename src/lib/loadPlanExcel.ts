@@ -1778,7 +1778,7 @@ export async function exportWeeklyLoadPlan(rows: LoadPlanRow[]) {
     cells.push(buildCellXml(7, rIdx, rAny.vendor_booking_no ?? '', false, st(7)));
     cells.push(buildCellXml(8, rIdx, rAny.pts_status ?? '', false, st(8)));
     cells.push(buildCellXml(9, rIdx, rAny.pts_created_date, true, st(9)));
-    cells.push(buildCellXml(10, rIdx, rAny.nexus_booking ?? '', false, st(10)));
+    cells.push(buildCellXml(10, rIdx, rAny.nexus_booking_tp ?? rAny.nexus_booking_no ?? rAny.nexus_booking ?? rAny.tp_number ?? rAny.tp_no ?? '', false, st(10)));
     cells.push(buildCellXml(11, rIdx, rAny.forwarder_booking_no ?? '', false, st(11)));
     cells.push(buildCellXml(12, rIdx, rAny.fwd_booking_received_date, true, st(12)));
     cells.push(buildCellXml(13, rIdx, rAny.forwarder_name ?? '', false, st(13)));

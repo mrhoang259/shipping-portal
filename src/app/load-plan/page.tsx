@@ -1708,7 +1708,7 @@ const table = tableRef.current;
       {/* Bảng Load Plan */}
       <div className="bg-white border border-slate-300 rounded-xl shadow-xs overflow-auto max-h-[68vh] select-none">
         <table ref={tableRef} className="border-collapse w-max text-xs">
-          <thead className="sticky top-0 z-30">
+          <thead className="sticky top-0 z-30 select-text">
             <tr className="bg-white text-[11px] font-bold">
               <th className="sticky left-0 z-40 w-10 min-w-[40px] bg-white px-1 py-1 border-b border-slate-200" />
               {visibleColumns.map((col) => {
