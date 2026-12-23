@@ -1193,9 +1193,7 @@ const table = tableRef.current;
           minWidth: colWidths[col.key],
           left: isFrozen ? (frozenLeftOffsets[col.key] ?? 0) + 40 : undefined,
         }}
-        onMouseDown={(e) => handleCellMouseDown(-1, visualIdx, col, e)}
-        onMouseEnter={() => handleCellMouseEnter(-1, visualIdx)}
-        className={`relative border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-none cursor-cell transition-colors ${bgClass} ${
+        className={`relative border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-text cursor-auto transition-colors ${bgClass} ${
           isFrozen ? 'sticky z-40 shadow-[1px_0_0_0_#cbd5e1]' : ''
         }`}
       >
