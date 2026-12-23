@@ -1141,13 +1141,20 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   ];
   ws.addRow(headers); // dòng 8
 
-  // Tải phiếu Delivery Note ASP để tách dòng thực xuất theo từng phiếu DN / ngày xuất
+  // Tải phiếu Delivery Note ASP + Shipping Summary để bổ sung cả đơn KHÔNG có trong Load Plan
   const aspDnByPo = new Map<string, Array<{ dnNo: string; dnDate: string; qty: number }>>();
+  const ssByPo = new Map<string, Record<string, unknown>>();
   try {
-    const [{ data: dnRows }, { data: dnItems }] = await Promise.all([
+    const [{ data: dnRows }, { data: dnItems }, { data: ssRows }] = await Promise.all([
       supabase.from('delivery_notes').select('*'),
       supabase.from('delivery_note_items').select('*'),
+      supabase.from('shipping_summary').select('*'),
     ]);
+
+    for (const ss of ssRows || []) {
+      const fpo = String(ss.factory_po_number || ss.factory_po || ss.fpo || '').trim().toLowerCase();
+      if (fpo) ssByPo.set(fpo, ss as Record<string, unknown>);
+    }
 
     const dnMap = new Map<string, { dnNo: string; dnDate: string }>();
     for (const dn of dnRows || []) {
@@ -1175,15 +1182,18 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       aspDnByPo.set(fpo, list);
     }
   } catch {
-    // Fallback: giữ nguyên rows nếu không tải được DN
+    // Fallback nếu không tải được DN
   }
 
   let totalQty = 0;
   let writtenRows = 0;
+  const handledPoKeys = new Set<string>();
+
   for (const r of rows) {
     const fpoKey = (r.factory_po_number || '').trim().toLowerCase();
-    const dnBatches = aspDnByPo.get(fpoKey);
+    if (fpoKey) handledPoKeys.add(fpoKey);
 
+    const dnBatches = aspDnByPo.get(fpoKey);
     if (dnBatches && dnBatches.length > 0) {
       const sorted = [...dnBatches].sort((a, b) => a.dnDate.localeCompare(b.dnDate));
       const shippedSum = sorted.reduce((acc, b) => acc + b.qty, 0);
@@ -1207,17 +1217,28 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
           r.gender ?? '',
           r.order_type ?? '',
           batch.qty,
-          isPartial ? 'Partial' : (r.shipment_status || 'Shipped'),
+          isPartial ? 'PARTIAL' : 'SHIPPED',
         ]);
         dRow.getCell(14).numFmt = '#,##0';
       }
       continue;
     }
 
+    // Lấy đúng ngày Exit Factory thực tế (nếu LoadPlanRow có trường ex_fty)
+    const rAny = r as unknown as Record<string, unknown>;
+    const exFtDate = String(
+      rAny.actual_ex_fty_date ||
+      rAny.ex_fty_date ||
+      rAny.exit_factory_date ||
+      r.actual_ship_date ||
+      r.swed ||
+      ''
+    );
+
     totalQty += r.quantity_prs ?? 0;
     writtenRows++;
     const dRow = ws.addRow([
-      formatDateDisplay(r.actual_ship_date || r.swed),
+      formatDateDisplay(exFtDate),
       formatDateDisplay(r.vessel_atd || r.vessel_etd),
       r.invoice_number ?? '',
       r.po_number ?? '',
@@ -1234,6 +1255,39 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       r.shipment_status ?? '',
     ]);
     dRow.getCell(14).numFmt = '#,##0';
+  }
+
+  // Bổ sung các PO ASP có phiếu DN thực xuất (Completed & Partial) nhưng KHÔNG nằm trong Load Plan
+  for (const [fpoKey, dnBatches] of aspDnByPo.entries()) {
+    if (handledPoKeys.has(fpoKey)) continue;
+    const ss = ssByPo.get(fpoKey) || {};
+    const orderQty = Number(ss.quantity_prs ?? 0);
+    const sorted = [...dnBatches].sort((a, b) => a.dnDate.localeCompare(b.dnDate));
+    const shippedSum = sorted.reduce((acc, b) => acc + b.qty, 0);
+    const isPartial = orderQty > 0 && shippedSum < orderQty;
+
+    for (const batch of sorted) {
+      totalQty += batch.qty;
+      writtenRows++;
+      const dRow = ws.addRow([
+        formatDateDisplay(batch.dnDate),
+        formatDateDisplay(batch.dnDate),
+        batch.dnNo || String(ss.invoice_number ?? ''),
+        String(ss.customer_po_number ?? ss.po_number ?? ''),
+        String(ss.factory_po_number ?? fpoKey.toUpperCase()),
+        String(ss.buyer_item_number ?? ss.buyer_item ?? ''),
+        String(ss.color_description ?? ''),
+        String(ss.destination_country ?? ss.country ?? ''),
+        String(ss.warehouse_code ?? ''),
+        String(ss.shipment_method ?? ''),
+        String(ss.style_description ?? ''),
+        String(ss.gender ?? ''),
+        'ASP',
+        batch.qty,
+        isPartial ? 'PARTIAL' : 'SHIPPED',
+      ]);
+      dRow.getCell(14).numFmt = '#,##0';
+    }
   }
 
   const startDataRow = 9;
