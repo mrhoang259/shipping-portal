@@ -228,6 +228,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [activeTab, setActiveTab] = useState<'create' | 'asp_tracking'>(mode === 'tracking' ? 'asp_tracking' : 'create');
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -247,7 +248,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
   const [country, setCountry] = useState('');
   const [style, setStyle] = useState('');
   const [buyerItem, setBuyerItem] = useState('');
-  const [deliveryDate, setDeliveryDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [deliveryDate, setDeliveryDate] = useState('');
   const [deliveredBy, setDeliveredBy] = useState('');
   const [contTruckNo, setContTruckNo] = useState('');
   const [seal1, setSeal1] = useState('');
@@ -885,7 +886,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     setCountry(dn.country || '');
     setStyle(dn.style || '');
     setBuyerItem(dn.buyer_item || '');
-    setDeliveryDate(dn.delivery_date || new Date().toISOString().slice(0, 10));
+    setDeliveryDate(dn.delivery_date || '');
     setDeliveredBy(dn.delivered_by || '');
     setContTruckNo(dn.cont_truck_no || '');
     setSeal1(dn.seal_1 || '');
@@ -1821,13 +1822,25 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
             {isVi ? 'Quản lý & theo dõi giao hàng cho khách hàng ON & ASP — Tổng SL đơn lấy từ Shipping Summary (SS)' : 'Manage & track deliveries for ON & ASP — Total order qty from Shipping Summary (SS)'}
           </p>
         </div>
-        <button
-          onClick={fetchAllData}
-          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          {isVi ? 'Làm mới' : 'Refresh'}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={fetchAllData}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            {isVi ? 'Làm mới' : 'Refresh'}
+          </button>
+          <button
+            onClick={() => {
+              setActiveTab('create');
+              setShowCreateForm((v) => !v);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {showCreateForm ? (isVi ? 'Đóng khung tạo DN' : 'Close Create DN') : (isVi ? 'Tạo DN' : 'Create DN')}
+          </button>
+        </div>
       </div>
 
       {/* Tabs + Thông báo nhắc nhở DN nháp quá 7 ngày */}
@@ -1850,7 +1863,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
       {mode !== 'tracking' ? (
         <div className="space-y-6">
           {/* Card Tạo Delivery Note */}
-          {(canCreate || (canEdit && editingDN)) && (
+          {(showCreateForm || Boolean(editingDN)) && (canCreate || (canEdit && editingDN)) && (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 md:p-5 space-y-4">
             {editingDN && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -1941,7 +1954,18 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                   {saving ? (isVi ? 'Đang lưu...' : 'Saving...') : (isVi ? 'Lưu nháp' : 'Save Draft')}
                 </button>
                 <button
-                  onClick={handleSaveAndExport}
+                  onClick={() => {
+                    if (!deliveryDate) {
+                      setToast({
+                        type: 'error',
+                        text: isVi
+                          ? 'Vui lòng chọn ngày Delivery Date trước khi xuất phiếu chính thức!'
+                          : 'Please select a Delivery Date before issuing the note!',
+                      });
+                      return;
+                    }
+                    handleSaveAndExport();
+                  }}
                   disabled={saving}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold disabled:opacity-60"
                  title={isVi ? 'Xuất phiếu' : 'Issue Note'}>
