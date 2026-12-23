@@ -1686,20 +1686,23 @@ function colLetter(index: number): string {
   return s;
 }
 
-function buildCellXml(colIdx: number, rowIdx: number, val: unknown, isDate = false): string {
+function buildCellXml(colIdx: number, rowIdx: number, val: unknown, isDate = false, styleId?: string): string {
   const ref = `${colLetter(colIdx)}${rowIdx}`;
-  if (val === null || val === undefined || val === '') return '';
+  const sAttr = styleId ? ` s="${styleId}"` : '';
+  if (val === null || val === undefined || val === '') {
+    return styleId ? `<c r="${ref}"${sAttr}/>` : '';
+  }
   if (isDate) {
     const serial = toExcelSerial(val);
     if (serial !== null) {
-      return `<c r="${ref}"><v>${serial}</v></c>`;
+      return `<c r="${ref}"${sAttr}><v>${serial}</v></c>`;
     }
   }
   if (typeof val === 'number' && Number.isFinite(val)) {
-    return `<c r="${ref}"><v>${val}</v></c>`;
+    return `<c r="${ref}"${sAttr}><v>${val}</v></c>`;
   }
   const escaped = escapeXml(String(val));
-  return `<c r="${ref}" t="inlineStr"><is><t>${escaped}</t></is></c>`;
+  return `<c r="${ref}"${sAttr} t="inlineStr"><is><t>${escaped}</t></is></c>`;
 }
 
 export async function exportWeeklyLoadPlan(rows: LoadPlanRow[]) {
@@ -1735,6 +1738,18 @@ export async function exportWeeklyLoadPlan(rows: LoadPlanRow[]) {
     ? innerData.slice(0, (row2Match.index ?? 0) + row2Match[0].length)
     : '';
 
+  // Lấy style index (s="...") của từng cột từ dòng 3 mẫu gốc để giữ nguyên định dạng ngày/số/border/font
+  const colStyles: Record<string, string> = {};
+  const row3Match = innerData.match(/<row[^>]*\br="3"[^>]*>[\s\S]*?<\/row>/);
+  if (row3Match) {
+    const cellRegex = /<c[^>]*\br="([A-Z]+)3"[^>]*>/g;
+    let m: RegExpExecArray | null;
+    while ((m = cellRegex.exec(row3Match[0])) !== null) {
+      const sMatch = m[0].match(/\bs="(\d+)"/);
+      if (sMatch) colStyles[m[1]] = sMatch[1];
+    }
+  }
+
   // Xây dựng các dòng dữ liệu mới từ dòng 3 trở đi
   const dataRowsXml: string[] = [];
   let rIdx = 3;
@@ -1743,41 +1758,43 @@ export async function exportWeeklyLoadPlan(rows: LoadPlanRow[]) {
     const rAny = r as unknown as Record<string, any>;
     const cells: string[] = [];
 
+    const st = (c: number) => colStyles[colLetter(c)];
     // D (4): công thức SWED MONTH theo cột V
+    const dStyle = st(4) ? ` s="${st(4)}"` : '';
     cells.push(
-      `<c r="D${rIdx}"><f>IF(V${rIdx}="","",DATE(YEAR(V${rIdx}),MONTH(V${rIdx}),1))</f></c>`
+      `<c r="D${rIdx}"${dStyle}><f>IF(V${rIdx}="","",DATE(YEAR(V${rIdx}),MONTH(V${rIdx}),1))</f></c>`
     );
 
-    cells.push(buildCellXml(5, rIdx, rAny.final_destination_nxs ?? rAny.final_destination ?? ''));
-    cells.push(buildCellXml(6, rIdx, r.destination_country ?? ''));
-    cells.push(buildCellXml(7, rIdx, rAny.vendor_booking_no ?? ''));
-    cells.push(buildCellXml(8, rIdx, rAny.pts_status ?? ''));
-    cells.push(buildCellXml(9, rIdx, rAny.pts_created_date, true));
-    cells.push(buildCellXml(10, rIdx, rAny.nexus_booking ?? ''));
-    cells.push(buildCellXml(11, rIdx, rAny.forwarder_booking_no ?? ''));
-    cells.push(buildCellXml(12, rIdx, rAny.fwd_booking_received_date, true));
-    cells.push(buildCellXml(13, rIdx, rAny.forwarder_name ?? ''));
-    cells.push(buildCellXml(14, rIdx, r.shipment_status ?? ''));
-    cells.push(buildCellXml(15, rIdx, r.po_number ?? ''));
-    cells.push(buildCellXml(16, rIdx, r.factory_po_number ?? ''));
-    cells.push(buildCellXml(17, rIdx, r.style_description ?? ''));
-    cells.push(buildCellXml(18, rIdx, r.buyer_item_number ?? ''));
-    cells.push(buildCellXml(19, rIdx, r.color_description ?? ''));
-    cells.push(buildCellXml(20, rIdx, r.gender ?? ''));
-    cells.push(buildCellXml(21, rIdx, rAny.packing_plan_no ?? ''));
-    cells.push(buildCellXml(22, rIdx, r.swed, true));
-    cells.push(buildCellXml(23, rIdx, rAny.est_cargo_ready_date ?? r.actual_ship_date, true));
-    cells.push(buildCellXml(24, rIdx, r.shipment_method ?? ''));
-    cells.push(buildCellXml(25, rIdx, Number(r.quantity_prs ?? 0)));
-    cells.push(buildCellXml(26, rIdx, Number(rAny.ctns ?? 0)));
-    cells.push(buildCellXml(27, rIdx, Number(rAny.nw_kgs ?? 0)));
-    cells.push(buildCellXml(28, rIdx, Number(rAny.gw_kgs ?? 0)));
-    cells.push(buildCellXml(29, rIdx, Number(rAny.cbm ?? 0)));
-    cells.push(buildCellXml(30, rIdx, rAny.equip_type ?? ''));
-    cells.push(buildCellXml(31, rIdx, rAny.fty_remark ?? ''));
-    cells.push(buildCellXml(32, rIdx, rAny.fty_equipment_remark ?? ''));
-    cells.push(buildCellXml(33, rIdx, rAny.new_swed, true));
-    cells.push(buildCellXml(34, rIdx, rAny.late_vb_reason ?? ''));
+    cells.push(buildCellXml(5, rIdx, rAny.final_destination_nxs ?? rAny.final_destination ?? '', false, st(5)));
+    cells.push(buildCellXml(6, rIdx, r.destination_country ?? '', false, st(6)));
+    cells.push(buildCellXml(7, rIdx, rAny.vendor_booking_no ?? '', false, st(7)));
+    cells.push(buildCellXml(8, rIdx, rAny.pts_status ?? '', false, st(8)));
+    cells.push(buildCellXml(9, rIdx, rAny.pts_created_date, true, st(9)));
+    cells.push(buildCellXml(10, rIdx, rAny.nexus_booking ?? '', false, st(10)));
+    cells.push(buildCellXml(11, rIdx, rAny.forwarder_booking_no ?? '', false, st(11)));
+    cells.push(buildCellXml(12, rIdx, rAny.fwd_booking_received_date, true, st(12)));
+    cells.push(buildCellXml(13, rIdx, rAny.forwarder_name ?? '', false, st(13)));
+    cells.push(buildCellXml(14, rIdx, r.shipment_status ?? '', false, st(14)));
+    cells.push(buildCellXml(15, rIdx, r.po_number ?? '', false, st(15)));
+    cells.push(buildCellXml(16, rIdx, r.factory_po_number ?? '', false, st(16)));
+    cells.push(buildCellXml(17, rIdx, r.style_description ?? '', false, st(17)));
+    cells.push(buildCellXml(18, rIdx, r.buyer_item_number ?? '', false, st(18)));
+    cells.push(buildCellXml(19, rIdx, r.color_description ?? '', false, st(19)));
+    cells.push(buildCellXml(20, rIdx, r.gender ?? '', false, st(20)));
+    cells.push(buildCellXml(21, rIdx, rAny.packing_plan_no ?? '', false, st(21)));
+    cells.push(buildCellXml(22, rIdx, r.swed, true, st(22)));
+    cells.push(buildCellXml(23, rIdx, rAny.est_cargo_ready_date ?? r.actual_ship_date, true, st(23)));
+    cells.push(buildCellXml(24, rIdx, r.shipment_method ?? '', false, st(24)));
+    cells.push(buildCellXml(25, rIdx, Number(r.quantity_prs ?? 0), false, st(25)));
+    cells.push(buildCellXml(26, rIdx, Number(rAny.ctns ?? 0), false, st(26)));
+    cells.push(buildCellXml(27, rIdx, Number(rAny.nw_kgs ?? 0), false, st(27)));
+    cells.push(buildCellXml(28, rIdx, Number(rAny.gw_kgs ?? 0), false, st(28)));
+    cells.push(buildCellXml(29, rIdx, Number(rAny.cbm ?? 0), false, st(29)));
+    cells.push(buildCellXml(30, rIdx, rAny.equip_type ?? '', false, st(30)));
+    cells.push(buildCellXml(31, rIdx, rAny.fty_remark ?? '', false, st(31)));
+    cells.push(buildCellXml(32, rIdx, rAny.fty_equipment_remark ?? '', false, st(32)));
+    cells.push(buildCellXml(33, rIdx, rAny.new_swed, true, st(33)));
+    cells.push(buildCellXml(34, rIdx, rAny.late_vb_reason ?? '', false, st(34)));
 
     dataRowsXml.push(`<row r="${rIdx}">${cells.filter(Boolean).join('')}</row>`);
     rIdx++;
@@ -1791,6 +1808,22 @@ export async function exportWeeklyLoadPlan(rows: LoadPlanRow[]) {
     xml.slice(sheetDataEnd);
 
   zip.file('xl/worksheets/sheet1.xml', xml);
+
+  // Tự động bật refreshOnLoad="1" cho tất cả PivotCache để mở Excel là PivotTable tự cập nhật ngay
+  const cacheFiles = Object.keys(zip.files).filter((name) =>
+    /^xl\/pivotCache\/pivotCacheDefinition\d+\.xml$/i.test(name)
+  );
+  for (const name of cacheFiles) {
+    const f = zip.file(name);
+    if (!f) continue;
+    let cXml = await f.async('string');
+    if (cXml.includes('refreshOnLoad=')) {
+      cXml = cXml.replace(/refreshOnLoad="[^"]*"/g, 'refreshOnLoad="1"');
+    } else {
+      cXml = cXml.replace('<pivotCacheDefinition ', '<pivotCacheDefinition refreshOnLoad="1" ');
+    }
+    zip.file(name, cXml);
+  }
 
   const outBlob = await zip.generateAsync({
     type: 'blob',
