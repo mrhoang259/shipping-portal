@@ -258,18 +258,47 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     setShowAddCustomerModal(true);
   };
 
-  const handleDeleteTrackingCustomer = async (c: { id: string; code: string; name: string }) => {
-    const ok = window.confirm(
-      isVi
-        ? `Bạn có chắc muốn xóa khách hàng "${c.code}" (${c.name})?`
-        : `Are you sure you want to delete customer "${c.code}" (${c.name})?`
-    );
-    if (!ok) return;
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; code: string; name: string } | null>(null);
+  const [deletePwd, setDeletePwd] = useState('');
+  const [deleteErr, setDeleteErr] = useState('');
+  const [deletingCust, setDeletingCust] = useState(false);
 
+  const handleDeleteTrackingCustomer = (c: { id: string; code: string; name: string }) => {
+    setDeleteTarget(c);
+    setDeletePwd('');
+    setDeleteErr('');
+  };
+
+  const confirmDeleteTrackingCustomer = async () => {
+    if (!deleteTarget) return;
+    if (!deletePwd.trim()) {
+      setDeleteErr(isVi ? 'Vui lòng nhập mật khẩu Admin.' : 'Please enter your Admin password.');
+      return;
+    }
+
+    setDeletingCust(true);
+    setDeleteErr('');
     try {
+      const { data: userData } = await supabase.auth.getUser();
+      const email = userData?.user?.email;
+      if (!email) throw new Error(isVi ? 'Không tìm thấy phiên đăng nhập.' : 'Session not found.');
+
+      const { error: authErr } = await supabase.auth.signInWithPassword({
+        email,
+        password: deletePwd,
+      });
+      if (authErr) {
+        setDeleteErr(isVi ? 'Mật khẩu không chính xác!' : 'Incorrect password!');
+        setDeletingCust(false);
+        return;
+      }
+
+      const c = deleteTarget;
       const { error } = await supabase.from('tracking_customers').delete().eq('id', c.id);
       if (error) throw error;
 
+      setDeleteTarget(null);
+      setDeletePwd('');
       setToast({
         type: 'success',
         text: isVi ? `Đã xóa khách hàng ${c.code}!` : `Deleted customer ${c.code}!`,
@@ -3398,6 +3427,56 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-2xl border border-red-200">
+            <h3 className="text-lg font-bold text-red-600 mb-2">
+              {isVi ? 'Xác nhận xóa khách hàng' : 'Confirm Delete Customer'}
+            </h3>
+            <p className="text-sm text-slate-600 mb-4">
+              {isVi
+                ? `Bạn sắp xóa khách hàng "${deleteTarget.code}" (${deleteTarget.name}). Vui lòng nhập mật khẩu Admin để xác nhận:`
+                : `You are about to delete "${deleteTarget.code}" (${deleteTarget.name}). Enter your Admin password to confirm:`}
+            </p>
+            <input
+              type="password"
+              value={deletePwd}
+              onChange={(e) => setDeletePwd(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') confirmDeleteTrackingCustomer();
+              }}
+              placeholder={isVi ? 'Nhập mật khẩu Admin...' : 'Enter Admin password...'}
+              autoFocus
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-red-500 focus:outline-none mb-2"
+            />
+            {deleteErr && <p className="text-xs text-red-600 font-medium mb-3">{deleteErr}</p>}
+            <div className="flex justify-end gap-2 mt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setDeletePwd('');
+                  setDeleteErr('');
+                }}
+                disabled={deletingCust}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                {isVi ? 'Hủy' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteTrackingCustomer}
+                disabled={deletingCust}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {deletingCust
+                  ? (isVi ? 'Đang xác thực...' : 'Verifying...')
+                  : (isVi ? 'Xác nhận xóa' : 'Confirm Delete')}
+              </button>
+            </div>
           </div>
         </div>
       )}
