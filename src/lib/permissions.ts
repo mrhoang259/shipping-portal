@@ -190,25 +190,25 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
   {
     key: 'shipment_tracking',
     label: 'Shipment Tracking (Theo dõi giao hàng)',
-    actions: ['view', 'create', 'delete', 'export'],
+    actions: ['view', 'create', 'delete', 'export', 'import_asp'],
     actionItems: [
       { key: 'view', label: 'Xem tiến độ giao hàng (đa khách hàng)' },
       { key: 'create', label: 'Thêm khách hàng mới (+ Add Customer)' },
       { key: 'delete', label: 'Xóa khách hàng (yêu cầu mật khẩu Admin)' },
       { key: 'export', label: 'Xuất file Tango Balance Order' },
+      { key: 'import_asp', label: 'Import file thực xuất Shipment File (.xlsx)' },
     ],
   },
   {
     key: 'delivery_note',
     label: '6. Delivery Note',
-    actions: ['view', 'create', 'edit', 'delete', 'export', 'import_asp'],
+    actions: ['view', 'create', 'edit', 'delete', 'export'],
     actionItems: [
       { key: 'view', label: 'Xem lịch sử DN, DN nháp & Preview A4' },
       { key: 'create', label: 'Dò Invoice (SS) & Lưu nháp / Tạo phiếu mới' },
       { key: 'edit', label: 'Chỉnh sửa phiếu DN cũ & Lưu nháp' },
       { key: 'delete', label: 'Xóa DN nháp / Hủy phiếu Issued (bắt buộc nhập lý do, giữ vết số DN)' },
       { key: 'export', label: 'Xuất phiếu Excel (A4 ngang) / PDF / In' },
-      { key: 'import_asp', label: 'Import file thực xuất Shipment File (.xlsx)' },
     ],
   },
   {
