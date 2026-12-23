@@ -1360,7 +1360,41 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       item.qty,
       item.status,
     ]);
+    dRow.height = 19;
+    for (let col = 1; col <= 15; col++) {
+      const cell = dRow.getCell(col);
+      cell.font = { name: 'Arial', size: 9.5, color: { argb: 'FF1F2937' } };
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: (dRow.number % 2 === 0) ? 'FFF8FAFC' : 'FFFFFFFF' },
+      };
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+      };
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal:
+          col === 1 || col === 2 || col === 12 || col === 13 || col === 15
+            ? 'center'
+            : col === 14
+            ? 'right'
+            : 'left',
+      };
+    }
     dRow.getCell(14).numFmt = '#,##0';
+    const stCell = dRow.getCell(15);
+    const stVal = String(item.status || '').toUpperCase();
+    if (stVal === 'SHIPPED') {
+      stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+      stCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF166534' } };
+    } else if (stVal === 'PARTIAL') {
+      stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+      stCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
+    }
   }
   const aspEndRow = ws.rowCount;
 
