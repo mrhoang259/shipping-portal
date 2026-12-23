@@ -819,9 +819,9 @@ const table = tableRef.current;
     const cMin = Math.min(start.c, end.c);
     const cMax = Math.max(start.c, end.c);
 
-    if (rMin <= -1 && rMax >= -1 && table.tHead?.rows[0]) {
+    if (rMin <= -1 && rMax >= -1 && table.tHead?.rows.length) {
       const colOffset = viewMode === 'archived' ? 4 : 1;
-      const headerRow = table.tHead.rows[0];
+      const headerRow = table.tHead.rows[table.tHead.rows.length - 1];
       for (let c = cMin; c <= cMax; c++) {
         const th = headerRow.cells[c + colOffset];
         if (th) {
