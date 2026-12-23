@@ -206,7 +206,7 @@ export default function LoadPlanPage() {
   const [rows, setRows] = useState<LoadPlanRow[]>([]);
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
-  const [exitDayTab, setExitDayTab] = useState<'ALL' | 'D0' | 'D1' | 'D2'>('ALL');
+  const [exitDayTab, setExitDayTab] = useState<'ALL' | 'D-1' | 'D0' | 'D1' | 'D2'>('ALL');
   const [showExitDetail, setShowExitDetail] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
 
@@ -218,15 +218,15 @@ export default function LoadPlanPage() {
 
     const base = new Date();
     base.setHours(0, 0, 0, 0);
-    const days = [0, 1, 2].map((offset) => {
+    const days = [-1, 0, 1, 2].map((offset) => {
       const d = new Date(base);
       d.setDate(base.getDate() + offset);
       return {
-        id: (`D${offset}`) as 'D0' | 'D1' | 'D2',
+        id: (`D${offset}`) as 'D-1' | 'D0' | 'D1' | 'D2',
         key: toKey(d),
         label: fmtLabel(d),
-        titleVi: offset === 0 ? 'Hôm nay' : offset === 1 ? 'Ngày mai' : fmtLabel(d),
-        titleEn: offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : fmtLabel(d),
+        titleVi: offset === -1 ? 'Hôm qua' : offset === 0 ? 'Hôm nay' : offset === 1 ? 'Ngày mai' : fmtLabel(d),
+        titleEn: offset === -1 ? 'Yesterday' : offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : fmtLabel(d),
       };
     });
 
@@ -590,8 +590,12 @@ export default function LoadPlanPage() {
         if (!ok) return false;
       }
       if (searchText.trim()) {
-        const q = searchText.trim().toLowerCase();
-        const hit = Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(q));
+        const tokens = searchText
+          .split(/[\r\n,;]+/)
+          .map((t) => t.trim().toLowerCase())
+          .filter(Boolean);
+        const vals = COLUMNS.filter((col) => !hiddenCols.includes(col.key)).map((col) => String((r as any)[col.key] ?? '').toLowerCase());
+        const hit = tokens.some((q) => vals.some((v) => v.includes(q)));
         if (!hit) return false;
       }
       for (const [k, allowed] of Object.entries(columnFilters)) {
@@ -673,8 +677,12 @@ export default function LoadPlanPage() {
         if (!ok) return false;
       }
       if (searchText.trim()) {
-        const q = searchText.trim().toLowerCase();
-        const hit = Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(q));
+        const tokens = searchText
+          .split(/[\r\n,;]+/)
+          .map((t) => t.trim().toLowerCase())
+          .filter(Boolean);
+        const vals = COLUMNS.filter((col) => !hiddenCols.includes(col.key)).map((col) => String((r as any)[col.key] ?? '').toLowerCase());
+        const hit = tokens.some((q) => vals.some((v) => v.includes(q)));
         if (!hit) return false;
       }
       for (const [k, allowed] of Object.entries(columnFilters)) {
@@ -686,7 +694,7 @@ export default function LoadPlanPage() {
       }
       return true;
     });
-  }, [rows, poFilterList, searchText, columnFilters, viewMode]);
+  }, [rows, poFilterList, searchText, columnFilters, viewMode, hiddenCols]);
 
   const activeFilterCount = useMemo(() => {
     return Object.values(columnFilters).filter((v) => Array.isArray(v) && v.length > 0).length;
@@ -1411,30 +1419,26 @@ const table = tableRef.current;
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3 p-2.5 bg-white border border-slate-200 rounded-xl shadow-xs">
 
 
-        <div className="flex items-center gap-2 flex-1 min-w-[300px] max-w-[540px] justify-end">
+        <div className="flex items-center gap-2 flex-1 min-w-[300px] max-w-[560px]">
           <input
             type="text"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Tìm nhanh theo Invoice, PO, Factory PO, Style, Container..."
-            className="flex-1 px-2.5 py-1 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-500"
+            placeholder="Tìm bất kỳ thông tin nào (có thể dán danh sách cách nhau dấu phẩy/dòng)..."
+            className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500"
           />
-          <button
-            type="button"
-            onClick={() => {
-              setPoPasteText(poFilterList ? poFilterList.join('\n').toUpperCase() : '');
-              setShowPasteModal(true);
-            }}
-            className={`px-3 py-1 text-xs font-semibold rounded-md border transition shrink-0 ${
-              poFilterList && poFilterList.length > 0
-                ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-            }`}
-          >
-            {poFilterList && poFilterList.length > 0
-              ? `Filtered: ${poFilterList.length} POs`
-              : 'Paste PO list'}
-          </button>
+          {(searchText.trim() || (poFilterList && poFilterList.length > 0)) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchText('');
+                setPoFilterList(null);
+              }}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition shrink-0"
+            >
+              Xóa lọc
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -1488,21 +1492,6 @@ const table = tableRef.current;
               )}
             </div>
           </div>
-
-          {(searchText || activeFilterCount > 0 || (poFilterList && poFilterList.length > 0)) && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchText('');
-                setColumnFilters({});
-                setPoFilterList(null);
-                setPoPasteText('');
-              }}
-              className="px-2.5 py-1 text-xs font-medium rounded-md bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 shrink-0"
-            >
-              Xóa lọc ({activeFilterCount + (poFilterList ? 1 : 0)})
-            </button>
-          )}
         </div>
 
       {statusMsg && (
@@ -1620,15 +1609,32 @@ const table = tableRef.current;
 
         {/* Dải 4 thẻ KPI mảnh */}
         {(() => {
+          const toNum = (v: unknown) => {
+            const n = parseFloat(String(v ?? '').replace(/,/g, '').trim());
+            return Number.isFinite(n) ? n : 0;
+          };
+          const calcStats = (list: any[]) => {
+            const invSet = new Set<string>();
+            let prs = 0, ctns = 0, cbm = 0, gw = 0;
+            for (const row of list) {
+              const inv = String(row?.invoice_number ?? '').trim();
+              if (inv) invSet.add(inv);
+              prs += toNum(row?.quantity_prs ?? row?.qty);
+              ctns += toNum(row?.ctns);
+              cbm += toNum(row?.cbm);
+              gw += toNum(row?.gw_kgs ?? row?.gw ?? row?.gross_weight);
+            }
+            return { invoices: invSet.size, prs, ctns, cbm, gw };
+          };
           const activeStats =
             exitDayTab === 'ALL'
-              ? exit3Days.all
-              : exit3Days.days.find((d) => d.id === exitDayTab) || exit3Days.all;
+              ? calcStats(filteredRows)
+              : exit3Days.days.find((d) => d.id === exitDayTab) || calcStats(filteredRows);
           return (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
               <div className="bg-white border border-slate-200 border-l-4 border-l-slate-800 rounded-xl px-3.5 py-2.5 shadow-xs">
                 <div className="text-[11px] font-medium text-slate-500">
-                  {isVi ? 'Upcoming Shipments (3 ngày tới)' : 'Upcoming Shipments (3 Days)'}
+                  {exitDayTab === 'ALL' ? (isVi ? 'Tổng danh sách đang hiển thị' : 'Total Displayed Shipments') : (isVi ? 'Tổng theo ngày đã chọn' : 'Selected Date Total')}
                 </div>
                 <div className="text-lg font-bold text-slate-900 mt-0.5 tabular-nums">
                   {activeStats.invoices} <span className="text-xs font-normal text-slate-500">{isVi ? 'lô (Invoices)' : 'invoices'}</span>
@@ -1702,6 +1708,46 @@ const table = tableRef.current;
       <div className="bg-white border border-slate-300 rounded-xl shadow-xs overflow-auto max-h-[68vh] select-none">
         <table ref={tableRef} className="border-collapse w-max text-xs">
           <thead className="sticky top-0 z-30">
+            <tr className="bg-white text-[11px] font-bold">
+              <th className="sticky left-0 z-40 w-10 min-w-[40px] bg-white px-1 py-1 border-b border-slate-200" />
+              {visibleColumns.map((col) => {
+                const k = String(col.key);
+                const sumKeys: Record<string, number> = {
+                  quantity_prs: 0,
+                  ctns: 0,
+                  nw_kgs: 2,
+                  gw_kgs: 2,
+                  cbm: 3,
+                  total_fob_amount: 2,
+                  extra_cost_usd: 2,
+                  nexus_invoice_amount: 2,
+                };
+                if (k in sumKeys) {
+                  const total = filteredRows.reduce((acc, row) => {
+                    const n = parseFloat(String((row as any)[k] ?? '').replace(/,/g, '').trim());
+                    return acc + (Number.isFinite(n) ? n : 0);
+                  }, 0);
+                  const dec = sumKeys[k];
+                  return (
+                    <th
+                      key={`sub-${k}`}
+                      className="bg-white border-b border-slate-200 px-2 py-1 text-right tabular-nums text-blue-700 whitespace-nowrap"
+                    >
+                      {total.toLocaleString('en-US', {
+                        minimumFractionDigits: dec,
+                        maximumFractionDigits: dec,
+                      })}
+                    </th>
+                  );
+                }
+                return (
+                  <th
+                    key={`sub-${k}`}
+                    className="bg-white border-b border-slate-200 px-2 py-1"
+                  />
+                );
+              })}
+            </tr>
             <tr>
               <th className="sticky left-0 z-40 w-10 min-w-[40px] bg-slate-100 border border-slate-300 px-2 py-2 text-center select-none">
                 <input
@@ -1969,7 +2015,55 @@ const table = tableRef.current;
                 const valueFontSize = `${Math.max(10, Math.round(11 * scaleFactor))}px`;
                 const headerFontSize = `${Math.max(11, Math.round(12 * scaleFactor))}px`;
 
-                const sharedCols = COLUMNS.filter((c) => !PO_SPECIFIC_KEYS.has(c.key));
+                const getShipmentGroupRank = (c: (typeof COLUMNS)[number]) => {
+                  // 0. Luôn cố định Invoice number ở góc trên bên trái
+                  if (c.key === 'invoice_number') {
+                    return 0;
+                  }
+                  const text = `${c.key} ${c.label}`.toLowerCase();
+                  // 1. Nhóm Ngày tháng / Giờ
+                  if (
+                    c.type === 'date' ||
+                    text.includes('date') ||
+                    text.includes('time') ||
+                    text.includes('etd') ||
+                    text.includes('atd') ||
+                    text.includes('cut-off') ||
+                    text.includes('cut off') ||
+                    text.includes('schedule')
+                  ) {
+                    return 1;
+                  }
+                  // 4. Nhóm Trạng thái & Ghi chú (check trước để tránh 'docs upload'/'remark' lẫn vào nhóm 2/3)
+                  if (
+                    text.includes('status') ||
+                    text.includes('remark') ||
+                    text.includes('reason') ||
+                    text.includes('scanning') ||
+                    text.includes('docs upload')
+                  ) {
+                    return 4;
+                  }
+                  // 2. Nhóm Số / Mã chứng từ / Container
+                  if (
+                    text.includes('pp#') ||
+                    text.includes('pts#') ||
+                    text.includes('tp#') ||
+                    text.includes('booking#') ||
+                    text.includes('b/l') ||
+                    text.includes('packing list no') ||
+                    text.includes('cont/truck') ||
+                    text.includes('seal no') ||
+                    text.includes('micro pak')
+                  ) {
+                    return 2;
+                  }
+                  // 3. Nhóm Tàu, Chuyến, Địa điểm & Thông tin vận chuyển
+                  return 3;
+                };
+                const sharedCols = COLUMNS.filter((c) => !PO_SPECIFIC_KEYS.has(c.key)).sort(
+                  (a, b) => getShipmentGroupRank(a) - getShipmentGroupRank(b)
+                );
                 const poSpecificCols = COLUMNS.filter((c) => PO_SPECIFIC_KEYS.has(c.key));
                 const firstRow = modalInvoiceRows[0];
 
