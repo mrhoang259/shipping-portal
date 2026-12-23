@@ -913,16 +913,13 @@ const table = tableRef.current;
       const tag = (e.target as HTMLElement).tagName.toLowerCase();
       if (tag === 'input' || tag === 'button') return;
 
-      if (r >= 0) {
-        setActiveCell({ rowIdx: r, colKey: col.key });
-      }
+      setActiveCell({ rowIdx: r, colKey: col.key });
       if (e.shiftKey && selRef.current.start) {
         selRef.current.end = { r, c: visualC };
       } else {
         selRef.current = { start: { r, c: visualC }, end: { r, c: visualC } };
         isDraggingRef.current = true;
       }
-      if (r < 0) { setActiveCell(null); }
       setHasSelection(true);
       paintSelection();
     },
@@ -1193,7 +1190,9 @@ const table = tableRef.current;
           minWidth: colWidths[col.key],
           left: isFrozen ? (frozenLeftOffsets[col.key] ?? 0) + 40 : undefined,
         }}
-        className={`relative border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-text cursor-auto transition-colors ${bgClass} ${
+        onMouseDown={(e) => handleCellMouseDown(-1, visualIdx, col, e)}
+        onMouseEnter={() => handleCellMouseEnter(-1, visualIdx)}
+        className={`relative border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-none cursor-cell transition-colors ${bgClass} ${
           isFrozen ? 'sticky z-40 shadow-[1px_0_0_0_#cbd5e1]' : ''
         }`}
       >
