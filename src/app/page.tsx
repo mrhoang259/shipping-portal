@@ -1488,8 +1488,42 @@ export default function ShippingSummaryPage() {
         }
       }
 
-      if (lpShippedMap.size === 0) {
-        showToast('err', 'Không tìm thấy PO nào có trạng thái Shipped trên Load Plan (cả Đang theo dõi & Lưu trữ).');
+      // ── Dò thêm đơn ASP từ Shipment Tracking (delivery_notes + delivery_note_items) ──
+      const [{ data: dnRows }, { data: dnItems }] = await Promise.all([
+        supabase.from('delivery_notes').select('*'),
+        supabase.from('delivery_note_items').select('*'),
+      ]);
+
+      const activeDnMap = new Map<string, { dnNo: string; dnDate: string }>();
+      for (const dn of dnRows || []) {
+        const status = String(dn.status || '').trim().toLowerCase();
+        if (status === 'cancelled' || status === 'draft') continue;
+        const dnNo = String(dn.dn_number || dn.dn_no || '');
+        if (dnNo.startsWith('DRAFT-')) continue;
+        const cust = String(dn.customer || '').trim().toUpperCase();
+        if (cust !== 'ASP' && !cust.includes('ASP')) continue;
+        activeDnMap.set(String(dn.id), {
+          dnNo,
+          dnDate: String(dn.delivery_date || dn.dn_date || ''),
+        });
+      }
+
+      const aspShippedMap = new Map<string, { qty: number; lastDate: string }>();
+      for (const item of dnItems || []) {
+        const dnId = String(item.dn_id ?? item.delivery_note_id ?? '');
+        const dnInfo = activeDnMap.get(dnId);
+        if (!dnInfo) continue;
+        const fpo = String(item.factory_po_number || item.factory_po || item.fpo || '').trim().toLowerCase();
+        if (!fpo) continue;
+        const q = Number(item.quantity_prs ?? item.qty ?? item.total_qty ?? item.pairs ?? 0);
+        if (q <= 0) continue;
+        const prev = aspShippedMap.get(fpo) || { qty: 0, lastDate: '' };
+        const nextDate = dnInfo.dnDate > prev.lastDate ? dnInfo.dnDate : prev.lastDate;
+        aspShippedMap.set(fpo, { qty: prev.qty + q, lastDate: nextDate });
+      }
+
+      if (lpShippedMap.size === 0 && aspShippedMap.size === 0) {
+        showToast('err', 'Không tìm thấy PO nào có trạng thái Shipped trên Load Plan hoặc Completed trên Shipment Tracking (ASP).');
         return;
       }
 
@@ -1504,25 +1538,42 @@ export default function ShippingSummaryPage() {
       for (const ss of candidates) {
         const fpo = (ss.factory_po_number || '').trim();
         if (!fpo) continue;
-        const lp = lpShippedMap.get(fpo.toLowerCase());
-        if (!lp) continue;
-
         const ssQty = Number(ss.quantity_prs ?? 0);
-        const lpQty = lp.qty;
-        const isMatch = ssQty === lpQty;
+        const lp = lpShippedMap.get(fpo.toLowerCase());
+        const asp = aspShippedMap.get(fpo.toLowerCase());
 
-        preview.push({
-          factory_po_number: fpo,
-          invoice_number: String(ss.invoice_number ?? ''),
-          ssQty,
-          lpQty,
-          lpStatus: lp.lpStatus,
-          actualShipDate: lp.actualShipDate,
-          sourceSheet: lp.sourceSheet,
-          status: isMatch ? 'match' : 'qty_mismatch',
-        });
+        if (lp) {
+          const lpQty = lp.qty;
+          const isMatch = ssQty === lpQty;
+          preview.push({
+            factory_po_number: fpo,
+            invoice_number: String(ss.invoice_number ?? ''),
+            ssQty,
+            lpQty,
+            lpStatus: lp.lpStatus,
+            actualShipDate: lp.actualShipDate,
+            sourceSheet: lp.sourceSheet,
+            status: isMatch ? 'match' : 'qty_mismatch',
+          });
+          if (isMatch) {
+            defaultSelected.add(fpo);
+          }
+          continue;
+        }
 
-        if (isMatch) {
+        // Đơn ASP từ Shipment Tracking: chỉ Completed (qty >= ssQty) mới chuyển Shipped; Partial giữ lại ở SS
+        if (asp && ssQty > 0 && asp.qty >= ssQty) {
+          const isMatch = ssQty === asp.qty;
+          preview.push({
+            factory_po_number: fpo,
+            invoice_number: String(ss.invoice_number ?? ''),
+            ssQty,
+            lpQty: asp.qty,
+            lpStatus: 'Completed (ASP)',
+            actualShipDate: asp.lastDate,
+            sourceSheet: 'ASP DN',
+            status: isMatch ? 'match' : 'qty_mismatch',
+          });
           defaultSelected.add(fpo);
         }
       }

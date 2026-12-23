@@ -29,6 +29,7 @@ export type ModuleKey =
   | 'shipping_documents'
   | 'eir'
   | 'eir_template'
+  | 'shipment_tracking'
   | 'delivery_note'
   | 'seal_verification'
   | 'payment_tracking'
@@ -187,9 +188,18 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
     ],
   },
   {
+    key: 'shipment_tracking',
+    label: 'Shipment Tracking (Theo dõi giao hàng)',
+    actions: ['view', 'export'],
+    actionItems: [
+      { key: 'view', label: 'Xem tiến độ giao hàng (ASP / ON)' },
+      { key: 'export', label: 'Xuất file Tango Balance Order' },
+    ],
+  },
+  {
     key: 'delivery_note',
     label: '6. Delivery Note',
-    actions: ['view', 'create', 'edit', 'delete', 'export', 'import_asp', 'export_asp_tracking'],
+    actions: ['view', 'create', 'edit', 'delete', 'export', 'import_asp'],
     actionItems: [
       { key: 'view', label: 'Xem lịch sử DN, DN nháp & Preview A4' },
       { key: 'create', label: 'Dò Invoice (SS) & Lưu nháp / Tạo phiếu mới' },
@@ -197,7 +207,6 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       { key: 'delete', label: 'Xóa DN nháp / Hủy phiếu Issued (bắt buộc nhập lý do, giữ vết số DN)' },
       { key: 'export', label: 'Xuất phiếu Excel (A4 ngang) / PDF / In' },
       { key: 'import_asp', label: 'Import file thực xuất ASP (.xlsx)' },
-      { key: 'export_asp_tracking', label: 'Theo dõi ASP & Xuất Tango Balance Order' },
     ],
   },
   {

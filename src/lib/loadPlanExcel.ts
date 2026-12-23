@@ -1141,9 +1141,81 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   ];
   ws.addRow(headers); // dòng 8
 
+  // Tải phiếu Delivery Note ASP để tách dòng thực xuất theo từng phiếu DN / ngày xuất
+  const aspDnByPo = new Map<string, Array<{ dnNo: string; dnDate: string; qty: number }>>();
+  try {
+    const [{ data: dnRows }, { data: dnItems }] = await Promise.all([
+      supabase.from('delivery_notes').select('*'),
+      supabase.from('delivery_note_items').select('*'),
+    ]);
+
+    const dnMap = new Map<string, { dnNo: string; dnDate: string }>();
+    for (const dn of dnRows || []) {
+      const status = String(dn.status || '').trim().toLowerCase();
+      if (status === 'cancelled' || status === 'draft') continue;
+      const dnNo = String(dn.dn_number || dn.dn_no || '');
+      if (dnNo.startsWith('DRAFT-')) continue;
+      const cust = String(dn.customer || '').trim().toUpperCase();
+      if (cust !== 'ASP' && !cust.includes('ASP')) continue;
+      dnMap.set(String(dn.id), {
+        dnNo,
+        dnDate: String(dn.delivery_date || dn.dn_date || ''),
+      });
+    }
+
+    for (const item of dnItems || []) {
+      const dnId = String(item.dn_id ?? item.delivery_note_id ?? '');
+      const info = dnMap.get(dnId);
+      if (!info) continue;
+      const fpo = String(item.factory_po_number || item.factory_po || item.fpo || '').trim().toLowerCase();
+      const q = Number(item.quantity_prs ?? item.qty ?? item.total_qty ?? item.pairs ?? 0);
+      if (!fpo || q <= 0) continue;
+      const list = aspDnByPo.get(fpo) || [];
+      list.push({ dnNo: info.dnNo, dnDate: info.dnDate, qty: q });
+      aspDnByPo.set(fpo, list);
+    }
+  } catch {
+    // Fallback: giữ nguyên rows nếu không tải được DN
+  }
+
   let totalQty = 0;
+  let writtenRows = 0;
   for (const r of rows) {
+    const fpoKey = (r.factory_po_number || '').trim().toLowerCase();
+    const dnBatches = aspDnByPo.get(fpoKey);
+
+    if (dnBatches && dnBatches.length > 0) {
+      const sorted = [...dnBatches].sort((a, b) => a.dnDate.localeCompare(b.dnDate));
+      const shippedSum = sorted.reduce((acc, b) => acc + b.qty, 0);
+      const isPartial = (r.quantity_prs ?? 0) > 0 && shippedSum < (r.quantity_prs ?? 0);
+
+      for (const batch of sorted) {
+        totalQty += batch.qty;
+        writtenRows++;
+        const dRow = ws.addRow([
+          formatDateDisplay(batch.dnDate || r.actual_ship_date || r.swed),
+          formatDateDisplay(batch.dnDate || r.vessel_atd || r.vessel_etd),
+          batch.dnNo || r.invoice_number || '',
+          r.po_number ?? '',
+          r.factory_po_number,
+          r.buyer_item_number ?? '',
+          r.color_description ?? '',
+          r.destination_country ?? '',
+          r.warehouse_code ?? '',
+          r.shipment_method ?? '',
+          r.style_description ?? '',
+          r.gender ?? '',
+          r.order_type ?? '',
+          batch.qty,
+          isPartial ? 'Partial' : (r.shipment_status || 'Shipped'),
+        ]);
+        dRow.getCell(14).numFmt = '#,##0';
+      }
+      continue;
+    }
+
     totalQty += r.quantity_prs ?? 0;
+    writtenRows++;
     const dRow = ws.addRow([
       formatDateDisplay(r.actual_ship_date || r.swed),
       formatDateDisplay(r.vessel_atd || r.vessel_etd),
@@ -1165,7 +1237,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   }
 
   const startDataRow = 9;
-  const endDataRow = Math.max(9, 8 + rows.length);
+  const endDataRow = Math.max(9, 8 + writtenRows);
   const totRow = ws.addRow([
     '', '', '', '', '', '', '', '', '', '', 'TOTAL', '', '',
     { formula: `SUBTOTAL(9,N${startDataRow}:N${endDataRow})`, result: totalQty },

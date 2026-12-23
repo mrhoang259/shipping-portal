@@ -511,7 +511,7 @@ export default function AdminUsersPage() {
             onClick={() => setTab('departments')}
             className={`px-4 py-2 text-xs font-medium rounded-lg ${tab === 'departments' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
           >
-            Mẫu quyền Phòng ban ({departments.length})
+            Quản lý phòng ban ({departments.length})
           </button>
           <button type="button" onClick={() => { setMessage(null); setDeptCodeInput(''); setDeptNameInput(''); setDeptDescInput(''); setShowDeptModal(true); }} className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900">+ Tạo phòng ban</button>
           <button type="button" onClick={() => { setMessage(null); if (!newDeptCode && departments.length > 0) setNewDeptCode(departments[0].code); setShowCreateModal(true); }} className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">+ Tạo User mới</button>
