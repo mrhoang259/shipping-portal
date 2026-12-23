@@ -148,7 +148,7 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'dn.tabMain': 'Create & Delivery Note History',
     'dn.tabAsp': 'ASP Shipment Tracking',
     'dn.lookup': 'Lookup Invoice',
-    'dn.importAsp': 'Import ASP Shipment File (.xlsx)',
+    'dn.importAsp': 'Import Shipment File (.xlsx)',
     'dn.preview': 'Preview',
     'dn.saveDraft': 'Save Draft',
     'dn.issue': 'Issue Note',

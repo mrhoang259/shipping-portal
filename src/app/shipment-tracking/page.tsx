@@ -228,7 +228,153 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [activeTab, setActiveTab] = useState<'create' | 'asp_tracking'>('asp_tracking');
-  const [trackingGroup, setTrackingGroup] = useState<'ASP' | 'OTHER'>('ASP');
+  const [trackingGroup, setTrackingGroup] = useState<string>('ASP');
+  const [customCustomers, setCustomCustomers] = useState<Array<{
+    id: string;
+    code: string;
+    name: string;
+    keywords: string[];
+  }>>([]);
+  const [showAddCustomerModal, setShowAddCustomerModal] = useState(false);
+  const [newCustCode, setNewCustCode] = useState('');
+  const [newCustName, setNewCustName] = useState('');
+  const [newCustKeywords, setNewCustKeywords] = useState('');
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
+
+  const openAddCustomerModal = () => {
+    setEditingCustomerId(null);
+    setNewCustCode('');
+    setNewCustName('');
+    setNewCustKeywords('');
+    setShowAddCustomerModal(true);
+  };
+
+  const openEditCustomerModal = (c: { id: string; code: string; name: string; keywords: string[] }) => {
+    setEditingCustomerId(c.id);
+    setNewCustCode(c.code);
+    setNewCustName(c.name);
+    setNewCustKeywords((c.keywords || []).filter((k) => k.toUpperCase() !== c.code.toUpperCase()).join(', '));
+    setShowAddCustomerModal(true);
+  };
+
+  const handleDeleteTrackingCustomer = async (c: { id: string; code: string; name: string }) => {
+    const ok = window.confirm(
+      isVi
+        ? `Bạn có chắc muốn xóa khách hàng "${c.code}" (${c.name})?`
+        : `Are you sure you want to delete customer "${c.code}" (${c.name})?`
+    );
+    if (!ok) return;
+
+    try {
+      const { error } = await supabase.from('tracking_customers').delete().eq('id', c.id);
+      if (error) throw error;
+
+      setToast({
+        type: 'success',
+        text: isVi ? `Đã xóa khách hàng ${c.code}!` : `Deleted customer ${c.code}!`,
+      });
+      await loadTrackingCustomers();
+      if (trackingGroup === c.code) {
+        setTrackingGroup('ASP');
+        setAspStatusFilter('all');
+      }
+    } catch (err: any) {
+      setToast({
+        type: 'error',
+        text: err?.message || (isVi ? 'Không thể xóa khách hàng.' : 'Failed to delete customer.'),
+      });
+    }
+  };
+
+  const loadTrackingCustomers = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('tracking_customers')
+        .select('id, code, name, keywords')
+        .eq('is_active', true)
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true });
+      if (!error && Array.isArray(data)) {
+        setCustomCustomers(data);
+      }
+    } catch (e) {
+      console.error('loadTrackingCustomers error:', e);
+    }
+  };
+
+  useEffect(() => {
+    loadTrackingCustomers();
+  }, []);
+
+  const handleAddTrackingCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = newCustCode.trim().toUpperCase();
+    const name = newCustName.trim();
+    const keywords = newCustKeywords
+      .split(',')
+      .map((k) => k.trim().toUpperCase())
+      .filter(Boolean);
+
+    if (!code || !name) {
+      setToast({ type: 'error', text: isVi ? 'Vui lòng nhập Mã (Code) và Tên khách hàng!' : 'Please enter Customer Code and Name!' });
+      return;
+    }
+    if (code === 'ASP' || code === 'ON' || code === 'OTHER') {
+      setToast({ type: 'error', text: isVi ? 'Mã khách hàng không được trùng ASP, ON hoặc OTHER!' : 'Code cannot be ASP, ON, or OTHER!' });
+      return;
+    }
+
+    setSavingCustomer(true);
+    try {
+      const finalKeywords = keywords.length > 0 ? Array.from(new Set([code, ...keywords])) : [code];
+      if (editingCustomerId) {
+        const { error } = await supabase
+          .from('tracking_customers')
+          .update({ code, name, keywords: finalKeywords })
+          .eq('id', editingCustomerId);
+        if (error) throw error;
+        setToast({ type: 'success', text: isVi ? `Đã cập nhật khách hàng ${code}!` : `Updated customer ${code}!` });
+      } else {
+        const { error } = await supabase.from('tracking_customers').insert({
+          code,
+          name,
+          keywords: finalKeywords,
+          is_active: true,
+          sort_order: customCustomers.length + 1,
+        });
+        if (error) throw error;
+        setToast({ type: 'success', text: isVi ? `Đã thêm khách hàng ${code}!` : `Added customer ${code}!` });
+      }
+
+      setNewCustCode('');
+      setNewCustName('');
+      setNewCustKeywords('');
+      setEditingCustomerId(null);
+      setShowAddCustomerModal(false);
+      await loadTrackingCustomers();
+      setTrackingGroup(code);
+      setAspStatusFilter('all');
+    } catch (err: any) {
+      setToast({
+        type: 'error',
+        text: err?.message || (isVi ? 'Không thể lưu khách hàng.' : 'Failed to save customer.'),
+      });
+    } finally {
+      setSavingCustomer(false);
+    }
+  };
+
+  const activeCustomerObj = useMemo(
+    () => customCustomers.find((c) => c.code === trackingGroup) || null,
+    [customCustomers, trackingGroup]
+  );
+  const activeGroupLabel =
+    trackingGroup === 'ASP'
+      ? 'ASP'
+      : trackingGroup === 'OTHER'
+        ? 'Other customer'
+        : activeCustomerObj?.code || trackingGroup;
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -1343,8 +1489,13 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
       const dnCust = String(dn.customer || '').trim().toUpperCase();
       if (trackingGroup === 'ASP') {
         if (dnCust !== 'ASP') continue;
-      } else {
+      } else if (trackingGroup === 'OTHER') {
         if (dnCust === 'ASP' || dnCust === 'ON') continue;
+      } else {
+        const custObj = customCustomers.find((c) => c.code === trackingGroup);
+        const kwList = custObj ? [custObj.code, ...(custObj.keywords || [])] : [trackingGroup];
+        const matched = kwList.some((kw) => kw && dnCust.includes(kw.toUpperCase()));
+        if (!matched) continue;
       }
       for (const it of dn.items || []) {
         const key = String(it.fpo || '').trim().toUpperCase();
@@ -1404,8 +1555,14 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
         rawBuyer.includes('ON AG');
       if (trackingGroup === 'ASP') {
         if (!isAsp) continue;
-      } else {
+      } else if (trackingGroup === 'OTHER') {
         if (isAsp || isOn) continue;
+      } else {
+        const custObj = customCustomers.find((c) => c.code === trackingGroup);
+        const kwList = custObj ? [custObj.code, ...(custObj.keywords || [])] : [trackingGroup];
+        const hay = `${buyer} ${rawBuyer} ${fpo} ${poUpper} ${invUpper}`;
+        const matched = kwList.some((kw) => kw && hay.includes(kw.toUpperCase()));
+        if (!matched) continue;
       }
 
       const existing = fpoMap.get(fpo);
@@ -1449,7 +1606,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
         return { ...row, history, shipped_qty, remaining_qty, status };
       })
       .sort((a, b) => a.fpo.localeCompare(b.fpo));
-  }, [ssRows, savedDNs, trackingGroup]);
+  }, [ssRows, savedDNs, trackingGroup, customCustomers]);
 
   const filteredAspRows = useMemo(() => {
     const rawQ = aspSearch.trim().toLowerCase();
@@ -1640,8 +1797,13 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
       const dnCust = String(dn.customer || '').trim().toUpperCase();
       if (trackingGroup === 'ASP') {
         if (dnCust !== 'ASP') continue;
-      } else {
+      } else if (trackingGroup === 'OTHER') {
         if (dnCust === 'ASP' || dnCust === 'ON') continue;
+      } else {
+        const custObj = customCustomers.find((c) => c.code === trackingGroup);
+        const kwList = custObj ? [custObj.code, ...(custObj.keywords || [])] : [trackingGroup];
+        const matched = kwList.some((kw) => kw && dnCust.includes(kw.toUpperCase()));
+        if (!matched) continue;
       }
       for (const it of dn.items || []) {
         const f = String(it.fpo || '').trim().toUpperCase();
@@ -1952,7 +2114,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-600 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  {isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import ASP Shipment File (.xlsx)'}
+                  {isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import Shipment File (.xlsx)'}
                 </button>
                 <button
                   onClick={() => { setPreviewDN(null); setShowPreview(true); }}
@@ -2186,7 +2348,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                   {items.length === 0 ? (
                     <tr>
                       <td colSpan={27} className="py-10 text-center text-slate-400">
-                        Nhập số Invoice rồi bấm <b>{isVi ? 'Tra cứu hóa đơn' : 'Lookup Invoice'}</b> hoặc bấm <b>{isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import ASP Shipment File (.xlsx)'}</b>.
+                        Nhập số Invoice rồi bấm <b>{isVi ? 'Tra cứu hóa đơn' : 'Lookup Invoice'}</b> hoặc bấm <b>{isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import Shipment File (.xlsx)'}</b>.
                       </td>
                     </tr>
                   ) : (
@@ -2490,36 +2652,111 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
       ) : (
         /* Tab {isVi ? 'Theo dõi xuất hàng ASP' : 'ASP Shipment Tracking'} */
         <div className="space-y-5">
-          {/* Tabs ASP / Other customer */}
-          <div className="flex items-center gap-2 mb-4">
-            <button
-              type="button"
-              onClick={() => {
-                setTrackingGroup('ASP');
-                setAspStatusFilter('all');
-              }}
-              className={`px-4 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                trackingGroup === 'ASP'
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                  : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              ASP
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTrackingGroup('OTHER');
-                setAspStatusFilter('all');
-              }}
-              className={`px-4 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                trackingGroup === 'OTHER'
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                  : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Other customer
-            </button>
+          {/* Dynamic Customer Tabs */}
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setTrackingGroup('ASP');
+                  setAspStatusFilter('all');
+                }}
+                className={`px-4 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                  trackingGroup === 'ASP'
+                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                ASP
+              </button>
+
+              {customCustomers.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrackingGroup('OTHER');
+                    setAspStatusFilter('all');
+                  }}
+                  className={`px-4 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                    trackingGroup === 'OTHER'
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                      : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  Other customer
+                </button>
+              ) : (
+                customCustomers.map((c) => (
+                  <div
+                    key={c.id}
+                    className={`inline-flex items-center rounded-lg border transition overflow-hidden ${
+                      trackingGroup === c.code
+                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTrackingGroup(c.code);
+                        setAspStatusFilter('all');
+                      }}
+                      title={c.name}
+                      className="px-3.5 py-1.5 text-xs font-semibold"
+                    >
+                      {c.code}
+                    </button>
+                    {isAdmin && (
+                      <div className={`flex items-center gap-0.5 pr-1.5 pl-0.5 border-l ${
+                        trackingGroup === c.code ? 'border-blue-400/50' : 'border-slate-200'
+                      }`}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEditCustomerModal(c);
+                          }}
+                          title={isVi ? 'Sửa khách hàng' : 'Edit customer'}
+                          className={`p-1 rounded text-[11px] leading-none transition ${
+                            trackingGroup === c.code
+                              ? 'text-blue-100 hover:text-white hover:bg-blue-700'
+                              : 'text-slate-400 hover:text-blue-600 hover:bg-blue-50'
+                          }`}
+                        >
+                          &#9998;
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteTrackingCustomer(c);
+                          }}
+                          title={isVi ? 'Xóa khách hàng' : 'Delete customer'}
+                          className={`p-1 rounded text-[11px] leading-none transition ${
+                            trackingGroup === c.code
+                              ? 'text-blue-100 hover:text-red-200 hover:bg-blue-700'
+                              : 'text-slate-400 hover:text-red-600 hover:bg-red-50'
+                          }`}
+                        >
+                          &#10005;
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={openAddCustomerModal}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-dashed border-blue-400 text-blue-600 bg-blue-50/50 hover:bg-blue-50 transition"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {isVi ? 'Thêm khách hàng' : 'Add Customer'}
+              </button>
+            )}
           </div>
 
           {/* KPI Cards */}
@@ -2533,7 +2770,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 <div className="text-2xl font-bold text-slate-900 mt-0.5">
                   {aspKpi.totalOrder.toLocaleString()} <span className="text-sm font-medium text-slate-500">PRS</span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">{aspKpi.countAll} FPO khách hàng {trackingGroup === "ASP" ? "ASP" : "Other customer"}</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">{aspKpi.countAll} FPO khách hàng {activeGroupLabel}</div>
               </div>
             </div>
 
@@ -2549,7 +2786,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                     {aspKpi.pct}%
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">Cộng dồn từ các Delivery Note {trackingGroup === "ASP" ? "ASP" : "Other customer"}</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">Cộng dồn từ các Delivery Note {activeGroupLabel}</div>
               </div>
             </div>
 
@@ -2675,7 +2912,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                   {filteredAspRows.length === 0 ? (
                     <tr>
                       <td colSpan={17} className="py-10 text-center text-slate-400">
-                        No matching {trackingGroup === 'ASP' ? 'ASP' : 'Other customer'} orders found.
+                        No matching {activeGroupLabel} orders found.
                       </td>
                     </tr>
                   ) : (
@@ -3089,6 +3326,81 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
           </div>
         </div>
       );})()}
+      {showAddCustomerModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white shadow-xl border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+              <h3 className="text-sm font-bold text-slate-800">
+                {editingCustomerId ? (isVi ? 'Sửa thông tin khách hàng' : 'Edit Tracking Customer') : (isVi ? 'Thêm khách hàng theo dõi mới' : 'Add Tracking Customer')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAddCustomerModal(false)}
+                className="text-slate-400 hover:text-slate-600 text-lg leading-none"
+              >
+                &times;
+              </button>
+            </div>
+            <form onSubmit={handleAddTrackingCustomer} className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isVi ? 'Mã khách hàng (hiện trên tab)' : 'Customer Code (tab label)'} <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={newCustCode}
+                  onChange={(e) => setNewCustCode(e.target.value.toUpperCase())}
+                  placeholder="VD: NIKE, ADIDAS..."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isVi ? 'Tên đầy đủ khách hàng' : 'Full Customer Name'} <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={newCustName}
+                  onChange={(e) => setNewCustName(e.target.value)}
+                  placeholder="VD: Nike Inc."
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {isVi ? 'Từ khóa nhận diện trong SS / DN (cách nhau dấu phẩy)' : 'Match Keywords (comma separated)'}
+                </label>
+                <input
+                  type="text"
+                  value={newCustKeywords}
+                  onChange={(e) => setNewCustKeywords(e.target.value)}
+                  placeholder="VD: NIKE, NK"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  {isVi ? 'Mặc định hệ thống luôn tự thêm Mã khách hàng vào danh sách từ khóa.' : 'Customer Code is automatically included as a keyword.'}
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddCustomerModal(false)}
+                  className="px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700"
+                >
+                  {isVi ? 'Hủy' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCustomer}
+                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60"
+                >
+                  {savingCustomer ? (isVi ? 'Đang lưu...' : 'Saving...') : editingCustomerId ? (isVi ? 'Cập nhật' : 'Update Customer') : (isVi ? 'Lưu khách hàng' : 'Save Customer')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

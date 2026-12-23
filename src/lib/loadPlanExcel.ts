@@ -1143,7 +1143,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   ws.addRow(headers); // dòng 8
 
   // Tải phiếu Delivery Note ASP + Shipping Summary để bổ sung cả đơn KHÔNG có trong Load Plan
-  const aspDnByPo = new Map<string, Array<{ dnNo: string; dnDate: string; qty: number }>>();
+  const aspDnByPo = new Map<string, Array<{ dnNo: string; dnDate: string; qty: number; customer?: string; }>>();
   const ssByPo = new Map<string, Record<string, unknown>>();
   try {
     const [{ data: dnRows }, { data: dnItems }, { data: ssRows }] = await Promise.all([
@@ -1157,17 +1157,18 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       if (fpo) ssByPo.set(fpo, ss as Record<string, unknown>);
     }
 
-    const dnMap = new Map<string, { dnNo: string; dnDate: string }>();
+    const dnMap = new Map<string, { dnNo: string; dnDate: string; customer: string }>();
     for (const dn of dnRows || []) {
       const status = String(dn.status || '').trim().toLowerCase();
       if (status === 'cancelled' || status === 'draft') continue;
       const dnNo = String(dn.dn_number || dn.dn_no || '');
       if (dnNo.startsWith('DRAFT-')) continue;
       const cust = String(dn.customer || '').trim().toUpperCase();
-      if (cust !== 'ASP' && !cust.includes('ASP')) continue;
+      if (!cust || cust === 'ON') continue;
       dnMap.set(String(dn.id), {
         dnNo,
         dnDate: String(dn.delivery_date || dn.dn_date || ''),
+        customer: cust,
       });
     }
 
@@ -1179,7 +1180,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       const q = Number(item.quantity_prs ?? item.qty ?? item.total_qty ?? item.pairs ?? 0);
       if (!fpo || q <= 0) continue;
       const list = aspDnByPo.get(fpo) || [];
-      list.push({ dnNo: info.dnNo, dnDate: info.dnDate, qty: q });
+      list.push({ dnNo: info.dnNo, dnDate: info.dnDate, qty: q, customer: String((info as any).customer || 'ASP').toUpperCase().trim() });
       aspDnByPo.set(fpo, list);
     }
   } catch {
@@ -1231,7 +1232,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
           method: r.shipment_method || 'ExW',
           style: r.style_description ?? '',
           gender: r.gender ?? '',
-          orderType: r.order_type || 'ASP',
+          orderType: (batch as any).customer || r.order_type || 'ASP',
           qty: batch.qty,
           status: isPartial ? 'PARTIAL' : 'SHIPPED',
         });
@@ -1265,7 +1266,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
         method: String(ss.shipment_method ?? 'ExW') || 'ExW',
         style: String(ss.style_description ?? ''),
         gender: String(ss.gender ?? ''),
-        orderType: 'ASP',
+        orderType: (batch as any).customer || 'ASP',
         qty: batch.qty,
         status: isPartial ? 'PARTIAL' : 'SHIPPED',
       });
@@ -1338,85 +1339,112 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   const onTotRowNum = onTotRow.number;
   styleSummaryRow(onTotRow, 'FFD9E1F2');
 
-  // ── BẢNG 2: ASP (Shipment Tracking / Delivery Notes) ──
-  const aspStartRow = ws.rowCount + 1;
-  let aspTotalQty = 0;
+  // ── Helper render 1 khối khách hàng (ASP hoặc khách hàng động: PUMA, NIKE...) ──
+  const renderDnGroup = (groupLabel: string, items: typeof aspReportItems) => {
+    const startR = ws.rowCount + 1;
+    let totalQ = 0;
 
-  for (const item of aspReportItems) {
-    aspTotalQty += item.qty;
-    const dRow = ws.addRow([
-      formatDateDisplay(item.exFtDate),
-      formatDateDisplay(item.onboardDate),
-      item.invNo,
-      item.poNo,
-      item.fpo,
-      item.buyerItem,
-      item.color,
-      item.country,
-      item.whCode,
-      item.method,
-      item.style,
-      item.gender,
-      item.orderType,
-      item.qty,
-      item.status,
+    for (const item of items) {
+      totalQ += item.qty;
+      const dRow = ws.addRow([
+        formatDateDisplay(item.exFtDate),
+        formatDateDisplay(item.onboardDate),
+        item.invNo,
+        item.poNo,
+        item.fpo,
+        item.buyerItem,
+        item.color,
+        item.country,
+        item.whCode,
+        item.method,
+        item.style,
+        item.gender,
+        item.orderType,
+        item.qty,
+        item.status,
+      ]);
+      dRow.height = 19;
+      for (let col = 1; col <= 15; col++) {
+        const cell = dRow.getCell(col);
+        cell.font = { name: 'Arial', size: 9.5, color: { argb: 'FF1F2937' } };
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: (dRow.number % 2 === 0) ? 'FFF8FAFC' : 'FFFFFFFF' },
+        };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+          right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
+        };
+        cell.alignment = {
+          vertical: 'middle',
+          horizontal:
+            col === 1 || col === 2 || col === 12 || col === 13 || col === 15
+              ? 'center'
+              : col === 14
+              ? 'right'
+              : 'left',
+        };
+      }
+      dRow.getCell(14).numFmt = '#,##0';
+      const stCell = dRow.getCell(15);
+      const stVal = String(item.status || '').toUpperCase();
+      if (stVal === 'SHIPPED') {
+        stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+        stCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF166534' } };
+      } else if (stVal === 'PARTIAL') {
+        stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+        stCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
+      }
+    }
+    const endR = ws.rowCount;
+    const sumRow = ws.addRow([
+      '', '', '', '', '', '', '', '', '', '', `TOTAL ${groupLabel}`, '', '',
+      items.length > 0
+        ? { formula: `SUM(N${startR}:N${endR})`, result: totalQ }
+        : 0,
+      '',
     ]);
-    dRow.height = 19;
-    for (let col = 1; col <= 15; col++) {
-      const cell = dRow.getCell(col);
-      cell.font = { name: 'Arial', size: 9.5, color: { argb: 'FF1F2937' } };
-      cell.fill = {
-        type: 'pattern',
-        pattern: 'solid',
-        fgColor: { argb: (dRow.number % 2 === 0) ? 'FFF8FAFC' : 'FFFFFFFF' },
-      };
-      cell.border = {
-        top: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        bottom: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        left: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-        right: { style: 'thin', color: { argb: 'FFE2E8F0' } },
-      };
-      cell.alignment = {
-        vertical: 'middle',
-        horizontal:
-          col === 1 || col === 2 || col === 12 || col === 13 || col === 15
-            ? 'center'
-            : col === 14
-            ? 'right'
-            : 'left',
-      };
-    }
-    dRow.getCell(14).numFmt = '#,##0';
-    const stCell = dRow.getCell(15);
-    const stVal = String(item.status || '').toUpperCase();
-    if (stVal === 'SHIPPED') {
-      stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
-      stCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF166534' } };
-    } else if (stVal === 'PARTIAL') {
-      stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
-      stCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
-    }
-  }
-  const aspEndRow = ws.rowCount;
+    styleSummaryRow(sumRow, 'FFD9E1F2');
+    return { totalQ, sumRowNum: sumRow.number, endR };
+  };
 
-  const aspTotRow = ws.addRow([
-    '', '', '', '', '', '', '', '', '', '', 'TOTAL ASP', '', '',
-    aspReportItems.length > 0
-      ? { formula: `SUM(N${aspStartRow}:N${aspEndRow})`, result: aspTotalQty }
-      : 0,
-    '',
-  ]);
-  const aspTotRowNum = aspTotRow.number;
-  styleSummaryRow(aspTotRow, 'FFD9E1F2');
+  // Nhóm ASP + các nhóm khách hàng động (PUMA, NIKE...)
+  const aspOnlyItems = aspReportItems.filter((x) => String(x.orderType || 'ASP').toUpperCase() === 'ASP');
+  const otherGroupsMap = new Map<string, typeof aspReportItems>();
+  for (const item of aspReportItems) {
+    const cust = String(item.orderType || 'ASP').toUpperCase().trim();
+    if (cust === 'ASP') continue;
+    const list = otherGroupsMap.get(cust) || [];
+    list.push(item);
+    otherGroupsMap.set(cust, list);
+  }
+
+  const totalRowNums: number[] = [onTotRowNum];
+  let grandTotalQty = onTotalQty;
+
+  const aspRes = renderDnGroup('ASP', aspOnlyItems);
+  totalRowNums.push(aspRes.sumRowNum);
+  grandTotalQty += aspRes.totalQ;
+  let aspEndRow = aspRes.endR;
+
+  for (const [custCode, custItems] of otherGroupsMap.entries()) {
+    const cRes = renderDnGroup(custCode, custItems);
+    totalRowNums.push(cRes.sumRowNum);
+    grandTotalQty += cRes.totalQ;
+    aspEndRow = cRes.endR;
+  }
 
   // 1 dòng trống trước GRAND TOTAL
   ws.addRow([]);
 
   // ── DÒNG GRAND TOTAL (nền xanh dương đậm nổi bật) ──
-  const grandTotalQty = onTotalQty + aspTotalQty;
+  const grandFormula = totalRowNums.map((n) => `N${n}`).join('+');
   const totRow = ws.addRow([
     '', '', '', '', '', '', '', '', '', '', 'GRAND TOTAL', '', '',
-    { formula: `N${onTotRowNum}+N${aspTotRowNum}`, result: grandTotalQty },
+    { formula: grandFormula, result: grandTotalQty },
     '',
   ]);
   styleSummaryRow(totRow, 'FF1E3A5F', 'FFFFFFFF');

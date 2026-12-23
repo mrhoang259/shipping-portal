@@ -60,7 +60,7 @@ const ASP_CONSIGNEE = 'AUGUST SPORTS CO., LTD';
 const ASP_ADDRESS =
   'Road 8, Tam Phuoc Industrial Park, Tam Phuoc Ward, Bien Hoa City, Dong Nai Province, Vietnam';
 
-type CustomerType = 'ON' | 'ASP';
+type CustomerType = string;
 
 interface DNLineItem {
   fpo: string;
@@ -244,6 +244,29 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
   const [invoiceNo, setInvoiceNo] = useState('');
   const [matchedInvoiceChoices, setMatchedInvoiceChoices] = useState<string[]>([]);
   const [customer, setCustomer] = useState<CustomerType>('ON');
+  const [customCustomers, setCustomCustomers] = useState<Array<{ id: string; code: string; name: string }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('tracking_customers')
+          .select('id, code, name')
+          .eq('is_active', true)
+          .order('sort_order', { ascending: true })
+          .order('created_at', { ascending: true });
+        if (!error && Array.isArray(data) && active) {
+          setCustomCustomers(data);
+        }
+      } catch (e) {
+        console.error('load DN tracking_customers error:', e);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
   const [consignee, setConsignee] = useState('');
   const [address, setAddress] = useState('');
   const [country, setCountry] = useState('');
@@ -1820,7 +1843,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
             {mode === 'tracking' ? (isVi ? 'Theo dõi giao hàng (Shipment Tracking)' : 'Shipment Tracking') : (isVi ? 'Phiếu giao hàng' : 'Delivery Note')}
           </h1>
           <p className="text-xs md:text-sm text-slate-500 mt-0.5">
-            {isVi ? 'Quản lý & theo dõi giao hàng cho khách hàng ON & ASP — Tổng SL đơn lấy từ Shipping Summary (SS)' : 'Manage & track deliveries for ON & ASP — Total order qty from Shipping Summary (SS)'}
+            {isVi ? 'Quản lý & theo dõi giao hàng cho khách hàng ON & ASP — Tổng SL đơn lấy từ Shipping Summary (SS)' : 'Manage & track deliveries for all customers — Total order qty from Shipping Summary (SS)'}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -1902,7 +1925,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                 </button>
 
                 <div className="flex items-center rounded-lg border border-slate-300 overflow-hidden text-xs font-semibold ml-1">
-                  {(['ON', 'ASP'] as CustomerType[]).map((c) => (
+                  {Array.from(new Set(['ON', 'ASP', ...customCustomers.map((x) => x.code)])).map((c) => (
                     <button
                       key={c}
                       onClick={() => applyCustomerDefaults(c)}
@@ -1929,7 +1952,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-600 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  {isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import ASP Shipment File (.xlsx)'}
+                  {isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import Shipment File (.xlsx)'}
                 </button>
                 <button
                   onClick={() => { setPreviewDN(null); setShowPreview(true); }}
@@ -2163,7 +2186,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                   {items.length === 0 ? (
                     <tr>
                       <td colSpan={27} className="py-10 text-center text-slate-400">
-                        Nhập số Invoice rồi bấm <b>{isVi ? 'Tra cứu hóa đơn' : 'Lookup Invoice'}</b> hoặc bấm <b>{isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import ASP Shipment File (.xlsx)'}</b>.
+                        Nhập số Invoice rồi bấm <b>{isVi ? 'Tra cứu hóa đơn' : 'Lookup Invoice'}</b> hoặc bấm <b>{isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import Shipment File (.xlsx)'}</b>.
                       </td>
                     </tr>
                   ) : (
