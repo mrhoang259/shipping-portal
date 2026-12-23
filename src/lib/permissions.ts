@@ -190,9 +190,11 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
   {
     key: 'shipment_tracking',
     label: 'Shipment Tracking (Theo dõi giao hàng)',
-    actions: ['view', 'export'],
+    actions: ['view', 'create', 'delete', 'export'],
     actionItems: [
-      { key: 'view', label: 'Xem tiến độ giao hàng (ASP / ON)' },
+      { key: 'view', label: 'Xem tiến độ giao hàng (đa khách hàng)' },
+      { key: 'create', label: 'Thêm khách hàng mới (+ Add Customer)' },
+      { key: 'delete', label: 'Xóa khách hàng (yêu cầu mật khẩu Admin)' },
       { key: 'export', label: 'Xuất file Tango Balance Order' },
     ],
   },
@@ -206,7 +208,7 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       { key: 'edit', label: 'Chỉnh sửa phiếu DN cũ & Lưu nháp' },
       { key: 'delete', label: 'Xóa DN nháp / Hủy phiếu Issued (bắt buộc nhập lý do, giữ vết số DN)' },
       { key: 'export', label: 'Xuất phiếu Excel (A4 ngang) / PDF / In' },
-      { key: 'import_asp', label: 'Import file thực xuất ASP (.xlsx)' },
+      { key: 'import_asp', label: 'Import file thực xuất Shipment File (.xlsx)' },
     ],
   },
   {
@@ -265,7 +267,7 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   export_shipment_report: 'Xuất 01. Shipment report',
   export_shipment_schedule: 'Xuất 02. Shipment schedule',
   export_weekly_plan: 'Xuất 03. Weekly loading plan',
-  import_asp: 'Import thực xuất ASP',
-  export_asp_tracking: 'Xuất Tango Balance Order (ASP)',
+  import_asp: 'Import Shipment File',
+  export_asp_tracking: 'Xuất Tango Balance Order',
   sync_eir_truck_seal: 'Đồng bộ Cont/Truck & Seal (EIR)',
 };
