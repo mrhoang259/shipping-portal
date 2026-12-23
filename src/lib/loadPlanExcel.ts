@@ -1789,9 +1789,9 @@ export async function exportWeeklyLoadPlan(rows: LoadPlanRow[]) {
     cells.push(buildCellXml(18, rIdx, r.buyer_item_number ?? '', false, st(18)));
     cells.push(buildCellXml(19, rIdx, r.color_description ?? '', false, st(19)));
     cells.push(buildCellXml(20, rIdx, r.gender ?? '', false, st(20)));
-    cells.push(buildCellXml(21, rIdx, rAny.packing_plan_no ?? '', false, st(21)));
+    cells.push(buildCellXml(21, rIdx, rAny.packing_plan_number ?? rAny.packing_plan_no ?? rAny.pp_number ?? rAny.pp_no ?? rAny.packing_plan ?? '', false, st(21)));
     cells.push(buildCellXml(22, rIdx, r.swed, true, st(22)));
-    cells.push(buildCellXml(23, rIdx, rAny.est_cargo_ready_date ?? r.actual_ship_date, true, st(23)));
+    cells.push(buildCellXml(23, rIdx, rAny.est_cargo_ready_date_in_vb ?? rAny.est_cargo_ready_date ?? rAny.est_cargo_ready ?? rAny.rtd ?? '', true, st(23)));
     cells.push(buildCellXml(24, rIdx, r.shipment_method ?? '', false, st(24)));
     cells.push(buildCellXml(25, rIdx, Number(r.quantity_prs ?? 0), false, st(25)));
     cells.push(buildCellXml(26, rIdx, Number(rAny.ctns ?? 0), false, st(26)));
