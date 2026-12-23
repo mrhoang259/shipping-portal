@@ -228,6 +228,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [activeTab, setActiveTab] = useState<'create' | 'asp_tracking'>(mode === 'tracking' ? 'asp_tracking' : 'create');
+  const [trackingGroup, setTrackingGroup] = useState<'ASP' | 'OTHER'>('ASP');
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -1387,7 +1388,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
         poUpper.includes('ASP') ||
         invUpper.includes('ASP') ||
         shippedByFpo.has(fpo);
-      if (!isAsp) continue;
+      if (trackingGroup === 'ASP' ? !isAsp : isAsp) continue;
 
       const existing = fpoMap.get(fpo);
       const q = getSSQty(r);
@@ -1830,16 +1831,18 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             {isVi ? 'Làm mới' : 'Refresh'}
           </button>
-          <button
-            onClick={() => {
-              setActiveTab('create');
-              setShowCreateForm((v) => !v);
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {showCreateForm ? (isVi ? 'Đóng khung tạo DN' : 'Close Create DN') : (isVi ? 'Tạo DN' : 'Create DN')}
-          </button>
+          {mode !== 'tracking' && (
+            <button
+              onClick={() => {
+                setActiveTab('create');
+                setShowCreateForm((v) => !v);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {showCreateForm ? (isVi ? 'Đóng khung tạo DN' : 'Close Create DN') : (isVi ? 'Tạo DN' : 'Create DN')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -2464,6 +2467,38 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
       ) : (
         /* Tab {isVi ? 'Theo dõi xuất hàng ASP' : 'ASP Shipment Tracking'} */
         <div className="space-y-5">
+          {/* Tabs ASP / Other customer */}
+          <div className="flex items-center gap-2 mb-4">
+            <button
+              type="button"
+              onClick={() => {
+                setTrackingGroup('ASP');
+                setAspStatusFilter('all');
+              }}
+              className={`px-4 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                trackingGroup === 'ASP'
+                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                  : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              ASP
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTrackingGroup('OTHER');
+                setAspStatusFilter('all');
+              }}
+              className={`px-4 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                trackingGroup === 'OTHER'
+                  ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                  : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              Other customer
+            </button>
+          </div>
+
           {/* KPI Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-start gap-3">
@@ -2475,7 +2510,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                 <div className="text-2xl font-bold text-slate-900 mt-0.5">
                   {aspKpi.totalOrder.toLocaleString()} <span className="text-sm font-medium text-slate-500">PRS</span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">{aspKpi.countAll} FPO khách hàng ASP</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">{aspKpi.countAll} FPO khách hàng {trackingGroup === "ASP" ? "ASP" : "Other customer"}</div>
               </div>
             </div>
 
@@ -2491,7 +2526,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                     {aspKpi.pct}%
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">Cộng dồn từ các Delivery Note ASP</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">Cộng dồn từ các Delivery Note {trackingGroup === "ASP" ? "ASP" : "Other customer"}</div>
               </div>
             </div>
 
