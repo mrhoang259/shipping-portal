@@ -1,4 +1,5 @@
-﻿import { supabase } from '@/lib/supabase';
+﻿import JSZip from 'jszip';
+import { supabase } from '@/lib/supabase';
 import * as XLSX from 'xlsx';
 import ExcelJS from 'exceljs';
 
@@ -1651,104 +1652,152 @@ export async function exportWeeklyLoadingPlan(rows: LoadPlanRow[]) {
 }
 
 // ============================================================================
-// 03. WEEKLY LOAD PLAN (Template Injection - giữ nguyên Pivot, Notes, Source)
+// 03. WEEKLY LOAD PLAN (JSZip XML Injection - giữ nguyên 100% PivotTable sống)
 // ============================================================================
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function toExcelSerial(val: unknown): number | null {
+  if (!val) return null;
+  const s = String(val).trim();
+  if (!s) return null;
+  const datePart = s.split(/[ T]/)[0];
+  const d = new Date(datePart + 'T00:00:00Z');
+  if (Number.isNaN(d.getTime())) return null;
+  // Excel epoch: 1899-12-30
+  const excelEpoch = Date.UTC(1899, 11, 30);
+  return Math.round((d.getTime() - excelEpoch) / 86400000);
+}
+
+function colLetter(index: number): string {
+  let n = index;
+  let s = '';
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+function buildCellXml(colIdx: number, rowIdx: number, val: unknown, isDate = false): string {
+  const ref = `${colLetter(colIdx)}${rowIdx}`;
+  if (val === null || val === undefined || val === '') return '';
+  if (isDate) {
+    const serial = toExcelSerial(val);
+    if (serial !== null) {
+      return `<c r="${ref}"><v>${serial}</v></c>`;
+    }
+  }
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    return `<c r="${ref}"><v>${val}</v></c>`;
+  }
+  const escaped = escapeXml(String(val));
+  return `<c r="${ref}" t="inlineStr"><is><t>${escaped}</t></is></c>`;
+}
+
 export async function exportWeeklyLoadPlan(rows: LoadPlanRow[]) {
   const res = await fetch('/templates/weekly-load-plan-template.xlsx');
   if (!res.ok) {
     throw new Error(
-      'Chưa tìm thấy file mẫu /templates/weekly-load-plan-template.xlsx. Vui lòng copy file mẫu vào public/templates/weekly-load-plan-template.xlsx.'
+      'Chưa tìm thấy file mẫu /templates/weekly-load-plan-template.xlsx.'
     );
   }
   const buffer = await res.arrayBuffer();
+  const zip = await JSZip.loadAsync(buffer);
 
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer);
-
-  const ws = wb.getWorksheet('Loading plan');
-  if (!ws) {
-    throw new Error('Không tìm thấy sheet "Loading plan" trong file mẫu.');
+  const sheetFile = zip.file('xl/worksheets/sheet1.xml');
+  if (!sheetFile) {
+    throw new Error('Không tìm thấy xl/worksheets/sheet1.xml trong file mẫu.');
   }
 
-  // Xóa dữ liệu cũ từ dòng 3 trở đi (giữ nguyên header dòng 1 & dòng 2)
-  const maxRow = ws.rowCount;
-  for (let r = 3; r <= maxRow; r++) {
-    const row = ws.getRow(r);
-    for (let c = 1; c <= 44; c++) {
-      row.getCell(c).value = null;
-    }
+  let xml = await sheetFile.async('string');
+
+  // Giữ nguyên phần đầu đến hết dòng 2 (header dòng 1 & 2)
+  const sheetDataStart = xml.indexOf('<sheetData');
+  const sheetDataEnd = xml.indexOf('</sheetData>');
+  if (sheetDataStart === -1 || sheetDataEnd === -1) {
+    throw new Error('Cấu trúc sheet1.xml không hợp lệ.');
   }
 
-  // Hàm phụ chuyển string date về Date object cho Excel
-  const toExcelDate = (val: unknown): Date | string | null => {
-    if (!val) return null;
-    const s = String(val).trim();
-    if (!s) return null;
-    const datePart = s.split(/[ T]/)[0];
-    const d = new Date(datePart);
-    if (!Number.isNaN(d.getTime())) return d;
-    return s;
-  };
+  const openTagEnd = xml.indexOf('>', sheetDataStart) + 1;
+  const innerData = xml.slice(openTagEnd, sheetDataEnd);
 
-  // Điền dữ liệu mới từ dòng 3 trở đi theo đúng cột của mẫu khách hàng
-  let currentRow = 3;
+  // Tìm vị trí kết thúc của row 2
+  const row2Match = innerData.match(/<row[^>]*\br="2"[^>]*>[\s\S]*?<\/row>/);
+  const headerRowsXml = row2Match
+    ? innerData.slice(0, (row2Match.index ?? 0) + row2Match[0].length)
+    : '';
+
+  // Xây dựng các dòng dữ liệu mới từ dòng 3 trở đi
+  const dataRowsXml: string[] = [];
+  let rIdx = 3;
+
   for (const r of rows) {
     const rAny = r as unknown as Record<string, any>;
-    const row = ws.getRow(currentRow);
+    const cells: string[] = [];
 
-    // D (4): SWED MONTH formula theo cột V (SWED Exgo)
-    row.getCell(4).value = {
-      formula: `IF(V${currentRow}="","",DATE(YEAR(V${currentRow}),MONTH(V${currentRow}),1))`,
-    };
-    row.getCell(4).numFmt = 'mmm-yy';
+    // D (4): công thức SWED MONTH theo cột V
+    cells.push(
+      `<c r="D${rIdx}"><f>IF(V${rIdx}="","",DATE(YEAR(V${rIdx}),MONTH(V${rIdx}),1))</f></c>`
+    );
 
-    row.getCell(5).value = rAny.final_destination_nxs ?? rAny.final_destination ?? '';
-    row.getCell(6).value = r.destination_country ?? '';
-    row.getCell(7).value = rAny.vendor_booking_no ?? '';
-    row.getCell(8).value = rAny.pts_status ?? '';
-    row.getCell(9).value = toExcelDate(rAny.pts_created_date);
-    row.getCell(10).value = rAny.nexus_booking ?? '';
-    row.getCell(11).value = rAny.forwarder_booking_no ?? '';
-    row.getCell(12).value = toExcelDate(rAny.fwd_booking_received_date);
-    row.getCell(13).value = rAny.forwarder_name ?? '';
-    row.getCell(14).value = r.shipment_status ?? '';
-    row.getCell(15).value = r.po_number ?? '';
-    row.getCell(16).value = r.factory_po_number ?? '';
-    row.getCell(17).value = r.style_description ?? '';
-    row.getCell(18).value = r.buyer_item_number ?? '';
-    row.getCell(19).value = r.color_description ?? '';
-    row.getCell(20).value = r.gender ?? '';
-    row.getCell(21).value = rAny.packing_plan_no ?? '';
-    row.getCell(22).value = toExcelDate(r.swed);
-    row.getCell(23).value = toExcelDate(rAny.est_cargo_ready_date ?? r.actual_ship_date);
-    row.getCell(24).value = r.shipment_method ?? '';
-    row.getCell(25).value = r.quantity_prs ?? 0;
-    row.getCell(26).value = rAny.ctns ?? 0;
-    row.getCell(27).value = rAny.nw_kgs ?? 0;
-    row.getCell(28).value = rAny.gw_kgs ?? 0;
-    row.getCell(29).value = rAny.cbm ?? 0;
-    row.getCell(30).value = rAny.equip_type ?? '';
-    row.getCell(31).value = rAny.fty_remark ?? '';
-    row.getCell(32).value = rAny.fty_equipment_remark ?? '';
-    row.getCell(33).value = toExcelDate(rAny.new_swed);
-    row.getCell(34).value = rAny.late_vb_reason ?? '';
+    cells.push(buildCellXml(5, rIdx, rAny.final_destination_nxs ?? rAny.final_destination ?? ''));
+    cells.push(buildCellXml(6, rIdx, r.destination_country ?? ''));
+    cells.push(buildCellXml(7, rIdx, rAny.vendor_booking_no ?? ''));
+    cells.push(buildCellXml(8, rIdx, rAny.pts_status ?? ''));
+    cells.push(buildCellXml(9, rIdx, rAny.pts_created_date, true));
+    cells.push(buildCellXml(10, rIdx, rAny.nexus_booking ?? ''));
+    cells.push(buildCellXml(11, rIdx, rAny.forwarder_booking_no ?? ''));
+    cells.push(buildCellXml(12, rIdx, rAny.fwd_booking_received_date, true));
+    cells.push(buildCellXml(13, rIdx, rAny.forwarder_name ?? ''));
+    cells.push(buildCellXml(14, rIdx, r.shipment_status ?? ''));
+    cells.push(buildCellXml(15, rIdx, r.po_number ?? ''));
+    cells.push(buildCellXml(16, rIdx, r.factory_po_number ?? ''));
+    cells.push(buildCellXml(17, rIdx, r.style_description ?? ''));
+    cells.push(buildCellXml(18, rIdx, r.buyer_item_number ?? ''));
+    cells.push(buildCellXml(19, rIdx, r.color_description ?? ''));
+    cells.push(buildCellXml(20, rIdx, r.gender ?? ''));
+    cells.push(buildCellXml(21, rIdx, rAny.packing_plan_no ?? ''));
+    cells.push(buildCellXml(22, rIdx, r.swed, true));
+    cells.push(buildCellXml(23, rIdx, rAny.est_cargo_ready_date ?? r.actual_ship_date, true));
+    cells.push(buildCellXml(24, rIdx, r.shipment_method ?? ''));
+    cells.push(buildCellXml(25, rIdx, Number(r.quantity_prs ?? 0)));
+    cells.push(buildCellXml(26, rIdx, Number(rAny.ctns ?? 0)));
+    cells.push(buildCellXml(27, rIdx, Number(rAny.nw_kgs ?? 0)));
+    cells.push(buildCellXml(28, rIdx, Number(rAny.gw_kgs ?? 0)));
+    cells.push(buildCellXml(29, rIdx, Number(rAny.cbm ?? 0)));
+    cells.push(buildCellXml(30, rIdx, rAny.equip_type ?? ''));
+    cells.push(buildCellXml(31, rIdx, rAny.fty_remark ?? ''));
+    cells.push(buildCellXml(32, rIdx, rAny.fty_equipment_remark ?? ''));
+    cells.push(buildCellXml(33, rIdx, rAny.new_swed, true));
+    cells.push(buildCellXml(34, rIdx, rAny.late_vb_reason ?? ''));
 
-    row.getCell(22).numFmt = 'yyyy/mm/dd';
-    row.getCell(23).numFmt = 'yyyy/mm/dd';
-    row.getCell(25).numFmt = '#,##0';
-    row.getCell(26).numFmt = '#,##0';
-    row.getCell(27).numFmt = '#,##0.00';
-    row.getCell(28).numFmt = '#,##0.00';
-    row.getCell(29).numFmt = '#,##0.000';
-
-    currentRow++;
+    dataRowsXml.push(`<row r="${rIdx}">${cells.filter(Boolean).join('')}</row>`);
+    rIdx++;
   }
 
-  const outBuffer = await wb.xlsx.writeBuffer();
-  const blob = new Blob([outBuffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  // Ghi lại sheet1.xml (chỉ đổi sheetData, giữ nguyên toàn bộ định dạng/table/pivot của file)
+  xml =
+    xml.slice(0, openTagEnd) +
+    headerRowsXml +
+    dataRowsXml.join('') +
+    xml.slice(sheetDataEnd);
+
+  zip.file('xl/worksheets/sheet1.xml', xml);
+
+  const outBlob = await zip.generateAsync({
+    type: 'blob',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
-  const url = URL.createObjectURL(blob);
+
+  const url = URL.createObjectURL(outBlob);
   const a = document.createElement('a');
   const tag = todayTag().replace(/-/g, '.');
   a.href = url;
