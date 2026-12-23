@@ -1294,14 +1294,16 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
 
   for (const r of onRows) {
     const rAny = r as unknown as Record<string, unknown>;
-    const exFtDate = String(
+    const rawExitFty = String(
+      r.exit_factory_datetime ||
       rAny.actual_ex_fty_date ||
       rAny.ex_fty_date ||
       rAny.exit_factory_date ||
       r.actual_ship_date ||
       r.swed ||
       ''
-    );
+    ).trim();
+    const exFtDate = rawExitFty.split(/[ T]/)[0] || rawExitFty;
 
     onTotalQty += r.quantity_prs ?? 0;
     const dRow = ws.addRow([
@@ -1382,7 +1384,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     { formula: `N${onTotRowNum}+N${aspTotRowNum}`, result: grandTotalQty },
     '',
   ]);
-  styleSummaryRow(totRow, 'FF00B0F0', 'FF0F172A');
+  styleSummaryRow(totRow, 'FF1E3A5F', 'FFFFFFFF');
 
   const startDataRow = onStartRow;
   const endDataRow = aspEndRow;
