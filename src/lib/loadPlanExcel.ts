@@ -1293,7 +1293,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   let onTotalQty = 0;
 
   for (const r of onRows) {
-    const rAny = r as unknown as Record<string, unknown>;
+    const rAny = r as unknown as Record<string, any>;
     const rawExitFty = String(
       r.exit_factory_datetime ||
       rAny.actual_ex_fty_date ||
@@ -1648,4 +1648,111 @@ export async function exportWeeklyLoadingPlan(rows: LoadPlanRow[]) {
 
   const tag = todayTag().replace(/-/g, '.');
   await triggerExcelDownload(wb, `03.Weekly loading plan_${tag}.xlsx`);
+}
+
+// ============================================================================
+// 03. WEEKLY LOAD PLAN (Template Injection - giữ nguyên Pivot, Notes, Source)
+// ============================================================================
+export async function exportWeeklyLoadPlan(rows: LoadPlanRow[]) {
+  const res = await fetch('/templates/weekly-load-plan-template.xlsx');
+  if (!res.ok) {
+    throw new Error(
+      'Chưa tìm thấy file mẫu /templates/weekly-load-plan-template.xlsx. Vui lòng copy file mẫu vào public/templates/weekly-load-plan-template.xlsx.'
+    );
+  }
+  const buffer = await res.arrayBuffer();
+
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+
+  const ws = wb.getWorksheet('Loading plan');
+  if (!ws) {
+    throw new Error('Không tìm thấy sheet "Loading plan" trong file mẫu.');
+  }
+
+  // Xóa dữ liệu cũ từ dòng 3 trở đi (giữ nguyên header dòng 1 & dòng 2)
+  const maxRow = ws.rowCount;
+  for (let r = 3; r <= maxRow; r++) {
+    const row = ws.getRow(r);
+    for (let c = 1; c <= 44; c++) {
+      row.getCell(c).value = null;
+    }
+  }
+
+  // Hàm phụ chuyển string date về Date object cho Excel
+  const toExcelDate = (val: unknown): Date | string | null => {
+    if (!val) return null;
+    const s = String(val).trim();
+    if (!s) return null;
+    const datePart = s.split(/[ T]/)[0];
+    const d = new Date(datePart);
+    if (!Number.isNaN(d.getTime())) return d;
+    return s;
+  };
+
+  // Điền dữ liệu mới từ dòng 3 trở đi theo đúng cột của mẫu khách hàng
+  let currentRow = 3;
+  for (const r of rows) {
+    const rAny = r as unknown as Record<string, any>;
+    const row = ws.getRow(currentRow);
+
+    // D (4): SWED MONTH formula theo cột V (SWED Exgo)
+    row.getCell(4).value = {
+      formula: `IF(V${currentRow}="","",DATE(YEAR(V${currentRow}),MONTH(V${currentRow}),1))`,
+    };
+    row.getCell(4).numFmt = 'mmm-yy';
+
+    row.getCell(5).value = rAny.final_destination_nxs ?? rAny.final_destination ?? '';
+    row.getCell(6).value = r.destination_country ?? '';
+    row.getCell(7).value = rAny.vendor_booking_no ?? '';
+    row.getCell(8).value = rAny.pts_status ?? '';
+    row.getCell(9).value = toExcelDate(rAny.pts_created_date);
+    row.getCell(10).value = rAny.nexus_booking ?? '';
+    row.getCell(11).value = rAny.forwarder_booking_no ?? '';
+    row.getCell(12).value = toExcelDate(rAny.fwd_booking_received_date);
+    row.getCell(13).value = rAny.forwarder_name ?? '';
+    row.getCell(14).value = r.shipment_status ?? '';
+    row.getCell(15).value = r.po_number ?? '';
+    row.getCell(16).value = r.factory_po_number ?? '';
+    row.getCell(17).value = r.style_description ?? '';
+    row.getCell(18).value = r.buyer_item_number ?? '';
+    row.getCell(19).value = r.color_description ?? '';
+    row.getCell(20).value = r.gender ?? '';
+    row.getCell(21).value = rAny.packing_plan_no ?? '';
+    row.getCell(22).value = toExcelDate(r.swed);
+    row.getCell(23).value = toExcelDate(rAny.est_cargo_ready_date ?? r.actual_ship_date);
+    row.getCell(24).value = r.shipment_method ?? '';
+    row.getCell(25).value = r.quantity_prs ?? 0;
+    row.getCell(26).value = rAny.ctns ?? 0;
+    row.getCell(27).value = rAny.nw_kgs ?? 0;
+    row.getCell(28).value = rAny.gw_kgs ?? 0;
+    row.getCell(29).value = rAny.cbm ?? 0;
+    row.getCell(30).value = rAny.equip_type ?? '';
+    row.getCell(31).value = rAny.fty_remark ?? '';
+    row.getCell(32).value = rAny.fty_equipment_remark ?? '';
+    row.getCell(33).value = toExcelDate(rAny.new_swed);
+    row.getCell(34).value = rAny.late_vb_reason ?? '';
+
+    row.getCell(22).numFmt = 'yyyy/mm/dd';
+    row.getCell(23).numFmt = 'yyyy/mm/dd';
+    row.getCell(25).numFmt = '#,##0';
+    row.getCell(26).numFmt = '#,##0';
+    row.getCell(27).numFmt = '#,##0.00';
+    row.getCell(28).numFmt = '#,##0.00';
+    row.getCell(29).numFmt = '#,##0.000';
+
+    currentRow++;
+  }
+
+  const outBuffer = await wb.xlsx.writeBuffer();
+  const blob = new Blob([outBuffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const tag = todayTag().replace(/-/g, '.');
+  a.href = url;
+  a.download = `WSV_Weekly loading plan_${tag}.xlsx`;
+  a.click();
+  URL.revokeObjectURL(url);
 }

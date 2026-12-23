@@ -19,6 +19,7 @@ import {
   formatDateTimeDisplay,
   exportFinalLoadPlan,
   exportShipmentReport,
+  exportWeeklyLoadPlan,
   exportShipmentSchedule,
   exportWeeklyLoadingPlan,
 } from '@/lib/loadPlanExcel';
@@ -1403,7 +1404,7 @@ const table = tableRef.current;
                 </button>
                 <button
                   type="button"
-                  onClick={() => { exportWeeklyLoadingPlan(filteredRows); setShowExportMenu(false); }}
+                  onClick={() => { exportWeeklyLoadPlan(filteredRows); setShowExportMenu(false); }}
                   className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-cyan-50 hover:text-cyan-700 font-medium"
                 >
                   03. Weekly loading plan
