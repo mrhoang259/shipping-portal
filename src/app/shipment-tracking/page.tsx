@@ -1340,7 +1340,12 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     >();
 
     for (const dn of savedDNs) {
-      if (dn.customer !== 'ASP') continue;
+      const dnCust = String(dn.customer || '').trim().toUpperCase();
+      if (trackingGroup === 'ASP') {
+        if (dnCust !== 'ASP') continue;
+      } else {
+        if (dnCust === 'ASP' || dnCust === 'ON') continue;
+      }
       for (const it of dn.items || []) {
         const key = String(it.fpo || '').trim().toUpperCase();
         if (!key) continue;
@@ -1388,7 +1393,20 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
         poUpper.includes('ASP') ||
         invUpper.includes('ASP') ||
         shippedByFpo.has(fpo);
-      if (trackingGroup === 'ASP' ? !isAsp : isAsp) continue;
+      const isOn =
+        buyer === 'ON' ||
+        buyer.includes('ON ') ||
+        buyer.includes(' ON') ||
+        rawBuyer === 'ON' ||
+        rawBuyer.includes('ON ') ||
+        rawBuyer.includes(' ON') ||
+        rawBuyer.includes('ON RUNNING') ||
+        rawBuyer.includes('ON AG');
+      if (trackingGroup === 'ASP') {
+        if (!isAsp) continue;
+      } else {
+        if (isAsp || isOn) continue;
+      }
 
       const existing = fpoMap.get(fpo);
       const q = getSSQty(r);
@@ -1619,7 +1637,12 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
 
     const delivSizesByFpo = new Map<string, Record<string, number>>();
     for (const dn of savedDNs) {
-      if (dn.customer !== 'ASP') continue;
+      const dnCust = String(dn.customer || '').trim().toUpperCase();
+      if (trackingGroup === 'ASP') {
+        if (dnCust !== 'ASP') continue;
+      } else {
+        if (dnCust === 'ASP' || dnCust === 'ON') continue;
+      }
       for (const it of dn.items || []) {
         const f = String(it.fpo || '').trim().toUpperCase();
         if (!f) continue;
@@ -1820,7 +1843,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
             {mode === 'tracking' ? (isVi ? 'Theo dõi giao hàng (Shipment Tracking)' : 'Shipment Tracking') : (isVi ? 'Phiếu giao hàng' : 'Delivery Note')}
           </h1>
           <p className="text-xs md:text-sm text-slate-500 mt-0.5">
-            {isVi ? 'Quản lý & theo dõi giao hàng cho khách hàng ON & ASP — Tổng SL đơn lấy từ Shipping Summary (SS)' : 'Manage & track deliveries for ON & ASP — Total order qty from Shipping Summary (SS)'}
+            {isVi ? 'Quản lý & theo dõi giao hàng cho khách hàng ON & ASP — Tổng SL đơn lấy từ Shipping Summary (SS)' : 'Manage & track deliveries for ASP & Other customer — Total order qty from Shipping Summary (SS)'}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -2652,7 +2675,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                   {filteredAspRows.length === 0 ? (
                     <tr>
                       <td colSpan={17} className="py-10 text-center text-slate-400">
-                        No matching ASP orders found.
+                        No matching {trackingGroup === 'ASP' ? 'ASP' : 'Other customer'} orders found.
                       </td>
                     </tr>
                   ) : (
