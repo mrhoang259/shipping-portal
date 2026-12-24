@@ -2112,13 +2112,24 @@ const table = tableRef.current;
                             gap: `${Math.max(6, Math.round(8 * Math.min(scaleFactor, 1.8)))}px`,
                           }}
                         >
-                          {sharedCols.map((c) => {
+                          {sharedCols.flatMap((c, idx) => {
+                            const prevGroup = idx > 0 ? getShipmentGroupRank(sharedCols[idx - 1]) : getShipmentGroupRank(c);
+                            const currGroup = getShipmentGroupRank(c);
+                            const groupBreak =
+                              idx > 0 && currGroup !== prevGroup ? (
+                                <div
+                                  key={`grp-brk-${currGroup}-${c.key}`}
+                                  style={{ gridColumn: '1 / -1' }}
+                                  className="h-1 border-t border-slate-200/80 my-1"
+                                />
+                              ) : null;
                             const isInvoiceLocked = c.key === 'invoice_number';
                             const rawVal =
                               firstRow[c.key] === null || firstRow[c.key] === undefined
                                 ? ''
                                 : String(firstRow[c.key]);
-                            return (
+                            return [
+                              groupBreak,
                               <div
                                 key={c.key}
                                 className={`border rounded px-2 py-1.5 flex flex-col justify-between min-w-0 ${
@@ -2171,8 +2182,7 @@ const table = tableRef.current;
                                   />
                                 )}
                               </div>
-                            );
-                          })}
+                            ]; })}
                         </div>
                       </div>
                     )}
