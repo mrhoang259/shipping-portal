@@ -102,7 +102,7 @@ export default function LoadPlanDeadlineAlert({ mode, liveLoadPlanRows }: Props)
       const [{ data: sumRows, error: sumErr }, { data: lpData, error: lpErr }] =
         await Promise.all([
           supabase.from('shipping_summary').select('*'),
-          liveLoadPlanRows !== undefined
+          liveLoadPlanRows !== undefined && liveLoadPlanRows.length > 0
             ? Promise.resolve({ data: { rows: liveLoadPlanRows }, error: null })
             : supabase
                 .from('load_plan_state')

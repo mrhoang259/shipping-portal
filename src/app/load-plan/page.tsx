@@ -139,7 +139,6 @@ const PO_SPECIFIC_KEYS = new Set<keyof LoadPlanRow>([
   'new_swed',
   'swed_month',
   'deadline_booking',
-  'vb_status_warning',
   'unit_price_usd',
   'total_fob_amount',
   'extra_cost_usd',
@@ -151,7 +150,7 @@ const PO_SPECIFIC_KEYS = new Set<keyof LoadPlanRow>([
 
 function recalcRow(r: LoadPlanRow): LoadPlanRow {
   const swedMonth = calcSwedMonth(r.swed);
-  const deadline = calcDeadlineBooking(r.swed);
+  const deadline = calcDeadlineBooking(r.swed, r.order_type);
   const vbWarn = calcVbWarning(deadline, r.vendor_booking_no);
   const qty = Number(r.quantity_prs) || 0;
   const price = Number(r.unit_price_usd) || 0;
@@ -602,10 +601,10 @@ export default function LoadPlanPage() {
       }
       if (searchText.trim()) {
         const tokens = searchText
-          .split(/[\r\n,;]+/)
+          .split(/[\s,;]+/)
           .map((t) => t.trim().toLowerCase())
           .filter(Boolean);
-        const vals = COLUMNS.filter((col) => !hiddenCols.includes(col.key)).map((col) => String((r as any)[col.key] ?? '').toLowerCase());
+        const vals = COLUMNS.map((col) => String((r as any)[col.key] ?? '').toLowerCase());
         const hit = tokens.some((q) => vals.some((v) => v.includes(q)));
         if (!hit) return false;
       }
@@ -689,10 +688,10 @@ export default function LoadPlanPage() {
       }
       if (searchText.trim()) {
         const tokens = searchText
-          .split(/[\r\n,;]+/)
+          .split(/[\s,;]+/)
           .map((t) => t.trim().toLowerCase())
           .filter(Boolean);
-        const vals = COLUMNS.filter((col) => !hiddenCols.includes(col.key)).map((col) => String((r as any)[col.key] ?? '').toLowerCase());
+        const vals = COLUMNS.map((col) => String((r as any)[col.key] ?? '').toLowerCase());
         const hit = tokens.some((q) => vals.some((v) => v.includes(q)));
         if (!hit) return false;
       }
@@ -734,18 +733,26 @@ export default function LoadPlanPage() {
     const normalized = incomingRows.map((r, i) =>
       recalcRow({ ...r, id: r.id || `${r.factory_po_number}-${i}` })
     );
+    const makeRowKey = (r: any) => {
+      const inv = String(r.invoice_number ?? '').trim().toUpperCase();
+      const po = String(r.po_number ?? '').trim().toUpperCase();
+      const fpo = String(r.factory_po_number ?? '').trim().toUpperCase();
+      if (!inv) return '';
+      return `${inv}|${po}|${fpo}`;
+    };
+
     setRows((prev: any[]) => {
-      const existingByInv = new Map<string, any>();
+      const existingByKey = new Map<string, any>();
       prev.forEach((r) => {
-        const inv = String(r.invoice_number ?? '').trim().toUpperCase();
-        if (inv) existingByInv.set(inv, r);
+        const key = makeRowKey(r);
+        if (key) existingByKey.set(key, r);
       });
       const existingUpdated: any[] = [];
       const brandNew: any[] = [];
       normalized.forEach((nr: any) => {
-        const inv = String(nr.invoice_number ?? '').trim().toUpperCase();
-        if (inv && existingByInv.has(inv)) {
-          const old = existingByInv.get(inv);
+        const key = makeRowKey(nr);
+        if (key && existingByKey.has(key)) {
+          const old = existingByKey.get(key);
           const merged: any = { ...old };
           const hasData = (v: any) => v !== undefined && v !== null && String(v).trim() !== '';
           Object.keys(nr).forEach((k) => {
@@ -763,13 +770,13 @@ export default function LoadPlanPage() {
           brandNew.push({ ...nr, isArchived: false });
         }
       });
-      // Giữ các invoice cũ đã từng xuất hiện (không có trong file mới) để không mất lịch sử lưu trữ
-      const incomingInvs = new Set(
-        normalized.map((nr: any) => String(nr.invoice_number ?? '').trim().toUpperCase()).filter(Boolean)
+      // Giữ các dòng PO cũ đã từng xuất hiện (không có trong file mới) để không mất lịch sử lưu trữ
+      const incomingKeys = new Set(
+        normalized.map((nr: any) => makeRowKey(nr)).filter(Boolean)
       );
       const retainedOld = prev.filter((r) => {
-        const inv = String(r.invoice_number ?? '').trim().toUpperCase();
-        return inv && !incomingInvs.has(inv);
+        const key = makeRowKey(r);
+        return key && !incomingKeys.has(key);
       });
       return [...retainedOld, ...existingUpdated, ...brandNew];
     });

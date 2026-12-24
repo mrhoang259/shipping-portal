@@ -165,9 +165,18 @@ export function calcSwedMonth(swed: string | null | undefined): string | null {
   return `${m}.${y}`;
 }
 
-export function calcDeadlineBooking(swed: string | null | undefined): string | null {
+export function calcDeadlineBooking(
+  swed: string | null | undefined,
+  orderType?: string | null | undefined
+): string | null {
   if (!swed || !/^\d{4}-\d{2}-\d{2}$/.test(swed)) return null;
   const [y, m, d] = swed.split('-').map(Number);
+  const type = String(orderType ?? '').trim().toUpperCase();
+  if (type === 'DIST') {
+    const prevYear = m === 1 ? y - 1 : y;
+    const prevMonth = m === 1 ? 12 : m - 1;
+    return `${prevYear}-${String(prevMonth).padStart(2, '0')}-25`;
+  }
   const dt = new Date(Date.UTC(y, m - 1, d));
   dt.setUTCDate(dt.getUTCDate() - 15);
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
@@ -181,8 +190,7 @@ export function calcVbWarning(deadline: string | null | undefined, ptsNo: string
   const [y, m, d] = deadline.split('-').map(Number);
   const diffDays = Math.floor((Date.UTC(y, m - 1, d) - todayUtc) / 86400000);
   if (diffDays < 0) return 'OVERDUE';
-  if (diffDays <= 2) return 'URGENT';
-  if (diffDays <= 5) return 'WARNING';
+  if (diffDays <= 3) return 'URGENT';
   return 'ON TRACK';
 }
 
