@@ -379,6 +379,9 @@ export default function ShippingSummaryPage() {
 
   const [editingCell, setEditingCell] = useState<{ fpo: string; colIdx: number } | null>(null);
 
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
+  const [bulkEditField, setBulkEditField] = useState('ship_window_end_date');
+  const [bulkEditValue, setBulkEditValue] = useState('');
   const [reasonModal, setReasonModal] = useState<{ action: 'cancel' | 'delete' } | null>(null);
   const [reasonText, setReasonText] = useState('');
 
@@ -760,6 +763,34 @@ export default function ShippingSummaryPage() {
       .filter(Boolean);
     setPastedPoList(Array.from(new Set(tokens)));
     setShowPasteModal(false);
+  };
+
+  const handleBulkEdit = async () => {
+    if (checkedPOs.size === 0) return;
+    setProcessingPOs(true);
+    try {
+      const fpos = Array.from(checkedPOs);
+      const payload: Record<string, any> = { [bulkEditField]: bulkEditValue.trim() || null };
+      const { error } = await supabase
+        .from('shipping_summary')
+        .update(payload)
+        .in('factory_po_number', fpos);
+      if (error) throw error;
+      setRecords((prev: any[]) =>
+        prev.map((r) =>
+          checkedPOs.has(String(r.factory_po_number ?? ''))
+            ? { ...r, [bulkEditField]: payload[bulkEditField] }
+            : r
+        )
+      );
+      setStatusMsg({ type: 'ok', text: 'Đã cập nhật ' + bulkEditField + ' cho ' + fpos.length + ' dòng!' });
+      setBulkEditOpen(false);
+      setBulkEditValue('');
+    } catch (err: any) {
+      setStatusMsg({ type: 'err', text: 'Lỗi Bulk Edit: ' + (err?.message || String(err)) });
+    } finally {
+      setProcessingPOs(false);
+    }
   };
 
   const moveSelectedPOs = async (target: 'shipped' | 'summary') => {
@@ -1898,6 +1929,14 @@ export default function ShippingSummaryPage() {
                 </button>
               )}
 
+              <button
+                disabled={processingPOs}
+                onClick={() => setBulkEditOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
+              >
+                Bulk Edit ({checkedPOs.size})
+              </button>
+
               {activeTab !== 'cancelled' && (
                 <button
                   disabled={processingPOs}
@@ -1926,6 +1965,76 @@ export default function ShippingSummaryPage() {
             </div>
           )}
         </div>
+
+        {/* Bulk Edit Modal */}
+        {bulkEditOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-md border border-slate-200">
+              <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+                <h3 className="text-base font-bold text-slate-900">
+                  Bulk Edit ({checkedPOs.size} dòng đã chọn)
+                </h3>
+                <button
+                  onClick={() => setBulkEditOpen(false)}
+                  className="text-slate-400 hover:text-slate-600 text-lg leading-none"
+                >
+                  ×
+                </button>
+              </div>
+              <div className="p-4 space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Chọn cột cần cập nhật
+                  </label>
+                  <select
+                    value={bulkEditField}
+                    onChange={(e) => setBulkEditField(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="ship_window_end_date">Ship Window End Date (SWED)</option>
+                    <option value="swed_month">SWED month</option>
+                    <option value="cargo_ready_date">Cargo ready date (CRD)</option>
+                    <option value="invoice_date">Invoice date</option>
+                    <option value="invoice_number">Invoice number</option>
+                    <option value="actual_ship_date">Actual Ship Date</option>
+                    <option value="shipment_method">Shipment method</option>
+                    <option value="warehouse_code">Warehouse Code</option>
+                    <option value="order_type">Order Type</option>
+                    <option value="payment_status">Payment status</option>
+                    <option value="remark">Remark</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Giá trị mới
+                  </label>
+                  <input
+                    type={['ship_window_end_date', 'cargo_ready_date', 'invoice_date', 'actual_ship_date'].includes(bulkEditField) ? 'date' : 'text'}
+                    value={bulkEditValue}
+                    onChange={(e) => setBulkEditValue(e.target.value)}
+                    placeholder="Nhập giá trị mới (để trống nếu muốn xóa trắng)"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+              <div className="p-4 border-t border-slate-200 flex justify-end gap-2">
+                <button
+                  onClick={() => setBulkEditOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  disabled={processingPOs}
+                  onClick={handleBulkEdit}
+                  className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  Áp dụng cho {checkedPOs.size} dòng
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Status Toast */}
         {statusMsg && (
@@ -2475,6 +2584,36 @@ export default function ShippingSummaryPage() {
                       <span className="text-xs text-slate-600 italic">{item.note}</span>
                     )}
                   </div>
+                  {item.status !== 'same' && (() => {
+                    const inc: any = item.incoming || {};
+                    const existing: any = records.find((r: any) => String(r.factory_po_number ?? '').trim() === String(item.factory_po_number ?? '').trim()) || {};
+                    const changedLabels = new Set((item.changes || []).map((c: any) => String(c.label ?? '').trim().toLowerCase()));
+                    const isChanged = (keys: string[]) => keys.some((k) => {
+                      for (const lbl of changedLabels) {
+                        if (lbl.includes(k)) return true;
+                      }
+                      return false;
+                    });
+                    const infoParts: string[] = [];
+                    const poVal = inc.customer_po_number ?? existing.customer_po_number;
+                    const itemVal = inc.buyer_item_number ?? existing.buyer_item_number;
+                    const whVal = inc.warehouse_code ?? existing.warehouse_code;
+                    const modeVal = inc.shipment_method ?? existing.shipment_method;
+                    const qtyVal = inc.quantity_prs ?? existing.quantity_prs;
+
+                    if (poVal && !isChanged(['customer po', 'po number', 'po #'])) infoParts.push('PO: ' + poVal);
+                    if (itemVal && !isChanged(['buyer item', 'item'])) infoParts.push('Item: ' + itemVal);
+                    if (whVal && !isChanged(['warehouse', 'wh'])) infoParts.push('WH: ' + whVal);
+                    if (modeVal && !isChanged(['mode', 'shipment method', 'ship method'])) infoParts.push('Mode: ' + modeVal);
+                    if (qtyVal !== undefined && qtyVal !== null && qtyVal !== '' && !isChanged(['quantity', 'qty'])) infoParts.push('Qty: ' + qtyVal);
+
+                    if (infoParts.length === 0) return null;
+                    return (
+                      <div className="mt-1 ml-6 text-xs text-slate-600 font-medium">
+                        {infoParts.join(' | ')}
+                      </div>
+                    );
+                  })()}
                   {item.changes.length > 0 && (
                     <ul className="mt-2 ml-6 space-y-0.5 text-xs text-slate-700 list-disc">
                       {item.changes.map((c, i) => (
