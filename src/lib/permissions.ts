@@ -2,6 +2,7 @@
   | 'view'
   | 'create'
   | 'edit'
+  | 'bulk_edit'
   | 'archive'
   | 'delete'
   | 'lock'
@@ -95,6 +96,7 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       'sync_shipped',
       'load_packing_data',
       'edit',
+      'bulk_edit',
       'move_status',
       'delete',
       'export_excel',
@@ -107,6 +109,7 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       { key: 'sync_shipped', label: 'Sync Shipped' },
       { key: 'load_packing_data', label: 'Load Packing Data' },
       { key: 'edit', label: 'Sửa ô trực tiếp & Lưu popup PO' },
+      { key: 'bulk_edit', label: 'Bulk Edit (sửa hàng loạt)' },
       { key: 'move_status', label: 'Chuyển trạng thái (Shipped / Summary / Cancelled)' },
       { key: 'delete', label: 'Xóa dòng' },
       { key: 'export_excel', label: 'Export Excel (.xlsx)' },
@@ -120,6 +123,7 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       'view',
       'create',
       'edit',
+      'bulk_edit',
       'sync_eir_truck_seal',
       'archive',
       'delete',
@@ -132,8 +136,9 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       { key: 'view', label: 'Xem bảng & lọc / tìm kiếm' },
       { key: 'create', label: 'Import Final Load Plan (.xlsx)' },
       { key: 'edit', label: 'Sửa ô & Copy thông tin Shipment cho các PO' },
+      { key: 'bulk_edit', label: 'Bulk Edit đồng loạt (69 cột)' },
       { key: 'sync_eir_truck_seal', label: 'Đồng bộ & sửa Cont/Truck no., Seal no. từ EIR' },
-      { key: 'archive', label: 'Chuyển vào lưu trữ / Khôi phục' },
+      { key: 'archive', label: 'Lưu trữ / Khôi phục' },
       { key: 'delete', label: 'Xóa dòng' },
       { key: 'export_final', label: 'Xuất Final Load Plan (.xlsx)' },
       { key: 'export_shipment_report', label: 'Xuất 01. Shipment report' },
@@ -252,6 +257,7 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   view: 'Xem',
   create: 'Tạo mới',
   edit: 'Sửa',
+  bulk_edit: 'Bulk Edit (sửa hàng loạt)',
   archive: 'Lưu trữ / Khôi phục',
   delete: 'Xóa',
   lock: 'Khóa / Mở',

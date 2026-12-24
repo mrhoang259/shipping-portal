@@ -1592,13 +1592,15 @@ const table = tableRef.current;
             {viewMode === 'active' ? (
               hasPermission('load_plan', 'archive') ? (
                 <div className="inline-flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setBulkEditOpen(true)}
-                    className="px-3 py-1.5 text-xs font-normal rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
-                  >
-                    Bulk Edit ({selectedIds.length} dòng)
-                  </button>
+                  {hasPermission('load_plan', 'bulk_edit') && (
+                    <button
+                      type="button"
+                      onClick={() => setBulkEditOpen(true)}
+                      className="px-3 py-1.5 text-xs font-normal rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+                    >
+                      Bulk Edit ({selectedIds.length} dòng)
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1626,7 +1628,7 @@ const table = tableRef.current;
         )}
       </div>
 
-            {bulkEditOpen && (
+            {bulkEditOpen && hasPermission('load_plan', 'bulk_edit') && (
               <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4">
                 <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl border border-slate-200">
                   <div className="flex items-center justify-between mb-3">
