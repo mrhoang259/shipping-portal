@@ -54,7 +54,7 @@ const COLUMNS: ColumnDef[] = [
   { key: 'forwarder_booking_no', label: 'Forwarder booking#', group: 'invoice', align: 'center', editable: true },
   { key: 'fwd_booking_received_date', label: 'FWD booking received date', group: 'invoice', align: 'center', editable: true, type: 'date' },
   { key: 'forwarder_bl_no', label: 'Forwarder B/L#', group: 'invoice', align: 'center', editable: true },
-  { key: 'cutoff_time', label: "Cut off time (LSP's booking)", group: 'invoice', align: 'center', editable: true, type: 'datetime' },
+  { key: 'cutoff_time', label: "Cut off time (LSP's booking)", group: 'invoice', align: 'center', editable: true, type: 'date' },
   { key: 'shipment_status', label: 'Shipment status', group: 'invoice', align: 'center', editable: true },
   { key: 'nexus_pl_no', label: 'Nexus packing list no.', group: 'invoice', align: 'center', editable: true },
   { key: 'nexus_docs_upload', label: 'Nexus docs upload', group: 'invoice', align: 'center', editable: true },
