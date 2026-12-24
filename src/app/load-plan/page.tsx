@@ -775,6 +775,14 @@ export default function LoadPlanPage() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (rows.length > 0) {
+      const shouldExport = window.confirm(
+        'Bạn có muốn xuất report Load Plan hiện tại để sao lưu trước khi import file mới không?\n\n- OK (Confirm): Xuất report Load Plan rồi tiếp tục import.\n- Cancel: Bỏ qua xuất report và import trực tiếp.'
+      );
+      if (shouldExport) {
+        exportFinalLoadPlan(rows);
+      }
+    }
     try {
       const parsed = await parseFinalLoadPlanWithSchema(file, baselineHeaders);
       if (baselineHeaders && parsed.schemaCheck.hasChanges) {
