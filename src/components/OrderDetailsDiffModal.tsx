@@ -46,6 +46,7 @@ interface UnmatchedItem {
   newPrice: number | null;
   newDest: string;
   multiPriceWarning: boolean;
+  reason: string;
 }
 
 interface OrderDetailsDiffModalProps {
@@ -125,8 +126,17 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
         if (fd && !g.dests.includes(fd)) g.dests.push(fd);
       }
 
-      // 2. Tạo index của dữ liệu hiện tại theo Full Key 5 thành phần
+      // 2. Tạo index của dữ liệu hiện tại theo Full Key 5 thành phần + index theo PO #
       const sysByKey = new Map<string, SummaryRecordLite>();
+      const sysByPo = new Map<string, SummaryRecordLite[]>();
+      for (const r of records) {
+        const poNorm = normText(r.customer_po_number);
+        if (poNorm) {
+          const list = sysByPo.get(poNorm) ?? [];
+          list.push(r);
+          sysByPo.set(poNorm, list);
+        }
+      }
       for (const r of records) {
         const k = makeKey(
           r.customer_po_number,
@@ -153,6 +163,26 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
 
         const matched = sysByKey.get(fullKey);
         if (!matched) {
+          const samePoRows = sysByPo.get(normText(g.customerPo)) ?? [];
+          let reason = 'Chưa có PO này';
+          if (samePoRows.length > 0) {
+            const sameItem = samePoRows.filter((r) => normText(r.buyer_item_number) === normText(g.buyerItem));
+            if (sameItem.length === 0) {
+              reason = `Lệch Item (HT: ${[...new Set(samePoRows.map((r) => r.buyer_item_number))].join(', ')})`;
+            } else {
+              const sameWh = sameItem.filter((r) => normText(r.warehouse_code) === normText(g.warehouse));
+              if (sameWh.length === 0) {
+                reason = `Lệch WH (HT: ${[...new Set(sameItem.map((r) => r.warehouse_code))].join(', ')})`;
+              } else {
+                const sameMode = sameWh.filter((r) => normText(r.shipment_method) === normText(g.shipmentMethod));
+                if (sameMode.length === 0) {
+                  reason = `Lệch Mode (HT: ${[...new Set(sameWh.map((r) => r.shipment_method))].join(', ')})`;
+                } else {
+                  reason = `Lệch Qty (HT: ${sameMode.map((r) => Number(r.quantity_prs ?? 0)).join(', ')})`;
+                }
+              }
+            }
+          }
           nextUnmatched.push({
             key: fullKey,
             customerPo: g.customerPo,
@@ -163,6 +193,7 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
             newPrice,
             newDest,
             multiPriceWarning,
+            reason,
           });
           continue;
         }
@@ -173,10 +204,10 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
             : null;
         const oldDest = String(matched.final_destination_nxs ?? '').trim();
 
-        const priceChanged = !multiPriceWarning && newPrice !== oldPrice;
+        const normalizedNewPrice = newPrice ?? 0; const normalizedOldPrice = oldPrice ?? 0; const priceChanged = !multiPriceWarning && normalizedNewPrice !== normalizedOldPrice;
         const destChanged = Boolean(newDest) && newDest !== oldDest;
 
-        if (priceChanged || destChanged || multiPriceWarning || emptyPriceWarning) {
+        if (priceChanged || destChanged || multiPriceWarning) {
           nextDiffs.push({
             key: fullKey,
             factoryPo: matched.factory_po_number,
@@ -427,6 +458,7 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
                         <th className="p-2 border text-right">Total Qty</th>
                         <th className="p-2 border text-right">Confirmed Price</th>
                         <th className="p-2 border">Final Destination</th>
+                        <th className="p-2 border">Lý do không khớp</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -439,6 +471,7 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
                           <td className="p-2 border text-right">{u.qty.toLocaleString()}</td>
                           <td className="p-2 border text-right">{u.newPrice ?? '—'}</td>
                           <td className="p-2 border">{u.newDest || '—'}</td>
+                          <td className="p-2 border text-amber-800 font-medium whitespace-nowrap">{u.reason}</td>
                         </tr>
                       ))}
                     </tbody>
