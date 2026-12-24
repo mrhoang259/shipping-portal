@@ -2,6 +2,7 @@
 
 import { verifyAndConsumeSeals } from '@/lib/sealVerification';
 import { useAuth } from '@/components/AuthProvider';
+import LoadPlanDeadlineAlert from '@/components/LoadPlanDeadlineAlert';
 import { useLanguage } from '@/components/LanguageProvider';
 import DateTime24Picker from '@/components/DateTime24Picker';
 import { supabase } from '@/lib/supabase';
@@ -1535,6 +1536,7 @@ const table = tableRef.current;
             Lưu trữ ({archivedCount})
           </button>
         </div>
+        <LoadPlanDeadlineAlert mode="banner" />
 
         {selectedIds.length > 0 && (
           <div className="flex items-center gap-2">

@@ -18,6 +18,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
+import LoadPlanDeadlineAlert from '@/components/LoadPlanDeadlineAlert';
 import { useLanguage } from '@/components/LanguageProvider';
 import type { ModuleKey } from '@/lib/permissions';
 
@@ -176,6 +177,7 @@ export default function Sidebar() {
       <aside className="hidden md:flex w-64 shrink-0 bg-slate-900 text-slate-100 flex-col min-h-screen border-r border-slate-800 sticky top-0 h-screen">
         {renderMenuContent(false)}
       </aside>
+      <LoadPlanDeadlineAlert mode="popup" />
     </>
   );
 }
