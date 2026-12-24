@@ -509,7 +509,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
         supabase.from('delivery_note_items').select('*'),
       ]);
 
-      setSsRows(ssRes.data || []);
+      setSsRows((ssRes.data || []).filter((r: any) => String(r?.old_swed ?? '').trim().toLowerCase() !== 'cancelled'));
       setLoadPlanRows(Array.isArray(lpRes.data?.rows) ? lpRes.data.rows : []);
       setPackingLists(plRes.data || []);
 
@@ -1999,11 +1999,18 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     const totalOrder = aspTrackingRows.reduce((a, b) => a + b.ss_qty, 0);
     const totalShipped = aspTrackingRows.reduce((a, b) => a + b.shipped_qty, 0);
     const totalRemaining = totalOrder - totalShipped;
+    const isSampleRow = (r: { po_category?: string }) =>
+      String(r.po_category ?? '').trim().toLowerCase().includes('sample');
+    const sampleRows = aspTrackingRows.filter(isSampleRow);
+    const bulkRows = aspTrackingRows.filter((r) => !isSampleRow(r));
+    const bulkOrder = bulkRows.reduce((a, b) => a + b.ss_qty, 0);
+    const bulkShipped = bulkRows.reduce((a, b) => a + b.shipped_qty, 0);
+    const sampleOrder = sampleRows.reduce((a, b) => a + b.ss_qty, 0);
+    const sampleShipped = sampleRows.reduce((a, b) => a + b.shipped_qty, 0);
+    const bulkCount = bulkRows.length;
+    const sampleCount = sampleRows.length;
     const pct = totalOrder > 0 ? ((totalShipped / totalOrder) * 100).toFixed(1) : '0.0';
-    return {
-      totalOrder,
-      totalShipped,
-      totalRemaining,
+    return { totalOrder, totalShipped, totalRemaining, bulkOrder, bulkShipped, sampleOrder, sampleShipped, bulkCount, sampleCount,
       pct,
       countAll: aspTrackingRows.length,
       countPartial: aspTrackingRows.filter((x) => x.status === 'partial').length,
@@ -2789,7 +2796,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
           </div>
 
           {/* KPI Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-start gap-3">
               <div className="p-2.5 rounded-lg bg-slate-100 text-slate-700">
                 <Package className="w-5 h-5" />
@@ -2800,6 +2807,25 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                   {aspKpi.totalOrder.toLocaleString()} <span className="text-sm font-medium text-slate-500">PRS</span>
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5">{aspKpi.countAll} FPO khách hàng {activeGroupLabel}</div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-start gap-3 shadow-xs">
+              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 text-xs font-bold">
+                B/S
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-medium text-slate-500">Bulk / Sample</div>
+                <div className="text-sm font-bold text-slate-900 mt-1 space-y-0.5">
+                  <div>
+                    Bulk: <span className="text-indigo-700">{aspKpi.bulkOrder.toLocaleString()}</span>{' '}
+                    <span className="text-[11px] font-normal text-slate-500">PRS ({aspKpi.bulkCount} FPO)</span>
+                  </div>
+                  <div>
+                    Sample: <span className="text-amber-600">{aspKpi.sampleOrder.toLocaleString()}</span>{' '}
+                    <span className="text-[11px] font-normal text-slate-500">PRS ({aspKpi.sampleCount} FPO)</span>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -2815,7 +2841,9 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                     {aspKpi.pct}%
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">Cộng dồn từ các Delivery Note {activeGroupLabel}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  Bulk: <span className="font-semibold text-emerald-700">{aspKpi.bulkShipped.toLocaleString()}</span> · Sample: <span className="font-semibold text-emerald-700">{aspKpi.sampleShipped.toLocaleString()}</span>
+                </div>
               </div>
             </div>
 
@@ -2832,6 +2860,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 <div className="text-[11px] text-slate-400 mt-0.5">Tổng SL (SS) − Đã xuất</div>
               </div>
             </div>
+
           </div>
 
           {/* Filter Bar */}

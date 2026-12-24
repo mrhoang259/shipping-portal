@@ -205,6 +205,21 @@ export default function LoadPlanPage() {
   const canEditColumn = (colKey: keyof LoadPlanRow) =>
     canEditAll || (canSyncTruckSeal && (colKey === 'container_no' || colKey === 'seal_no'));
   const [rows, setRows] = useState<LoadPlanRow[]>([]);
+
+  const handleBulkEdit = () => {
+    if (selectedIds.length === 0) return;
+    const idSet = new Set(selectedIds);
+    const val = bulkEditValue.trim();
+    setRows((prev) =>
+      prev.map((r: any) => {
+        if (!idSet.has(r.id)) return r;
+        const updated = { ...r, [bulkEditField]: val };
+        return typeof recalcRow === 'function' ? recalcRow(updated) : updated;
+      })
+    );
+    setBulkEditOpen(false);
+    setBulkEditValue('');
+  };
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
   const [exitDayTab, setExitDayTab] = useState<'ALL' | 'D-1' | 'D0' | 'D1' | 'D2'>('ALL');
@@ -288,6 +303,9 @@ export default function LoadPlanPage() {
   }, [rows]);
   const [viewMode, setViewMode] = useState<'active' | 'archived'>('active');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
+  const [bulkEditField, setBulkEditField] = useState('swed_month');
+  const [bulkEditValue, setBulkEditValue] = useState('');
   const [archiveModalOpen, setArchiveModalOpen] = useState(false);
   const [archiveReason, setArchiveReason] = useState('Shipment completed');
 
@@ -1573,16 +1591,25 @@ const table = tableRef.current;
           <div className="flex items-center gap-2">
             {viewMode === 'active' ? (
               hasPermission('load_plan', 'archive') ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setArchiveReason('Shipment completed');
-                    setArchiveModalOpen(true);
-                  }}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600"
-                >
-                  Chuyển vào lưu trữ ({selectedIds.length} dòng)
-                </button>
+                <div className="inline-flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBulkEditOpen(true)}
+                    className="px-3 py-1.5 text-xs font-normal rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+                  >
+                    Bulk Edit ({selectedIds.length} dòng)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setArchiveReason('Shipment completed');
+                      setArchiveModalOpen(true);
+                    }}
+                    className="px-3 py-1.5 text-xs font-normal rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600"
+                  >
+                    Lưu trữ ({selectedIds.length} dòng)
+                  </button>
+                </div>
               ) : null
             ) : (
               hasPermission('load_plan', 'archive') ? (
@@ -1598,6 +1625,71 @@ const table = tableRef.current;
           </div>
         )}
       </div>
+
+            {bulkEditOpen && (
+              <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4">
+                <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl border border-slate-200">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Bulk Edit ({selectedIds.length} dòng đã chọn)
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setBulkEditOpen(false)}
+                      className="text-slate-400 hover:text-slate-600 text-lg leading-none"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Chọn cột cần cập nhật
+                      </label>
+                      <select
+                        value={bulkEditField}
+                        onChange={(e) => setBulkEditField(e.target.value)}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      >
+                        {COLUMNS.map((col) => (
+                          <option key={col.key} value={col.key}>
+                            {col.label} ({col.key})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Giá trị mới
+                      </label>
+                      <input
+                        type="text"
+                        value={bulkEditValue}
+                        onChange={(e) => setBulkEditValue(e.target.value)}
+                        placeholder="Nhập giá trị mới (để trống nếu muốn xóa trắng)"
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                  </div>
+                  <div className="mt-4 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBulkEditOpen(false)}
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs hover:bg-slate-50"
+                    >
+                      Hủy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleBulkEdit}
+                      className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+                    >
+                      Áp dụng cho {selectedIds.length} dòng
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {archiveModalOpen && hasPermission('load_plan', 'archive') && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4">
