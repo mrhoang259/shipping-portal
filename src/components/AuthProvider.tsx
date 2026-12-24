@@ -22,6 +22,20 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const LAST_ACTIVE_KEY = 'wsv_last_active_at';
+const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 phut
+
+function clearPopupFlags() {
+  try {
+    Object.keys(sessionStorage).forEach((k) => {
+      if (k.startsWith('wsv_lp_deadline_popup_shown')) {
+        sessionStorage.removeItem(k);
+      }
+    });
+  } catch {
+    // ignore
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -50,9 +64,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(async ({ data }) => {
       if (!mounted) return;
-      const uid = data.session?.user?.id ?? null;
+      const session = data.session;
+      if (session?.user?.id) {
+        const lastRaw = localStorage.getItem(LAST_ACTIVE_KEY);
+        const last = lastRaw ? Number(lastRaw) : 0;
+        if (last > 0 && Date.now() - last > IDLE_TIMEOUT_MS) {
+          localStorage.removeItem(LAST_ACTIVE_KEY);
+          clearPopupFlags();
+          await supabase.auth.signOut();
+          if (!mounted) return;
+          setUserId(null);
+          setProfile(null);
+          loadUserData(null);
+          return;
+        }
+        localStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
+      }
+      const uid = session?.user?.id ?? null;
       setUserId(uid);
       loadUserData(uid);
     });
@@ -93,7 +123,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await loadUserData(userId);
   }, [loadUserData, userId]);
 
+  // Cap nhat thoi diem hoat dong cuoi cung khi nguoi dung thao tac hoac truoc khi tat tab
+  useEffect(() => {
+    if (!userId) return;
+    let lastWrite = 0;
+    const touch = (force = false) => {
+      const now = Date.now();
+      if (force || now - lastWrite > 15000) {
+        lastWrite = now;
+        try {
+          localStorage.setItem(LAST_ACTIVE_KEY, String(now));
+        } catch {
+          // ignore
+        }
+      }
+    };
+    const onEvent = () => touch(false);
+    const onUnload = () => touch(true);
+
+    touch(true);
+    window.addEventListener('pointerdown', onEvent, { passive: true });
+    window.addEventListener('keydown', onEvent, { passive: true });
+    window.addEventListener('scroll', onEvent, { passive: true });
+    window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', onUnload);
+
+    return () => {
+      window.removeEventListener('pointerdown', onEvent);
+      window.removeEventListener('keydown', onEvent);
+      window.removeEventListener('scroll', onEvent);
+      window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pagehide', onUnload);
+    };
+  }, [userId]);
+
   const signOut = useCallback(async () => {
+    try {
+      localStorage.removeItem(LAST_ACTIVE_KEY);
+    } catch {
+      // ignore
+    }
+    clearPopupFlags();
     await supabase.auth.signOut();
     setUserId(null);
     setProfile(null);
