@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback , useRef} from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, X, ExternalLink, Clock } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -96,12 +96,16 @@ export default function LoadPlanDeadlineAlert({ mode, liveLoadPlanRows }: Props)
     hasPermission('load_plan', 'edit') ||
     hasPermission('load_plan', 'delete');
 
+  const cachedSumRowsRef = useRef<Record<string, unknown>[] | null>(null);
+
   const checkDeadlines = useCallback(async () => {
     if (!profile || !canManageLoadPlan) return;
     try {
       const [{ data: sumRows, error: sumErr }, { data: lpData, error: lpErr }] =
         await Promise.all([
-          supabase.from('shipping_summary').select('*'),
+          cachedSumRowsRef.current
+            ? Promise.resolve({ data: cachedSumRowsRef.current, error: null })
+            : supabase.from('shipping_summary').select('*'),
           liveLoadPlanRows !== undefined && liveLoadPlanRows.length > 0
             ? Promise.resolve({ data: { rows: liveLoadPlanRows }, error: null })
             : supabase
@@ -112,6 +116,9 @@ export default function LoadPlanDeadlineAlert({ mode, liveLoadPlanRows }: Props)
         ]);
 
       if (sumErr || lpErr || !sumRows) return;
+      if (!cachedSumRowsRef.current) {
+        cachedSumRowsRef.current = sumRows as Record<string, unknown>[];
+      }
 
       const lpRows = Array.isArray(lpData?.rows)
         ? (lpData.rows as Record<string, unknown>[])
