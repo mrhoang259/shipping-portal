@@ -365,7 +365,7 @@ export default function ShippingSummaryPage() {
   const [activeTab, setActiveTab] = useState<'summary' | 'shipped' | 'cancelled'>('summary');
   const [search, setSearch] = useState('');
   const [hideInvoice, setHideInvoice] = useState(false);
-  const [hideSizes, setHideSizes] = useState(false);
+  const [hideSizes, setHideSizes] = useState(true);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [showPasteModal, setShowPasteModal] = useState(false);
@@ -679,16 +679,17 @@ export default function ShippingSummaryPage() {
       }
 
       if (q) {
-        const hit =
-          r.factory_po_number.toLowerCase().includes(q) ||
-          (r.customer_po_number || '').toLowerCase().includes(q) ||
-          (r.invoice_number || '').toLowerCase().includes(q) ||
-          (r.destination_country || '').toLowerCase().includes(q) ||
-          (r.buyer_name || '').toLowerCase().includes(q) ||
-          (r.buyer_item_number || '').toLowerCase().includes(q) ||
-          (r.style_description || '').toLowerCase().includes(q) ||
-          (r.color_description || '').toLowerCase().includes(q) ||
-          (r.remark || '').toLowerCase().includes(q);
+        const tokens = q.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean);
+        const rowValues = Object.values(r).flatMap((val) => {
+          if (val === null || val === undefined) return [];
+          if (typeof val === 'object') {
+            return Object.values(val as Record<string, unknown>).map((sub) =>
+              String(sub ?? '').toLowerCase()
+            );
+          }
+          return [String(val).toLowerCase()];
+        });
+        const hit = tokens.some((tok) => rowValues.some((v) => v.includes(tok)));
         if (!hit) return false;
       }
       for (const [colIdxStr, allowedArr] of activeEntries) {
@@ -1910,20 +1911,6 @@ export default function ShippingSummaryPage() {
               />
             </div>
 
-            <button
-              onClick={() => {
-                setPasteText(pastedPoList.join('\n'));
-                setShowPasteModal(true);
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-sm font-medium transition ${
-                pastedPoList.length > 0
-                  ? 'bg-indigo-600 text-white border-indigo-600 hover:bg-indigo-700'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              <ClipboardPaste className="w-4 h-4" />
-              {pastedPoList.length > 0 ? `Filtered: ${pastedPoList.length} POs` : 'Paste PO list'}
-            </button>
 
             {(activeFilterCount > 0 || search.trim() !== '') && (
               <button
