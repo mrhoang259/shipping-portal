@@ -78,10 +78,11 @@ function calcVendorBookingDeadline(swed: Date, orderType: string): Date | null {
 const SESSION_KEY = 'wsv_lp_deadline_popup_shown_v2';
 
 interface Props {
+  liveLoadPlanRows?: any[];
   mode: 'popup' | 'banner';
 }
 
-export default function LoadPlanDeadlineAlert({ mode }: Props) {
+export default function LoadPlanDeadlineAlert({ mode, liveLoadPlanRows }: Props) {
   const router = useRouter();
   const { profile, hasPermission, isAdmin } = useAuth();
   const [lpItems, setLpItems] = useState<DeadlineAlertItem[]>([]);
@@ -101,11 +102,13 @@ export default function LoadPlanDeadlineAlert({ mode }: Props) {
       const [{ data: sumRows, error: sumErr }, { data: lpData, error: lpErr }] =
         await Promise.all([
           supabase.from('shipping_summary').select('*'),
-          supabase
-            .from('load_plan_state')
-            .select('rows')
-            .eq('id', 'main')
-            .maybeSingle(),
+          liveLoadPlanRows !== undefined
+            ? Promise.resolve({ data: { rows: liveLoadPlanRows }, error: null })
+            : supabase
+                .from('load_plan_state')
+                .select('rows')
+                .eq('id', 'main')
+                .maybeSingle(),
         ]);
 
       if (sumErr || lpErr || !sumRows) return;

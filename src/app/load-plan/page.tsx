@@ -1560,7 +1560,7 @@ const table = tableRef.current;
             Lưu trữ ({archivedCount})
           </button>
         </div>
-        <LoadPlanDeadlineAlert mode="banner" />
+        <LoadPlanDeadlineAlert mode="banner" liveLoadPlanRows={rows} />
 
         {selectedIds.length > 0 && (
           <div className="flex items-center gap-2">
