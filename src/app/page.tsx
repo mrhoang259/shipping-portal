@@ -1771,7 +1771,18 @@ export default function ShippingSummaryPage() {
 
             {hasPermission('orders_summary', 'export_excel') && (
                 <button
-                  onClick={() => exportShippingSummary(filtered, 'xlsx')}
+                  onClick={() => {
+                    if (checkedPOs.size === 0) {
+                      setStatusMsg({ type: 'err', text: 'Chưa có dòng nào được chọn để xuất file.' });
+                      return;
+                    }
+                    const selectedRows = filtered.filter((r) => checkedPOs.has(r.factory_po_number));
+                    if (selectedRows.length === 0) {
+                      setStatusMsg({ type: 'err', text: 'Chưa có dòng nào được chọn để xuất file.' });
+                      return;
+                    }
+                    exportShippingSummary(selectedRows, 'xlsx');
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
                 >
                   <Download className="w-4 h-4" /> Export Excel
@@ -1780,7 +1791,18 @@ export default function ShippingSummaryPage() {
             )}
             {hasPermission('orders_summary', 'export_csv') && (
                 <button
-                  onClick={() => exportShippingSummary(filtered, 'csv')}
+                  onClick={() => {
+                    if (checkedPOs.size === 0) {
+                      setStatusMsg({ type: 'err', text: 'Chưa có dòng nào được chọn để xuất file.' });
+                      return;
+                    }
+                    const selectedRows = filtered.filter((r) => checkedPOs.has(r.factory_po_number));
+                    if (selectedRows.length === 0) {
+                      setStatusMsg({ type: 'err', text: 'Chưa có dòng nào được chọn để xuất file.' });
+                      return;
+                    }
+                    exportShippingSummary(selectedRows, 'csv');
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50"
                 >
                   CSV
