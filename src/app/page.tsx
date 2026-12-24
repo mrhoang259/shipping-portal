@@ -1096,6 +1096,7 @@ export default function ShippingSummaryPage() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selRef.current.start && selRef.current.end) {
         const tag = (document.activeElement?.tagName || '').toLowerCase();
         if (tag === 'input' || tag === 'textarea') return;
+        if (window.getSelection()?.toString()) return;
         e.preventDefault();
         copySelectedRange();
       }
@@ -1892,7 +1893,7 @@ export default function ShippingSummaryPage() {
                   : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
               }`}
             >
-              Orders Shipped ({shippedCount})
+              Shipped ({shippedCount})
             </button>
 
             <button
@@ -1913,16 +1914,16 @@ export default function ShippingSummaryPage() {
                 <button
                   disabled={processingPOs}
                   onClick={() => moveSelectedPOs('shipped')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
                 >
                   <ArrowRightCircle className="w-4 h-4" />
-                  Ship ({checkedPOs.size})
+                  To shipped ({checkedPOs.size})
                 </button>
               ) : (
                 <button
                   disabled={processingPOs}
                   onClick={() => moveSelectedPOs('summary')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50"
                 >
                   <RotateCcw className="w-4 h-4" />
                   Restore ({checkedPOs.size})
@@ -1932,7 +1933,7 @@ export default function ShippingSummaryPage() {
               <button
                 disabled={processingPOs}
                 onClick={() => setBulkEditOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
               >
                 Bulk Edit ({checkedPOs.size})
               </button>
@@ -1944,7 +1945,7 @@ export default function ShippingSummaryPage() {
                     setReasonText('');
                     setReasonModal({ action: 'cancel' });
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50"
                 >
                   <Ban className="w-4 h-4" />
                   Cancel ({checkedPOs.size})
@@ -1957,7 +1958,7 @@ export default function ShippingSummaryPage() {
                   setReasonText('');
                   setReasonModal({ action: 'delete' });
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold text-white bg-slate-800 hover:bg-slate-900 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-slate-800 hover:bg-slate-900 disabled:opacity-50"
               >
                 <Trash2 className="w-4 h-4" />
                 Delete ({checkedPOs.size})

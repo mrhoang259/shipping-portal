@@ -129,6 +129,13 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
         if (fd && !g.dests.includes(fd)) g.dests.push(fd);
       }
 
+      // Bỏ qua các nhóm PO có tổng số lượng các size = 0
+      for (const [k, g] of groupMap.entries()) {
+        if ((Number(g.qty) || 0) <= 0) {
+          groupMap.delete(k);
+        }
+      }
+
       // 2. Tạo index của dữ liệu hiện tại: gom theo khóa 4 thành phần (PO | Item | WH | Mode) để cộng tổng Qty (SS + Shipped + Cancelled)
       const sysByKey = new Map<string, SummaryRecordLite>();
       const sysByPo = new Map<string, SummaryRecordLite[]>();
@@ -354,7 +361,7 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div onKeyDown={(e) => e.stopPropagation()} onCopy={(e) => e.stopPropagation()} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="bg-white rounded-lg shadow-xl w-full max-w-6xl max-h-[85vh] flex flex-col">
             <div className="px-4 py-3 border-b flex items-center justify-between">
               <div>
