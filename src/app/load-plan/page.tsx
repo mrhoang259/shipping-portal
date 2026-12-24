@@ -737,12 +737,19 @@ export default function LoadPlanPage() {
         const inv = String(nr.invoice_number ?? '').trim().toUpperCase();
         if (inv && existingByInv.has(inv)) {
           const old = existingByInv.get(inv);
-          existingUpdated.push({
-            ...nr,
-            isArchived: old.isArchived,
-            archiveReason: old.archiveReason,
-            archivedAt: old.archivedAt,
+          const merged: any = { ...old };
+          const hasData = (v: any) => v !== undefined && v !== null && String(v).trim() !== '';
+          Object.keys(nr).forEach((k) => {
+            if (k === 'isArchived' || k === 'archiveReason' || k === 'archivedAt') return;
+            // Chỉ lấy từ file import khi trên hệ thống đang trống
+            if (!hasData(old[k]) && hasData(nr[k])) {
+              merged[k] = nr[k];
+            }
           });
+          merged.isArchived = old.isArchived;
+          merged.archiveReason = old.archiveReason;
+          merged.archivedAt = old.archivedAt;
+          existingUpdated.push(recalcRow(merged));
         } else {
           brandNew.push({ ...nr, isArchived: false });
         }
