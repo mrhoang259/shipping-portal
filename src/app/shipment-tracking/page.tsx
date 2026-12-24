@@ -2013,7 +2013,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
   }, [aspTrackingRows]);
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-6">
+    <div className={mode === 'tracking' ? "h-[calc(100vh-56px)] overflow-hidden flex flex-col bg-slate-50 p-4 md:px-6 md:pt-4 md:pb-2" : "min-h-screen bg-slate-50 p-4 md:p-6"}>
       {/* Toast thông báo góc phải */}
       {toast && (
         <div
@@ -2680,7 +2680,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
         </div>
       ) : (
         /* Tab {isVi ? 'Theo dõi xuất hàng ASP' : 'ASP Shipment Tracking'} */
-        <div className="space-y-5">
+        <div className="flex-1 min-h-0 flex flex-col gap-4">
           {/* Dynamic Customer Tabs */}
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -2899,10 +2899,10 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
           </div>
 
           {/* Bảng theo dõi ASP */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto print:overflow-visible">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex-1 min-h-0 flex flex-col">
+            <div className="flex-1 overflow-auto print:overflow-visible">
               <table ref={aspTableRef} className="w-full text-xs text-left select-none">
-                <thead className="bg-slate-900 text-white uppercase text-[11px] whitespace-nowrap">
+                <thead className="bg-slate-900 text-white uppercase text-[11px] whitespace-nowrap sticky top-0 z-10">
                   <tr>
                     <th className="px-2.5 py-2.5 w-9 text-center">
                       <input

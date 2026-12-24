@@ -683,7 +683,12 @@ export default function ShippingSummaryPage() {
           r.factory_po_number.toLowerCase().includes(q) ||
           (r.customer_po_number || '').toLowerCase().includes(q) ||
           (r.invoice_number || '').toLowerCase().includes(q) ||
-          (r.destination_country || '').toLowerCase().includes(q);
+          (r.destination_country || '').toLowerCase().includes(q) ||
+          (r.buyer_name || '').toLowerCase().includes(q) ||
+          (r.buyer_item_number || '').toLowerCase().includes(q) ||
+          (r.style_description || '').toLowerCase().includes(q) ||
+          (r.color_description || '').toLowerCase().includes(q) ||
+          (r.remark || '').toLowerCase().includes(q);
         if (!hit) return false;
       }
       for (const [colIdxStr, allowedArr] of activeEntries) {
