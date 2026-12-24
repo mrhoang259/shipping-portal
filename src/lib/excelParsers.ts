@@ -461,7 +461,7 @@ export function diffTotalBalance(
 
   const shippedOnWeb = new Set<string>();
   for (const r of existingList) {
-    const st = String((r as any).shipment_status ?? (r as any).status ?? '').trim().toLowerCase();
+    const st = String(r.old_swed ?? (r as any).shipment_status ?? (r as any).status ?? '').trim().toLowerCase();
     if (st === 'shipped') {
       shippedOnWeb.add(String(r.factory_po_number ?? '').trim().toLowerCase());
     }
@@ -471,7 +471,7 @@ export function diffTotalBalance(
     const fpo = String(old.factory_po_number ?? '').trim();
     if (!fpo) continue;
     const key = fpo.toLowerCase();
-    const st = String((old as any).shipment_status ?? (old as any).status ?? '').trim().toLowerCase();
+    const st = String(old.old_swed ?? (old as any).shipment_status ?? (old as any).status ?? '').trim().toLowerCase();
     if (st === 'cancelled' || st === 'deleted' || st === 'shipped') continue;
     if (incomingKeys.has(key)) continue;
 

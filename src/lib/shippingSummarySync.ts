@@ -1,4 +1,4 @@
-export interface LoadPlanSyncInput {
+﻿export interface LoadPlanSyncInput {
   factory_po_number?: string | null;
   quantity_prs?: number | null;
   invoice_number?: string | null;
@@ -76,7 +76,7 @@ export function syncInvoicesToShippingSummary<T extends ShippingSummaryRowLike>(
       return {
         ...row,
         invoice_number: matchedInv,
-        invoiceNumber: matchedInv,
+        
       };
     }
 

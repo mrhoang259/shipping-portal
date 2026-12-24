@@ -14,6 +14,7 @@ export interface SummaryRecordLite {
   quantity_prs?: number | null;
   unit_price_usd?: number | null;
   final_destination_nxs?: string | null;
+  old_swed?: string | null;
 }
 
 interface DiffItem {
@@ -30,6 +31,8 @@ interface DiffItem {
   newDest: string;
   priceChanged: boolean;
   destChanged: boolean;
+  oldMode?: string;
+  modeChanged?: boolean;
   multiPriceWarning: boolean;
   emptyPriceWarning: boolean;
   allPrices: number[];
@@ -126,9 +129,11 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
         if (fd && !g.dests.includes(fd)) g.dests.push(fd);
       }
 
-      // 2. Tạo index của dữ liệu hiện tại theo Full Key 5 thành phần + index theo PO #
+      // 2. Tạo index của dữ liệu hiện tại: gom theo khóa 4 thành phần (PO | Item | WH | Mode) để cộng tổng Qty (SS + Shipped + Cancelled)
       const sysByKey = new Map<string, SummaryRecordLite>();
       const sysByPo = new Map<string, SummaryRecordLite[]>();
+      const sysGroups = new Map<string, { rows: SummaryRecordLite[]; totalQty: number }>();
+
       for (const r of records) {
         const poNorm = normText(r.customer_po_number);
         if (poNorm) {
@@ -136,17 +141,49 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
           list.push(r);
           sysByPo.set(poNorm, list);
         }
+        const k4 = [
+          normText(r.customer_po_number),
+          normText(r.buyer_item_number),
+          normText(r.warehouse_code),
+          normText(r.shipment_method),
+        ].join('|');
+        const g = sysGroups.get(k4) ?? { rows: [], totalQty: 0 };
+        g.rows.push(r);
+        g.totalQty += Number(r.quantity_prs ?? 0);
+        sysGroups.set(k4, g);
       }
-      for (const r of records) {
-        const k = makeKey(
-          r.customer_po_number,
-          r.buyer_item_number,
-          r.warehouse_code,
-          r.shipment_method,
-          Number(r.quantity_prs ?? 0)
+
+      for (const g of sysGroups.values()) {
+        // Ưu tiên dòng đang mở (không phải Shipped / Cancelled) làm đại diện để so sánh & cập nhật giá
+        const activeRow =
+          g.rows.find((r) => {
+            const s = String(r.old_swed ?? '').trim().toLowerCase();
+            return s !== 'shipped' && s !== 'cancelled';
+          }) ?? g.rows[0];
+
+        const kSum = makeKey(
+          activeRow.customer_po_number,
+          activeRow.buyer_item_number,
+          activeRow.warehouse_code,
+          activeRow.shipment_method,
+          g.totalQty
         );
-        if (k && !sysByKey.has(k)) {
-          sysByKey.set(k, r);
+        if (kSum && !sysByKey.has(kSum)) {
+          sysByKey.set(kSum, activeRow);
+        }
+
+        // Giữ thêm key từng dòng lẻ để tương thích trường hợp khớp 1-1
+        for (const r of g.rows) {
+          const kSingle = makeKey(
+            r.customer_po_number,
+            r.buyer_item_number,
+            r.warehouse_code,
+            r.shipment_method,
+            Number(r.quantity_prs ?? 0)
+          );
+          if (kSingle && !sysByKey.has(kSingle)) {
+            sysByKey.set(kSingle, r);
+          }
         }
       }
 
@@ -206,8 +243,10 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
 
         const normalizedNewPrice = newPrice ?? 0; const normalizedOldPrice = oldPrice ?? 0; const priceChanged = !multiPriceWarning && normalizedNewPrice !== normalizedOldPrice;
         const destChanged = Boolean(newDest) && newDest !== oldDest;
+        const oldMode = String(matched.shipment_method ?? '').trim();
+        const modeChanged = Boolean(g.shipmentMethod) && normText(oldMode) !== normText(g.shipmentMethod);
 
-        if (priceChanged || destChanged || multiPriceWarning) {
+        if (priceChanged || destChanged || modeChanged || multiPriceWarning) {
           nextDiffs.push({
             key: fullKey,
             factoryPo: matched.factory_po_number,
@@ -222,10 +261,12 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
             newDest,
             priceChanged,
             destChanged,
+            oldMode,
+            modeChanged,
             multiPriceWarning,
             emptyPriceWarning,
             allPrices: g.prices,
-            selected: (priceChanged || destChanged) && !multiPriceWarning,
+            selected: (priceChanged || destChanged || modeChanged) && !multiPriceWarning,
           });
         }
       }
@@ -246,7 +287,7 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
     setDiffs((prev) =>
       prev.map((d) => ({
         ...d,
-        selected: d.multiPriceWarning ? false : checked && (d.priceChanged || d.destChanged),
+        selected: d.multiPriceWarning ? false : checked && (d.priceChanged || d.destChanged || Boolean(d.modeChanged)),
       }))
     );
   };
@@ -261,7 +302,7 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
     let failCount = 0;
 
     for (const item of selectedItems) {
-      const payload: Record<string, unknown> = {};
+      const payload: Record<string, unknown> = { ...(item.modeChanged && item.shipmentMethod ? { shipment_method: item.shipmentMethod } : {}),};
       if (item.priceChanged) payload.unit_price_usd = item.newPrice;
       if (item.destChanged) payload.final_destination_nxs = item.newDest;
 
