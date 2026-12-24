@@ -2,6 +2,7 @@
 import { useAuth } from '@/components/AuthProvider';
 
 import { loadInvoicesFromLoadPlanStorage } from '@/lib/shippingSummarySync';
+import OrderDetailsDiffModal from '@/components/OrderDetailsDiffModal';
 import { useEffect, useState, useRef, useCallback, useMemo, memo } from 'react';
 import {
   Upload,
@@ -1769,6 +1770,30 @@ export default function ShippingSummaryPage() {
               </button>
             )}
 
+            {hasPermission('orders_summary', 'import_total_balance') && (
+              <OrderDetailsDiffModal
+                records={records}
+                onUpdated={(updates) => {
+                  const updateMap = new Map(updates.map((u) => [u.factory_po_number, u]));
+                  setRecords((prev) =>
+                    prev.map((r) => {
+                      const u = updateMap.get(r.factory_po_number);
+                      if (!u) return r;
+                      return {
+                        ...r,
+                        ...(u.unit_price_usd !== undefined
+                          ? { unit_price_usd: u.unit_price_usd ?? 0 }
+                          : {}),
+                        ...(u.final_destination_nxs !== undefined
+                          ? { final_destination_nxs: u.final_destination_nxs }
+                          : {}),
+                      };
+                    })
+                  );
+                  showToast('ok', `Đã cập nhật ${updates.length} FPO từ Nexus details!`);
+                }}
+              />
+            )}
             {hasPermission('orders_summary', 'export_excel') && (
                 <button
                   onClick={() => {
