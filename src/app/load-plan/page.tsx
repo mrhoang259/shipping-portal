@@ -1986,16 +1986,33 @@ const table = tableRef.current;
           };
           const calcStats = (list: any[]) => {
             const invSet = new Set<string>();
-            let prs = 0, ctns = 0, cbm = 0, gw = 0;
+            const invByOrderType = new Map<string, Set<string>>();
+            const prsByOrderType = new Map<string, number>();
+            let prs = 0, ctns = 0, cbm = 0, nw = 0, gw = 0;
             for (const row of list) {
               const inv = String(row?.invoice_number ?? '').trim();
-              if (inv) invSet.add(inv);
-              prs += toNum(row?.quantity_prs ?? row?.qty);
+              const ot = String(row?.order_type ?? '').trim().toUpperCase() || 'OTHER';
+              const q = toNum(row?.quantity_prs ?? row?.qty);
+              if (inv) {
+                invSet.add(inv);
+                if (!invByOrderType.has(ot)) invByOrderType.set(ot, new Set<string>());
+                invByOrderType.get(ot)!.add(inv);
+              }
+              prs += q;
+              prsByOrderType.set(ot, (prsByOrderType.get(ot) ?? 0) + q);
               ctns += toNum(row?.ctns);
               cbm += toNum(row?.cbm);
+              nw += toNum(row?.nw_kgs ?? row?.nw ?? row?.net_weight);
               gw += toNum(row?.gw_kgs ?? row?.gw ?? row?.gross_weight);
             }
-            return { invoices: invSet.size, prs, ctns, cbm, gw };
+            const byOrderType = Array.from(new Set([...invByOrderType.keys(), ...prsByOrderType.keys()]))
+              .sort()
+              .map((ot) => ({
+                ot,
+                invoices: invByOrderType.get(ot)?.size ?? 0,
+                prs: prsByOrderType.get(ot) ?? 0,
+              }));
+            return { invoices: invSet.size, prs, ctns, cbm, nw, gw, byOrderType };
           };
           const activeStats =
             exitDayTab === 'ALL'
@@ -2010,6 +2027,11 @@ const table = tableRef.current;
                 <div className="text-lg font-bold text-slate-900 mt-0.5 tabular-nums">
                   {activeStats.invoices} <span className="text-xs font-normal text-slate-500">{isVi ? 'lô (Invoices)' : 'invoices'}</span>
                 </div>
+                {Array.isArray((activeStats as any).byOrderType) && (activeStats as any).byOrderType.length > 0 && (
+                  <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                    {(activeStats as any).byOrderType.map((x: any) => `${x.ot}: ${x.invoices}`).join(' · ')}
+                  </div>
+                )}
               </div>
               <div className="bg-white border border-slate-200 border-l-4 border-l-blue-600 rounded-xl px-3.5 py-2.5 shadow-xs">
                 <div className="text-[11px] font-medium text-slate-500">
@@ -2018,6 +2040,11 @@ const table = tableRef.current;
                 <div className="text-lg font-bold text-blue-700 mt-0.5 tabular-nums">
                   {activeStats.prs.toLocaleString('en-US')} <span className="text-xs font-normal text-slate-500">PRS</span>
                 </div>
+                {Array.isArray((activeStats as any).byOrderType) && (activeStats as any).byOrderType.length > 0 && (
+                  <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                    {(activeStats as any).byOrderType.map((x: any) => `${x.ot}: ${x.prs.toLocaleString('en-US')}`).join(' · ')}
+                  </div>
+                )}
               </div>
               <div className="bg-white border border-slate-200 border-l-4 border-l-slate-400 rounded-xl px-3.5 py-2.5 shadow-xs">
                 <div className="text-[11px] font-medium text-slate-500">
@@ -2029,10 +2056,10 @@ const table = tableRef.current;
               </div>
               <div className="bg-white border border-slate-200 border-l-4 border-l-emerald-600 rounded-xl px-3.5 py-2.5 shadow-xs">
                 <div className="text-[11px] font-medium text-slate-500">
-                  {isVi ? 'Gross Weight (G.W)' : 'Gross Weight (G.W)'}
+                  {isVi ? 'N.W / G.W (kg)' : 'N.W / G.W (kg)'}
                 </div>
                 <div className="text-lg font-bold text-emerald-700 mt-0.5 tabular-nums">
-                  {activeStats.gw.toLocaleString('en-US', { maximumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-500">kg</span>
+                  {Number((activeStats as any).nw ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-500">N.W</span> · {activeStats.gw.toLocaleString('en-US', { maximumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-500">G.W</span>
                 </div>
               </div>
             </div>
