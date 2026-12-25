@@ -1713,93 +1713,7 @@ const table = tableRef.current;
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3 p-2.5 bg-white border border-slate-200 rounded-xl shadow-xs">
 
 
-        <div className="flex items-center gap-2 flex-1 min-w-[300px] max-w-[560px]">
-          <input
-            type="text"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            placeholder={isVi ? 'Tìm bất kỳ thông tin nào (có thể dán danh sách cách nhau dấu phẩy/dòng)...' : 'Search any information (or paste comma/line-separated list)...'}
-            className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500"
-          />
-          {(searchText.trim() || (poFilterList && poFilterList.length > 0)) && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchText('');
-                setPoFilterList(null);
-              }}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition shrink-0"
-            >
-              Xóa lọc
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowInvoiceCols((v) => !v)}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
-            >
-              {showInvoiceCols ? (isVi ? 'Ẩn nhóm cột Invoice/Booking' : 'Hide Invoice/Booking Cols') : (isVi ? 'Hiện nhóm cột Invoice/Booking' : 'Show Invoice/Booking Cols')}
-            </button>
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowColumnMenu((v) => !v)}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
-              >
-                {isVi ? 'Ẩn/Hiện cột' : 'Columns'} ({COLUMNS.length - hiddenCols.length}/{COLUMNS.length})
-              </button>
-              {showColumnMenu && (
-                <div className="absolute right-0 mt-1 z-40 w-72 max-h-80 overflow-y-auto bg-white border border-slate-300 rounded-lg shadow-xl p-2.5">
-                  <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-200 text-xs">
-                    <span className="font-semibold">Tùy chọn cột hiển thị</span>
-                    <button
-                      type="button"
-                      onClick={() => setHiddenCols([])}
-                      className="text-blue-600 hover:underline"
-                    >
-                      Hiện tất cả
-                    </button>
-                  </div>
-                  {COLUMNS.map((col) => {
-                    const checked = !hiddenCols.includes(col.key);
-                    return (
-                      <label key={col.key} className="flex items-center gap-2 text-xs py-0.5 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setHiddenCols((prev) => prev.filter((k) => k !== col.key));
-                            } else {
-                              setHiddenCols((prev) => [...prev, col.key]);
-                            }
-                          }}
-                        />
-                        <span className="truncate">{col.label}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-      {statusMsg && (
-        <div className="mb-3 px-3 py-2 text-xs rounded-lg bg-blue-50 border border-blue-200 text-blue-900 flex items-center justify-between">
-          <span>{statusMsg}</span>
-          <button type="button" onClick={() => setStatusMsg(null)} className="text-blue-600 hover:underline ml-3">
-            Đóng
-          </button>
-        </div>
-      )}
-
-      {/* Tab Đang theo dõi / Lưu trữ + Nút thao tác */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
           <button
             type="button"
             onClick={() => {
@@ -1807,7 +1721,7 @@ const table = tableRef.current;
               setSelectedIds([]);
             }}
             className={
-              'px-3 py-1.5 text-xs font-semibold rounded-lg border transition ' +
+              'px-3 py-1.5 text-xs font-semibold rounded-lg border transition shrink-0 ' +
               (viewMode === 'active'
                 ? 'bg-slate-900 text-white border-slate-900'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50')
@@ -1822,7 +1736,7 @@ const table = tableRef.current;
               setSelectedIds([]);
             }}
             className={
-              'px-3 py-1.5 text-xs font-semibold rounded-lg border transition ' +
+              'px-3 py-1.5 text-xs font-semibold rounded-lg border transition shrink-0 ' +
               (viewMode === 'archived'
                 ? 'bg-amber-600 text-white border-amber-600'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50')
@@ -1830,7 +1744,93 @@ const table = tableRef.current;
           >
             {isVi ? 'Lưu trữ' : 'Archived'} ({archivedCount})
           </button>
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-700 select-text shrink-0">
+            <span className="font-medium text-slate-500">F.code:</span>
+            <span className="font-bold text-slate-900 select-all">V0020965</span>
+          </div>
+          {statusMsg && (
+            <div className="flex items-center gap-2 px-2.5 py-1 text-xs rounded-lg bg-blue-50 border border-blue-200 text-blue-900 shrink-0 max-w-[320px]">
+              <span className="truncate">{statusMsg}</span>
+              <button
+                type="button"
+                onClick={() => setStatusMsg(null)}
+                className="text-blue-600 hover:underline shrink-0"
+              >
+                ×
+              </button>
+            </div>
+          )}
         </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 w-60 sm:w-72">
+            <input
+              type="text"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder={isVi ? 'Tìm bất kỳ thông tin...' : 'Search...'}
+              className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500"
+            />
+            {(searchText.trim() || (poFilterList && poFilterList.length > 0)) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchText('');
+                  setPoFilterList(null);
+                }}
+                className="px-2 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition shrink-0"
+              >
+                Xóa lọc
+              </button>
+            )}
+          </div>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowColumnMenu((v) => !v)}
+              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100 shrink-0"
+            >
+              {isVi ? 'Ẩn/Hiện cột' : 'Columns'} ({COLUMNS.length - hiddenCols.length}/{COLUMNS.length})
+            </button>
+            {showColumnMenu && (
+              <div className="absolute right-0 mt-1 z-40 w-72 max-h-80 overflow-y-auto bg-white border border-slate-300 rounded-lg shadow-xl p-2.5">
+                <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-slate-200 text-xs">
+                  <span className="font-semibold">Tùy chọn cột hiển thị</span>
+                  <button
+                    type="button"
+                    onClick={() => setHiddenCols([])}
+                    className="text-blue-600 hover:underline"
+                  >
+                    Hiện tất cả
+                  </button>
+                </div>
+                {COLUMNS.map((col) => {
+                  const checked = !hiddenCols.includes(col.key);
+                  return (
+                    <label key={col.key} className="flex items-center gap-2 text-xs py-0.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setHiddenCols((prev) => prev.filter((k) => k !== col.key));
+                          } else {
+                            setHiddenCols((prev) => [...prev, col.key]);
+                          }
+                        }}
+                      />
+                      <span className="truncate">{col.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Banner cảnh báo + Nút thao tác hàng loạt */}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 empty:hidden">
         <LoadPlanDeadlineAlert mode="banner" liveLoadPlanRows={rows} />
 
         {selectedIds.length > 0 && (
