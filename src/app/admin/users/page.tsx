@@ -19,7 +19,7 @@ import {
 export default function AdminUsersPage() {
   const router = useRouter();
   const { profile: currentProfile, loading: authLoading, hasPermission, isAdmin, signOut } = useAuth();
-  const [tab, setTab] = useState<'users' | 'departments'>('users');
+  const [tab, setTab] = useState<'users' | 'departments'>('departments');
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
@@ -504,18 +504,18 @@ export default function AdminUsersPage() {
 
         <div className="flex gap-2">
           <button
-            onClick={() => setTab('users')}
-            className={`px-4 py-2 text-xs font-medium rounded-lg ${tab === 'users' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
-          >
-            Quản lý User ({users.length})
-          </button>
-          <button
             onClick={() => setTab('departments')}
             className={`px-4 py-2 text-xs font-medium rounded-lg ${tab === 'departments' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
           >
             Quản lý phòng ban ({departments.length})
           </button>
-          <button type="button" onClick={() => { setMessage(null); setDeptCodeInput(''); setDeptNameInput(''); setDeptDescInput(''); setShowDeptModal(true); }} className="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900">+ Tạo phòng ban</button>
+          <button
+            onClick={() => setTab('users')}
+            className={`px-4 py-2 text-xs font-medium rounded-lg ${tab === 'users' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
+          >
+            Quản lý User ({users.length})
+          </button>
+          <button type="button" onClick={() => { setMessage(null); setDeptCodeInput(''); setDeptNameInput(''); setDeptDescInput(''); setShowDeptModal(true); }} className="ml-auto px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900">+ Tạo phòng ban</button>
           <button type="button" onClick={() => { setMessage(null); if (!newDeptCode && departments.length > 0) setNewDeptCode(departments[0].code); setShowCreateModal(true); }} className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">+ Tạo User mới</button>
         </div>
 
@@ -527,7 +527,7 @@ export default function AdminUsersPage() {
                 <span className="text-[11px] text-slate-400">Chọn để phân quyền</span>
               </div>
               {users.map((u) => (
-                <button
+                <button data-keep-size="true"
                   key={u.id}
                   onClick={() => setSelectedUser(JSON.parse(JSON.stringify(u)))}
                   className={`w-full text-left p-3 rounded-lg border transition ${
@@ -641,7 +641,7 @@ export default function AdminUsersPage() {
             <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-4 space-y-2">
               <h2 className="text-sm font-semibold text-slate-800 mb-2">Danh sách Phòng ban</h2>
               {departments.map((d) => (
-                <button
+                <button data-keep-size="true"
                   key={d.code}
                   onClick={() => setSelectedDept(JSON.parse(JSON.stringify(d)))}
                   className={`w-full text-left p-3 rounded-lg border transition ${
@@ -661,9 +661,37 @@ export default function AdminUsersPage() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-800">Mẫu quyền mặc định: {selectedDept.name}</h3>
-                    <p className="text-[11px] text-slate-500">Khi gán phòng ban này cho User mới, các ô dưới đây sẽ tự động được tick sẵn.</p>
+                  <div className="space-y-3 border-b border-slate-100 pb-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-800">
+                        Phòng ban: {selectedDept.name}{' '}
+                        <span className="text-[11px] font-normal text-slate-400">({selectedDept.code})</span>
+                      </h3>
+                      <p className="text-[11px] text-slate-500">
+                        Chỉnh tên, mô tả và bộ quyền mặc định. Khi gán phòng ban này cho User mới, các ô dưới đây sẽ tự động được tick sẵn.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <label className="block font-medium text-slate-700 mb-1">Tên phòng ban</label>
+                        <input
+                          type="text"
+                          value={selectedDept.name || ''}
+                          onChange={(e) => setSelectedDept({ ...selectedDept, name: e.target.value })}
+                          className="w-full h-7 px-2.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-medium text-slate-700 mb-1">Mô tả</label>
+                        <input
+                          type="text"
+                          value={selectedDept.description || ''}
+                          onChange={(e) => setSelectedDept({ ...selectedDept, description: e.target.value })}
+                          placeholder="Nhập mô tả phòng ban..."
+                          className="w-full h-7 px-2.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    </div>
                   </div>
 
                   {renderMatrix(selectedDept.default_permissions || {}, (mod, act) =>
@@ -679,7 +707,7 @@ export default function AdminUsersPage() {
                       disabled={saving}
                       className="px-4 py-2 text-xs font-medium bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-lg"
                     >
-                      {saving ? 'Đang lưu...' : 'Lưu mẫu quyền Phòng ban'}
+                      {saving ? 'Đang lưu...' : 'Lưu thay đổi Phòng ban'}
                     </button>
                   </div>
                 </div>
