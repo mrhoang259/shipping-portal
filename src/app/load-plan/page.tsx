@@ -40,6 +40,7 @@ interface ColumnDef {
   decimals?: number;
 }
 
+const SHIPMENT_STATUS_OPTIONS = ['SHIPPED', 'GOT BC', 'WAIT BC', 'WAIT APPROVAL', 'CHECKING'];
 const COLUMNS: ColumnDef[] = [
   { key: 'swed_month', label: 'SWED month', group: 'invoice', align: 'center', editable: false },
   { key: 'invoice_number', label: 'Invoice number', group: 'invoice', align: 'center', editable: true },
@@ -1356,6 +1357,37 @@ const table = tableRef.current;
   const renderCellContent = (r: LoadPlanRow, col: ColumnDef, rowIdx: number) => {
     const isEditing = editingCell?.rowIdx === rowIdx && editingCell?.key === col.key;
     if (isEditing) {
+      if (col.key === 'shipment_status') {
+        return (
+          <select
+            autoFocus
+            value={editValue}
+            onChange={(e) => {
+              const v = e.target.value;
+              setEditValue(v);
+              const target = exitDayTab === 'ALL' ? filteredRows[rowIdx] : displayRows[rowIdx];
+              if (target) {
+                const nextRows = rows.map((row) =>
+                  row.id === target.id ? { ...row, shipment_status: v } : row
+                );
+                setRows(nextRows);
+                setTimeout(() => handleSyncToShippingSummary(nextRows), 0);
+              }
+              setEditingCell(null);
+            }}
+            onBlur={() => setEditingCell(null)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setEditingCell(null);
+            }}
+            className="w-full px-1 py-0.5 text-xs bg-white border border-blue-500 rounded text-slate-900 focus:outline-none"
+          >
+            <option value="">--</option>
+            {SHIPMENT_STATUS_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>{opt}</option>
+            ))}
+          </select>
+        );
+      }
       return (
         <input
           type="text"
@@ -2478,6 +2510,18 @@ const table = tableRef.current;
                                     }
                                     className="mt-1"
                                   />
+                                ) : c.key === 'shipment_status' ? (
+                                  <select
+                                    disabled={isInvoiceLocked || !canEditColumn(c.key)}
+                                    value={String(rawVal ?? '')}
+                                    onChange={(e) => updateShipmentFieldForInvoice(selectedInvoiceModalNo, c, e.target.value)}
+                                    className="w-full mt-1 px-2 py-1 text-xs border border-slate-300 rounded-md bg-white text-slate-900 font-semibold focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500"
+                                  >
+                                    <option value="">--</option>
+                                    {SHIPMENT_STATUS_OPTIONS.map((opt) => (
+                                      <option key={opt} value={opt}>{opt}</option>
+                                    ))}
+                                  </select>
                                 ) : c.type === 'date' ? (
                                   <input
                                     type="date"
