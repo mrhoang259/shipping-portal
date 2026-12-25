@@ -1360,6 +1360,38 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     }
   };
 
+  const handleIssueDraftDirect = async (dn: DeliveryNoteRecord) => {
+    if (!dn.delivery_date || !String(dn.delivery_date).trim()) {
+      showToast('error', isVi ? 'Phiếu nháp chưa có Ngày giao hàng. Vui lòng bấm Sửa (biểu tượng bút chì) để chọn ngày rồi mới phát hành.' : 'Draft is missing Delivery Date. Please edit to select a date before issuing.');
+      return;
+    }
+    if (!confirm(isVi ? `Phát hành chính thức phiếu nháp cho Invoice ${dn.invoice_no}?` : `Issue official Delivery Note for Invoice ${dn.invoice_no}?`)) return;
+    try {
+      const ym = new Date().toISOString().slice(0, 7).replace('-', '');
+      const pfx = `DN-${ym}-`;
+      const { data: latestDns } = await supabase
+        .from('delivery_notes')
+        .select('dn_number')
+        .ilike('dn_number', `${pfx}%`);
+      const maxDbSeq = (latestDns || []).reduce((m: number, x: any) => {
+        const n = Number(String(x.dn_number || '').slice(pfx.length)) || 0;
+        return Math.max(m, n);
+      }, 0);
+      const nextDnNumber = `${pfx}${String(maxDbSeq + 1).padStart(3, '0')}`;
+
+      const { error } = await supabase
+        .from('delivery_notes')
+        .update({ dn_number: nextDnNumber, status: 'Issued' })
+        .eq('id', dn.id);
+      if (error) throw error;
+
+      showToast('success', isVi ? `Đã phát hành chính thức phiếu ${nextDnNumber}!` : `Issued official note ${nextDnNumber}!`);
+      await fetchAllData();
+    } catch (err: any) {
+      showToast('error', isVi ? 'Không thể phát hành phiếu. Vui lòng thử lại hoặc bấm Refresh.' : 'Failed to issue delivery note.');
+    }
+  };
+
   const handleDeleteDN = async (dn: DeliveryNoteRecord) => {
     const isOfficial = dn.status === 'Issued' && !dn.dn_number?.startsWith('DRAFT-');
     if (isOfficial) {
@@ -2399,6 +2431,42 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                                 title="Mở chỉnh sửa / {isVi ? 'Phát hành phiếu' : 'Issue Note'}"
                               >
                                 <Pencil className="w-4 h-4" />
+                              </button>)}
+                              {canEdit && (<button
+                                onClick={() => handleIssueDraftDirect(dn)}
+                                className="p-1 text-emerald-600 hover:bg-emerald-50 rounded"
+                                title={isVi ? 'Phát hành phiếu chính thức' : 'Issue Note'}
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>)}
+                              {canExport && (<button
+                                onClick={() => handleExportExcel({
+                                  dnNumber: dn.dn_number,
+                                  invoiceNo: dn.invoice_no,
+                                  consignee: dn.consignee || '',
+                                  address: dn.address || '',
+                                  country: dn.country || '',
+                                  style: dn.style || '',
+                                  buyerItem: dn.buyer_item || '',
+                                  deliveryDate: dn.delivery_date || '',
+                                  deliveredBy: dn.delivered_by || '',
+                                  contTruckNo: dn.cont_truck_no || '',
+                                  seal1: dn.seal_1 || '',
+                                  seal2: dn.seal_2 || '',
+                                  note: dn.note || '',
+                                  items: (dn.items || []).map((x) => ({
+                                    fpo: x.fpo,
+                                    po_number: x.po_number || '',
+                                    color: x.color || '',
+                                    sizes: x.sizes_json || {},
+                                    total_qty: Number(x.total_qty) || 0,
+                                    ctns: Number(x.ctns) || 0,
+                                  })),
+                                })}
+                                className="p-1 text-blue-600 hover:bg-blue-50 rounded"
+                                title={isVi ? 'Xuất phiếu Excel' : 'Export Excel'}
+                              >
+                                <Download className="w-4 h-4" />
                               </button>)}
                               {canDelete && (<button
                                 onClick={() => handleDeleteDN(dn)}

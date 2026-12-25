@@ -222,7 +222,7 @@ export default function LoadPlanPage() {
   };
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
-  const [exitDayTab, setExitDayTab] = useState<'ALL' | 'D-1' | 'D0' | 'D1' | 'D2'>('ALL');
+  const [exitDayTab, setExitDayTab] = useState<string>('ALL');
   const [showExitDetail, setShowExitDetail] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
 
@@ -234,15 +234,15 @@ export default function LoadPlanPage() {
 
     const base = new Date();
     base.setHours(0, 0, 0, 0);
-    const days = [-1, 0, 1, 2].map((offset) => {
+    const days = [-2, -1, 0, 1, 2, 3, 4, 5].map((offset) => {
       const d = new Date(base);
       d.setDate(base.getDate() + offset);
       return {
-        id: (`D${offset}`) as 'D-1' | 'D0' | 'D1' | 'D2',
+        id: `D${offset}`,
         key: toKey(d),
         label: fmtLabel(d),
-        titleVi: offset === -1 ? 'Hôm qua' : offset === 0 ? 'Hôm nay' : offset === 1 ? 'Ngày mai' : fmtLabel(d),
-        titleEn: offset === -1 ? 'Yesterday' : offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : fmtLabel(d),
+        titleVi: offset === -2 ? 'Hôm kia' : offset === -1 ? 'Hôm qua' : offset === 0 ? 'Hôm nay' : offset === 1 ? 'Ngày mai' : fmtLabel(d),
+        titleEn: offset === -2 ? fmtLabel(d) : offset === -1 ? 'Yesterday' : offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : fmtLabel(d),
       };
     });
 
@@ -1377,7 +1377,7 @@ const table = tableRef.current;
         <div>
           <h1 className="text-xl font-bold text-slate-900">Load Plan &amp; Shipment Reports</h1>
           <p className="text-xs text-slate-500">
-            Click chọn ô để highlight dòng &amp; cột, kéo chuột / Shift+Click để bôi đen vùng ô (kể cả header) và nhấn Ctrl+C để copy.
+            {isVi ? 'Click chọn ô để highlight dòng & cột, kéo chuột / Shift+Click để bôi đen vùng ô (kể cả header) và nhấn Ctrl+C để copy.' : 'Click a cell to highlight row & column, drag / Shift+Click to select range (including headers) and press Ctrl+C to copy.'}
           </p>
         </div>
 
@@ -1472,7 +1472,7 @@ const table = tableRef.current;
             type="text"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Tìm bất kỳ thông tin nào (có thể dán danh sách cách nhau dấu phẩy/dòng)..."
+            placeholder={isVi ? 'Tìm bất kỳ thông tin nào (có thể dán danh sách cách nhau dấu phẩy/dòng)...' : 'Search any information (or paste comma/line-separated list)...'}
             className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500"
           />
           {(searchText.trim() || (poFilterList && poFilterList.length > 0)) && (
@@ -1495,7 +1495,7 @@ const table = tableRef.current;
               onClick={() => setShowInvoiceCols((v) => !v)}
               className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
             >
-              {showInvoiceCols ? 'Ẩn nhóm cột Invoice/Booking' : 'Hiện nhóm cột Invoice/Booking'}
+              {showInvoiceCols ? (isVi ? 'Ẩn nhóm cột Invoice/Booking' : 'Hide Invoice/Booking Cols') : (isVi ? 'Hiện nhóm cột Invoice/Booking' : 'Show Invoice/Booking Cols')}
             </button>
             <div className="relative">
               <button
@@ -1503,7 +1503,7 @@ const table = tableRef.current;
                 onClick={() => setShowColumnMenu((v) => !v)}
                 className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100"
               >
-                Ẩn/Hiện cột ({COLUMNS.length - hiddenCols.length}/{COLUMNS.length})
+                {isVi ? 'Ẩn/Hiện cột' : 'Columns'} ({COLUMNS.length - hiddenCols.length}/{COLUMNS.length})
               </button>
               {showColumnMenu && (
                 <div className="absolute right-0 mt-1 z-40 w-72 max-h-80 overflow-y-auto bg-white border border-slate-300 rounded-lg shadow-xl p-2.5">
@@ -1567,7 +1567,7 @@ const table = tableRef.current;
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50')
             }
           >
-            Đang theo dõi ({activeCount})
+            {isVi ? 'Đang theo dõi' : 'Active'} ({activeCount})
           </button>
           <button
             type="button"
@@ -1582,7 +1582,7 @@ const table = tableRef.current;
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50')
             }
           >
-            Lưu trữ ({archivedCount})
+            {isVi ? 'Lưu trữ' : 'Archived'} ({archivedCount})
           </button>
         </div>
         <LoadPlanDeadlineAlert mode="banner" liveLoadPlanRows={rows} />
@@ -1609,7 +1609,7 @@ const table = tableRef.current;
                     }}
                     className="px-3 py-1.5 text-xs font-normal rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600"
                   >
-                    Lưu trữ ({selectedIds.length} dòng)
+                    {isVi ? `Lưu trữ (${selectedIds.length} dòng)` : `Archive (${selectedIds.length} rows)`}
                   </button>
                 </div>
               ) : null
@@ -1697,10 +1697,10 @@ const table = tableRef.current;
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl border border-slate-200">
             <h3 className="text-sm font-bold text-slate-900 mb-1">
-              Chuyển vào lưu trữ ({selectedIds.length} dòng)
+              {isVi ? `Chuyển vào lưu trữ (${selectedIds.length} dòng)` : `Move to Archive (${selectedIds.length} rows)`}
             </h3>
             <p className="text-xs text-slate-600 mb-3">
-              Nhập lý do lưu trữ (ví dụ: Shipment completed). Các PO này vẫn được tính đầy đủ khi xuất Shipment Report.
+              {isVi ? 'Nhập lý do lưu trữ (ví dụ: Shipment completed). Các PO này vẫn được tính đầy đủ khi xuất Shipment Report.' : 'Enter archive reason (e.g., Shipment completed). These POs are still included when exporting Shipment Reports.'}
             </p>
             <input
               type="text"
@@ -1722,7 +1722,7 @@ const table = tableRef.current;
                 onClick={handleConfirmArchive}
                 className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600"
               >
-                Xác nhận lưu trữ
+                {isVi ? 'Xác nhận lưu trữ' : 'Confirm Archive'}
               </button>
             </div>
           </div>
@@ -1896,10 +1896,10 @@ const table = tableRef.current;
               {viewMode === 'archived' && (
                 <>
                   <th className="min-w-[160px] bg-amber-50 border border-slate-300 px-2 py-2 text-xs font-semibold text-slate-700">
-                    Lý do lưu trữ
+                    {isVi ? 'Lý do lưu trữ' : 'Archive Reason'}
                   </th>
                   <th className="min-w-[140px] bg-amber-50 border border-slate-300 px-2 py-2 text-xs font-semibold text-slate-700">
-                    Thời gian lưu trữ
+                    {isVi ? 'Thời gian lưu trữ' : 'Archived At'}
                   </th>
                   <th className="min-w-[90px] bg-amber-50 border border-slate-300 px-2 py-2 text-xs font-semibold text-slate-700 text-center">
                     Thao tác

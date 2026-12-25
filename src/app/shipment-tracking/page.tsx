@@ -905,7 +905,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
         doneFpos.has(String(it.fpo || '').trim().toUpperCase())
       );
       if (conflictItem) {
-        const msg = 'Giao hàng đã hoàn tất. Vui lòng kiểm tra lại.';
+        const msg = isVi ? 'Giao hàng đã hoàn tất. Vui lòng kiểm tra lại.' : 'Shipment is already completed. Please check again.';
         showToast('error', msg);
         if (typeof window !== 'undefined') window.alert(msg);
         return null;
@@ -1144,7 +1144,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     };
 
     if (src.items.length === 0) {
-      showToast('error', 'Không có dữ liệu FPO để xuất Excel.');
+      showToast('error', isVi ? 'Không có dữ liệu FPO để xuất Excel.' : 'No FPO data to export to Excel.');
       return;
     }
 
@@ -1634,7 +1634,21 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
             : 'partial';
         return { ...row, history, shipped_qty, remaining_qty, status };
       })
-      .sort((a, b) => a.fpo.localeCompare(b.fpo));
+      .sort((a, b) => {
+        const rank: Record<string, number> = { done: 0, partial: 1, unshipped: 2 };
+        const ra = rank[a.status] ?? 99;
+        const rb = rank[b.status] ?? 99;
+        if (ra !== rb) return ra - rb;
+
+        const ta = a.ship_date ? new Date(a.ship_date).getTime() : Number.NaN;
+        const tb = b.ship_date ? new Date(b.ship_date).getTime() : Number.NaN;
+        const hasA = !Number.isNaN(ta);
+        const hasB = !Number.isNaN(tb);
+        if (hasA && hasB && ta !== tb) return ta - tb;
+        if (hasA !== hasB) return hasA ? -1 : 1;
+
+        return a.fpo.localeCompare(b.fpo);
+      });
   }, [ssRows, savedDNs, trackingGroup, customCustomers]);
 
   const filteredAspRows = useMemo(() => {
@@ -1710,7 +1724,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
   // Xuất file theo dõi ASP theo đúng template Tango Summary.xlsx + tiêu đề & border chuẩn
   const handleExportAspTracking = async () => {
     if (filteredAspRows.length === 0) {
-      showToast('error', 'Không có dữ liệu ASP để xuất file.');
+      showToast('error', isVi ? 'Không có dữ liệu ASP để xuất file.' : 'No data to export.');
       return;
     }
 
@@ -1718,7 +1732,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     if (selectedAspFpos.size > 0) {
       rowsToExport = filteredAspRows.filter((row) => selectedAspFpos.has(row.fpo));
     } else {
-      const ok = window.confirm('Không có PO nào được chọn. Bạn có muốn xuất file không?');
+      const ok = window.confirm(isVi ? 'Không có PO nào được chọn. Bạn có muốn xuất file không?' : 'No PO selected. Do you want to export anyway?');
       if (!ok) return;
     }
 
@@ -2581,7 +2595,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                     <th className="px-3 py-2.5">Mã DN</th>
                     <th className="px-3 py-2.5">Invoice No.</th>
                     <th className="px-3 py-2.5">Khách</th>
-                    <th className="px-3 py-2.5">Ngày xuất</th>
+                    <th className="px-3 py-2.5">{isVi ? 'Ngày xuất' : 'Ship Date'}</th>
                     <th className="px-3 py-2.5">Consignee</th>
                     <th className="px-3 py-2.5 text-right">Số Factory PO</th>
                     <th className="px-3 py-2.5 text-right">Tổng SL</th>
@@ -2802,7 +2816,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 <Package className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-xs font-medium text-slate-500">Tổng SL đơn (lấy từ SS)</div>
+                <div className="text-xs font-medium text-slate-500">{isVi ? 'Tổng SL đơn (lấy từ SS)' : 'Total Order Qty (from SS)'}</div>
                 <div className="text-2xl font-bold text-slate-900 mt-0.5">
                   {aspKpi.totalOrder.toLocaleString()} <span className="text-sm font-medium text-slate-500">PRS</span>
                 </div>
@@ -2834,7 +2848,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 <Truck className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-xs font-medium text-slate-500">Đã xuất</div>
+                <div className="text-xs font-medium text-slate-500">{isVi ? 'Đã xuất' : 'Shipped'}</div>
                 <div className="text-2xl font-bold text-emerald-700 mt-0.5 flex items-center gap-2">
                   <span>{aspKpi.totalShipped.toLocaleString()}</span>
                   <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
@@ -2852,12 +2866,12 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 <RefreshCw className="w-5 h-5" />
               </div>
               <div>
-                <div className="text-xs font-medium text-slate-500">Còn lại chưa xuất</div>
+                <div className="text-xs font-medium text-slate-500">{isVi ? 'Còn lại chưa xuất' : 'Remaining Qty'}</div>
                 <div className="text-2xl font-bold text-slate-900 mt-0.5">
                   {aspKpi.totalRemaining.toLocaleString()}{' '}
                   <span className="text-sm font-medium text-slate-500">PRS</span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">Tổng SL (SS) − Đã xuất</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">{isVi ? 'Tổng SL (SS) − Đã xuất' : 'Total Order (SS) − Shipped'}</div>
               </div>
             </div>
 
@@ -2883,7 +2897,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                       setAspSearch(formatted);
                     }
                   }}
-                  placeholder="Tìm mọi cột hoặc dán DS (PO, FPO, Item...)"
+                  placeholder={isVi ? 'Tìm mọi cột hoặc dán DS (PO, FPO, Item...)' : 'Search any column or paste list (PO, FPO, Item...)'}
                   className="pl-9 pr-9 py-2 text-xs border border-slate-300 rounded-lg bg-white w-72 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                 />
                 {aspSearch && (
@@ -2891,7 +2905,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                     type="button"
                     onClick={() => setAspSearch('')}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-5 h-5 flex items-center justify-center rounded-full bg-slate-200/80 text-slate-600 hover:bg-slate-300 hover:text-slate-900 font-bold text-sm leading-none transition-colors"
-                    title="Xóa tìm kiếm"
+                    title={isVi ? 'Xóa tìm kiếm' : 'Clear search'}
                   >
                     ×
                   </button>
@@ -2899,10 +2913,10 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 {[
-                  { key: 'all', label: `Tất cả (${aspKpi.countAll})` },
-                  { key: 'partial', label: `Đang xuất dở (${aspKpi.countPartial})` },
-                  { key: 'unshipped', label: `Chưa xuất (${aspKpi.countUnshipped})` },
-                  { key: 'done', label: `Hoàn tất (${aspKpi.countDone})` },
+                  { key: 'all', label: isVi ? `Tất cả (${aspKpi.countAll})` : `All (${aspKpi.countAll})` },
+                  { key: 'partial', label: isVi ? `Đang xuất dở (${aspKpi.countPartial})` : `Partial (${aspKpi.countPartial})` },
+                  { key: 'unshipped', label: isVi ? `Chưa xuất (${aspKpi.countUnshipped})` : `Not yet (${aspKpi.countUnshipped})` },
+                  { key: 'done', label: isVi ? `Hoàn tất (${aspKpi.countDone})` : `Completed (${aspKpi.countDone})` },
                 ].map((b) => (
                   <button
                     key={b.key}
@@ -2923,7 +2937,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold"
             >
               <Download className="w-3.5 h-3.5" />
-              Xuất file
+              {isVi ? 'Xuất file' : 'Export Excel'}
             </button>
           </div>
 
@@ -2945,7 +2959,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                           }
                         }}
                         className="w-3.5 h-3.5 rounded border-slate-400 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                        title="Chọn tất cả"
+                        title={isVi ? 'Chọn tất cả' : 'Select all'}
                       />
                     </th>
                     <th className="px-2 py-2.5 w-7"></th>
@@ -3003,7 +3017,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                                   setExpandedFpos((prev) => ({ ...prev, [row.fpo]: !prev[row.fpo] }))
                                 }
                                 className="p-0.5 rounded hover:bg-slate-200/70"
-                                title={isExp ? 'Thu gọn' : 'Xem lịch sử DN'}
+                                title={isExp ? (isVi ? 'Thu gọn' : 'Collapse') : (isVi ? 'Xem lịch sử DN' : 'View DN history')}
                               >
                                 {isExp ? (
                                   <ChevronDown className="w-4 h-4 text-blue-600" />
@@ -3093,7 +3107,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                                       <thead className="bg-slate-100 text-slate-600">
                                         <tr>
                                           <th className="px-3 py-2 text-left">Mã phiếu DN</th>
-                                          <th className="px-3 py-2 text-left">Ngày xuất</th>
+                                          <th className="px-3 py-2 text-left">{isVi ? 'Ngày xuất' : 'Ship Date'}</th>
                                           <th className="px-3 py-2 text-left">Số Invoice</th>
                                           <th className="px-3 py-2 text-right">SL xuất thực tế</th>
                                           <th className="px-3 py-2 text-right">Số CTNS</th>
