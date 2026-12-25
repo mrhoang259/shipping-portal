@@ -8,6 +8,7 @@ import DateTime24Picker from '@/components/DateTime24Picker';
 import { supabase } from '@/lib/supabase';
 import CreateLoadPlanModal from '@/components/CreateLoadPlanModal';
 import { exportGeneratedLoadPlanExcel, type GeneratedLoadPlanRow } from '@/lib/loadPlanGenerator';
+import { logLoadPlanAudit } from '@/lib/auditLogger';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -340,6 +341,11 @@ export default function LoadPlanPage() {
     setSelectedIds([]);
     setArchiveModalOpen(false);
     setArchiveReason('Shipment completed');
+    void logLoadPlanAudit({
+      action: 'archive',
+      targetRef: selectedIds.length === 1 ? selectedIds[0] : `${selectedIds.length} rows`,
+      details: { reason, archivedAt: ts, keys: selectedIds },
+    });
   };
 
   const handleRestoreRows = (keys: string[]) => {
@@ -405,6 +411,7 @@ export default function LoadPlanPage() {
   const filterPopoverRef = useRef<HTMLDivElement>(null);
 
   const cloudLoadedRef = useRef(false);
+  const lastSyncedUpdatedAtRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -412,10 +419,11 @@ export default function LoadPlanPage() {
       try {
         const { data, error } = await supabase
           .from('load_plan_state')
-          .select('rows, baseline_headers')
+          .select('rows, baseline_headers, updated_at')
           .eq('id', 'main')
           .maybeSingle();
         if (!error && data && active) {
+          if ((data as any).updated_at) lastSyncedUpdatedAtRef.current = (data as any).updated_at;
           if (Array.isArray(data.rows) && data.rows.length > 0) {
             setRows(data.rows.map(recalcRow));
           }
@@ -438,14 +446,33 @@ export default function LoadPlanPage() {
     if (!hydrated || !cloudLoadedRef.current || rows.length === 0) return;
     const timer = setTimeout(async () => {
       try {
+        const { data: latestMeta } = await supabase
+          .from('load_plan_state')
+          .select('updated_at')
+          .eq('id', 'main')
+          .maybeSingle();
+
+        if (
+          lastSyncedUpdatedAtRef.current &&
+          latestMeta?.updated_at &&
+          new Date(latestMeta.updated_at).getTime() > new Date(lastSyncedUpdatedAtRef.current).getTime()
+        ) {
+          setStatusMsg('Cảnh báo: Dữ liệu trên máy chủ vừa được cập nhật ở tab/thiết bị khác. Vui lòng F5 tải lại trước khi lưu tiếp để tránh ghi đè!');
+          return;
+        }
+
+        const newUpdatedAt = new Date().toISOString();
         const { error: saveErr } = await supabase.from('load_plan_state').upsert({
           id: 'main',
           rows,
           baseline_headers: baselineHeaders,
-          updated_at: new Date().toISOString(),
+          updated_at: newUpdatedAt,
         });
+        if (!saveErr) {
+          lastSyncedUpdatedAtRef.current = newUpdatedAt;
+        }
         if (saveErr) {
-          console.error('Failed to save Load Plan to Supabase:', saveErr);
+          console.error('Failed to save Load Plan to Supabase:', { message: saveErr.message, code: saveErr.code, details: saveErr.details, hint: saveErr.hint });
           setStatusMsg(`Cảnh báo: Chưa lưu được Load Plan lên Supabase (${saveErr.message}).`);
         } else {
           for (const r of rows as any[]) {

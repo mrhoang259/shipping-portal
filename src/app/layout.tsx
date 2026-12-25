@@ -1,4 +1,5 @@
-﻿import type { Metadata } from 'next';
+﻿import AuthAuditListener from '@/components/AuthAuditListener';
+import type { Metadata } from 'next';
 import './globals.css';
 import Sidebar from '@/components/Sidebar';
 import { AuthProvider } from '@/components/AuthProvider';
@@ -24,7 +25,8 @@ export default function RootLayout({
               <Sidebar />
               <main className="flex-1 min-w-0 overflow-x-hidden">
                 <UserHeaderBadge />
-                {children}
+                <AuthAuditListener />
+        {children}
               </main>
             </div>
           </AuthProvider>

@@ -98,7 +98,7 @@ export default function EirSignoffPresetsManager() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 md:px-6 pb-8"><div className="mt-6 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div className="max-w-6xl mx-auto pb-8"><div className="mt-6 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
       <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2 bg-slate-50">
         <Users className="w-4 h-4 text-blue-700" />
         <div>
