@@ -1504,6 +1504,8 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   // Khóa độ rộng cột A & B cho vừa khít ngày dd-mmm-yyyy
   ws.getColumn(1).width = 14;
   ws.getColumn(2).width = 14;
+  ws.getColumn(4).width = Math.max(ws.getColumn(4).width ?? 0, 22);
+  ws.getColumn(14).width = Math.max(ws.getColumn(14).width ?? 0, 16);
 
   // Ep nen trang cho cot A (Ex/Ft date)
   for (let r = startDataRow; r <= 8 + rows.length; r++) {
