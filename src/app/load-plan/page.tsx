@@ -1441,7 +1441,7 @@ const table = tableRef.current;
         onMouseDown={(e) => handleCellMouseDown(-1, visualIdx, col, e)}
         onMouseEnter={() => handleCellMouseEnter(-1, visualIdx)}
         className={`relative border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-none cursor-cell transition-colors ${bgClass} ${
-          isFrozen ? 'sticky z-40 shadow-[1px_0_0_0_#cbd5e1]' : ''
+          isFrozen ? 'md:sticky z-40 shadow-[1px_0_0_0_#cbd5e1]' : ''
         }`}
       >
         <div className="flex items-center justify-center gap-1 text-center">
@@ -2181,7 +2181,7 @@ const table = tableRef.current;
                             minWidth: colWidths[col.key],
                             left: isFrozen ? (frozenLeftOffsets[col.key] ?? 0) + 40 : undefined,
                           }}
-                          className={`${isFrozen ? 'sticky z-10' : ''} border border-slate-200 px-2 py-1.5 whitespace-nowrap cursor-cell ${alignClass} ${bgClass}`}
+                          className={`${isFrozen ? 'md:sticky z-10' : ''} border border-slate-200 px-2 py-1.5 whitespace-nowrap cursor-cell ${alignClass} ${bgClass}`}
                         >
                           {renderCellContent(r, col, rIdx)}
                         </td>
