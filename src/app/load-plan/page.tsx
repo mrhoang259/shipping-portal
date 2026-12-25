@@ -1440,8 +1440,8 @@ const table = tableRef.current;
         }}
         onMouseDown={(e) => handleCellMouseDown(-1, visualIdx, col, e)}
         onMouseEnter={() => handleCellMouseEnter(-1, visualIdx)}
-        className={`relative border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-none cursor-cell transition-colors ${bgClass} ${
-          isFrozen ? 'md:sticky z-40 shadow-[1px_0_0_0_#cbd5e1]' : ''
+        className={`border border-slate-300 px-2 py-2 text-xs font-bold align-middle select-none cursor-cell transition-colors ${bgClass} ${
+          isFrozen ? 'md:sticky md:z-40 shadow-[1px_0_0_0_#cbd5e1]' : 'relative'
         }`}
       >
         <div className="flex items-center justify-center gap-1 text-center">
