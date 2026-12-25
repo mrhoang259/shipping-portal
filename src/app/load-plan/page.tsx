@@ -1625,7 +1625,7 @@ const table = tableRef.current;
               >
                 <button
                   type="button"
-                  onClick={() => { exportFinalLoadPlan(filteredRows); setShowExportMenu(false); }}
+                  onClick={() => { exportFinalLoadPlan(rows); setShowExportMenu(false); }}
                   className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 font-medium"
                 >
                   Final Load Plan (.xlsx)
@@ -1646,7 +1646,7 @@ const table = tableRef.current;
                 <button
                   type="button"
                   onClick={() => {
-                    const notShipped = filteredRows.filter(
+                    const notShipped = rows.filter(
                       (r) => String(r.shipment_status ?? '').trim().toLowerCase() !== 'shipped'
                     );
                     exportShipmentSchedule(notShipped);
@@ -1658,7 +1658,7 @@ const table = tableRef.current;
                 </button>
                 <button
                   type="button"
-                  onClick={() => { exportWeeklyLoadPlan(filteredRows); setShowExportMenu(false); }}
+                  onClick={() => { exportWeeklyLoadPlan(rows); setShowExportMenu(false); }}
                   className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-cyan-50 hover:text-cyan-700 font-medium"
                 >
                   03. Weekly loading plan
