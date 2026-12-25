@@ -519,6 +519,154 @@ export default function LoadPlanPage() {
     return () => document.removeEventListener('mousedown', onDocClick);
   }, [openFilterCol]);
 
+  const handleExportShipmentDetails = async () => {
+    setShowExportMenu(false);
+    const sourceRows = selectedIds.length > 0
+      ? rows.filter((r) => r.id && selectedIds.includes(String(r.id)))
+      : (exitDayTab === 'ALL' ? filteredRows : displayRows);
+
+    if (!sourceRows || sourceRows.length === 0) {
+      alert(isVi ? 'Không có dòng PO nào để xuất Shipment details.' : 'No PO rows available to export.');
+      return;
+    }
+
+    try {
+      const ExcelJS = (await import('exceljs')).default;
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('Sheet1');
+
+      const headers = [
+        'Customer PO Number',
+        'Factory PO Number',
+        'Color Description',
+        'Destination Country',
+        'Warehouse Code',
+        'Shipment method',
+        'Style Description',
+        'Order Type',
+        'Quantity (prs)',
+        'CTNS',
+        'N.W (kgs)',
+        'G.W (kgs)',
+        'CBM',
+        'Cargo ready date (CRD)',
+        'Ship Window End Date',
+        'Vendor Booking No. (PTS#)',
+      ];
+
+      const colWidths = [17, 17.5, 23, 27, 14, 22, 25.5, 11, 13, 10, 12, 12, 11, 18, 18, 19.5];
+      colWidths.forEach((w, idx) => {
+        ws.getColumn(idx + 1).width = w;
+      });
+
+      const thinBorder = {
+        top: { style: 'thin' as const, color: { argb: 'FF000000' } },
+        left: { style: 'thin' as const, color: { argb: 'FF000000' } },
+        bottom: { style: 'thin' as const, color: { argb: 'FF000000' } },
+        right: { style: 'thin' as const, color: { argb: 'FF000000' } },
+      };
+
+      const headerRow = ws.addRow(headers);
+      headerRow.height = 32.5;
+      headerRow.eachCell((cell) => {
+        cell.font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FF000000' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        cell.border = thinBorder;
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
+      });
+
+      const parseExcelDate = (val: unknown): Date | string => {
+        if (!val) return '';
+        if (val instanceof Date && !Number.isNaN(val.getTime())) return val;
+        const s = String(val).trim();
+        if (!s) return '';
+        const d = new Date(s);
+        if (!Number.isNaN(d.getTime())) return d;
+        return s;
+      };
+
+      const toNum = (val: unknown): number => {
+        if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+        const n = Number(String(val ?? '').replace(/,/g, '').trim());
+        return Number.isFinite(n) ? n : 0;
+      };
+
+      sourceRows.forEach((r: any) => {
+        const crd = parseExcelDate(r.est_crd_in_vb ?? r.rtd ?? r.cargo_ready_date ?? r.crd);
+        const shipEnd = parseExcelDate(r.swed ?? r.ship_window_end_date ?? r.ship_window_end);
+        const dataRow = ws.addRow([
+          r.po_number ?? '',
+          r.factory_po_number ?? '',
+          r.color_description ?? '',
+          r.destination_country ?? '',
+          r.warehouse_code ?? '',
+          r.shipment_method ?? '',
+          r.style_description ?? '',
+          r.order_type ?? r.po_category ?? '',
+          toNum(r.quantity_prs),
+          toNum(r.ctns),
+          toNum(r.nw_kgs),
+          toNum(r.gw_kgs),
+          toNum(r.cbm),
+          crd,
+          shipEnd,
+          r.vendor_booking_no ?? r.vendor_booking_pts ?? '',
+        ]);
+        dataRow.height = 21.5;
+        dataRow.eachCell((cell, colNumber) => {
+          cell.font = { name: 'Times New Roman', size: 11 };
+          cell.border = thinBorder;
+          cell.alignment = {
+            vertical: 'middle',
+            horizontal: colNumber === 4 ? 'left' : [9, 10, 11, 12, 13].includes(colNumber) ? 'right' : 'center',
+          };
+          if (colNumber === 9 || colNumber === 10) cell.numFmt = '#,##0';
+          if (colNumber === 11 || colNumber === 12) cell.numFmt = '#,##0.00';
+          if (colNumber === 13) cell.numFmt = '0.000';
+          if (colNumber === 14 || colNumber === 15) cell.numFmt = '[$-409]d\\-mmm\\-yyyy;@';
+        });
+      });
+
+      const lastDataRow = sourceRows.length + 1;
+      const totalRow = ws.addRow([
+        '', '', '', '', '', '', '', 'TOTAL',
+        { formula: `SUBTOTAL(9,I2:I${lastDataRow})` },
+        { formula: `SUBTOTAL(9,J2:J${lastDataRow})` },
+        { formula: `SUBTOTAL(9,K2:K${lastDataRow})` },
+        { formula: `SUBTOTAL(9,L2:L${lastDataRow})` },
+        { formula: `SUBTOTAL(9,M2:M${lastDataRow})` },
+        '', '', '',
+      ]);
+      totalRow.height = 21.5;
+      totalRow.eachCell((cell, colNumber) => {
+        cell.font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FF000000' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
+        cell.border = thinBorder;
+        cell.alignment = {
+          vertical: 'middle',
+          horizontal: colNumber === 4 ? 'left' : [9, 10, 11, 12, 13].includes(colNumber) ? 'right' : 'center',
+        };
+        if (colNumber === 9 || colNumber === 10) cell.numFmt = '#,##0';
+        if (colNumber === 11 || colNumber === 12) cell.numFmt = '#,##0.00';
+        if (colNumber === 13) cell.numFmt = '0.000';
+      });
+
+      const buf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const todayStr = new Date().toISOString().slice(0, 10);
+      a.download = `04.Shipment_details_${todayStr}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      console.log('Exported Shipment details:', sourceRows.length);
+    } catch (err) {
+      console.error(err);
+      alert(isVi ? 'Không thể xuất file 04.Shipment details.' : 'Failed to export 04.Shipment details.');
+    }
+  };
+
   const visibleColumns = useMemo(() => {
     return COLUMNS.filter((c) => {
       if (!showInvoiceCols && c.group === 'invoice') return false;
@@ -1455,6 +1603,13 @@ const table = tableRef.current;
                   className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-cyan-50 hover:text-cyan-700 font-medium"
                 >
                   03. Weekly loading plan
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportShipmentDetails}
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-cyan-50 hover:text-cyan-700 font-medium border-t border-slate-100"
+                >
+                  04. Shipment details
                 </button>
               </div>
             )}
