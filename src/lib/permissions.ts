@@ -18,9 +18,11 @@
   | 'export_shipment_report'
   | 'export_shipment_schedule'
   | 'export_weekly_plan'
+  | 'export_shipment_details'
   | 'import_asp'
   | 'export_asp_tracking'
-  | 'sync_eir_truck_seal';
+  | 'sync_eir_truck_seal'
+  | 'manage_eir_signoff';
 
 export type ModuleKey =
   | 'dashboard'
@@ -34,7 +36,8 @@ export type ModuleKey =
   | 'delivery_note'
   | 'seal_verification'
   | 'payment_tracking'
-  | 'admin_users';
+  | 'admin_users'
+  | 'audit_logs';
 
 export type PermissionsMap = Partial<
   Record<ModuleKey, Partial<Record<PermissionAction, boolean>>>
@@ -131,6 +134,7 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       'export_shipment_report',
       'export_shipment_schedule',
       'export_weekly_plan',
+      'export_shipment_details',
     ],
     actionItems: [
       { key: 'view', label: 'Xem bảng & lọc / tìm kiếm' },
@@ -144,6 +148,7 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       { key: 'export_shipment_report', label: 'Xuất 01. Shipment report' },
       { key: 'export_shipment_schedule', label: 'Xuất 02. Shipment schedule' },
       { key: 'export_weekly_plan', label: 'Xuất 03. Weekly loading plan' },
+      { key: 'export_shipment_details', label: 'Xuất 04. Shipment details' },
     ],
   },
   {
@@ -242,13 +247,23 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
   {
     key: 'admin_users',
     label: '8. Quản lý User & Phân quyền',
-    actions: ['view', 'create', 'edit', 'lock', 'delete'],
+    actions: ['view', 'create', 'edit', 'lock', 'delete', 'manage_eir_signoff'],
     actionItems: [
       { key: 'view', label: 'Xem danh sách User & Phòng ban' },
       { key: 'create', label: 'Tạo tài khoản mới' },
       { key: 'edit', label: 'Sửa tên & phân quyền' },
       { key: 'lock', label: 'Khóa / Mở khóa (Disable/Enable)' },
       { key: 'delete', label: 'Xóa tài khoản' },
+      { key: 'manage_eir_signoff', label: 'Quản lý danh sách ký xác nhận EIR (Sign-off Presets)' },
+    ],
+  },
+  {
+    key: 'audit_logs',
+    label: '9. Nhật ký hệ thống (Audit Logs)',
+    actions: ['view', 'export'],
+    actionItems: [
+      { key: 'view', label: 'Xem lịch sử thao tác hệ thống' },
+      { key: 'export', label: 'Xuất file log' },
     ],
   },
 ];
@@ -273,7 +288,9 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   export_shipment_report: 'Xuất 01. Shipment report',
   export_shipment_schedule: 'Xuất 02. Shipment schedule',
   export_weekly_plan: 'Xuất 03. Weekly loading plan',
+  export_shipment_details: 'Xuất 04. Shipment details',
   import_asp: 'Import Shipment File',
   export_asp_tracking: 'Xuất Tango Balance Order',
   sync_eir_truck_seal: 'Đồng bộ Cont/Truck & Seal (EIR)',
+  manage_eir_signoff: 'Quản lý ký xác nhận EIR',
 };

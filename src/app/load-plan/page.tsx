@@ -748,7 +748,11 @@ export default function LoadPlanPage() {
         if (txt.length > maxDataLen) maxDataLen = txt.length;
       }
       const effectiveLen = maxDataLen > 0 ? maxDataLen : Math.min(c.label.length, 12);
-      map[c.key] = Math.round(effectiveLen * CHAR_PX + EXTRA_PX + 24);
+      if (c.key === 'nexus_docs_upload') {
+        map[c.key] = 140;
+      } else {
+        map[c.key] = Math.round(effectiveLen * CHAR_PX + EXTRA_PX + 24);
+      }
     }
     return map;
   }, [rows]);
@@ -1604,7 +1608,7 @@ const table = tableRef.current;
           )}
 
         {/* Hàng nút Export Dropdown */}
-        {hasPermission('load_plan', 'export') && (
+        {(hasPermission('load_plan', 'export') || hasPermission('load_plan', 'export_final') || hasPermission('load_plan', 'export_shipment_report') || hasPermission('load_plan', 'export_shipment_schedule') || hasPermission('load_plan', 'export_weekly_plan') || hasPermission('load_plan', 'export_shipment_details')) && (
           <div className="relative shrink-0">
             <button
               type="button"
