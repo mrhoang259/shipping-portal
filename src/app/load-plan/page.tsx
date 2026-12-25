@@ -1627,7 +1627,7 @@ const table = tableRef.current;
               onClick={() => setShowCreateModal(true)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm transition"
             >
-              + Tạo Load Plan
+              {isVi ? '+ Tạo Load Plan' : '+ Create New Load Plan'}
             </button>
             <button
             type="button"
@@ -1748,6 +1748,45 @@ const table = tableRef.current;
             <span className="font-medium text-slate-500">F.code:</span>
             <span className="font-bold text-slate-900 select-all">V0020965</span>
           </div>
+          {selectedIds.length > 0 && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              {viewMode === 'active' ? (
+                hasPermission('load_plan', 'archive') ? (
+                  <div className="inline-flex items-center gap-1.5">
+                    {hasPermission('load_plan', 'bulk_edit') && (
+                      <button
+                        type="button"
+                        onClick={() => setBulkEditOpen(true)}
+                        className="px-3 py-1.5 text-xs font-normal rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shrink-0"
+                      >
+                        {isVi ? `Bulk Edit (${selectedIds.length} dòng)` : `Bulk Edit (${selectedIds.length} rows)`}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setArchiveReason('Shipment completed');
+                        setArchiveModalOpen(true);
+                      }}
+                      className="px-3 py-1.5 text-xs font-normal rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600 shrink-0"
+                    >
+                      {isVi ? `Lưu trữ (${selectedIds.length} dòng)` : `Archive (${selectedIds.length} rows)`}
+                    </button>
+                  </div>
+                ) : null
+              ) : (
+                hasPermission('load_plan', 'archive') ? (
+                  <button
+                    type="button"
+                    onClick={() => handleRestoreRows(selectedIds)}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shrink-0"
+                  >
+                    {isVi ? `Khôi phục đã chọn (${selectedIds.length} dòng)` : `Restore Selected (${selectedIds.length} rows)`}
+                  </button>
+                ) : null
+              )}
+            </div>
+          )}
           {statusMsg && (
             <div className="flex items-center gap-2 px-2.5 py-1 text-xs rounded-lg bg-blue-50 border border-blue-200 text-blue-900 shrink-0 max-w-[320px]">
               <span className="truncate">{statusMsg}</span>
@@ -1833,45 +1872,7 @@ const table = tableRef.current;
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 empty:hidden">
         <LoadPlanDeadlineAlert mode="banner" liveLoadPlanRows={rows} />
 
-        {selectedIds.length > 0 && (
-          <div className="flex items-center gap-2">
-            {viewMode === 'active' ? (
-              hasPermission('load_plan', 'archive') ? (
-                <div className="inline-flex items-center gap-2">
-                  {hasPermission('load_plan', 'bulk_edit') && (
-                    <button
-                      type="button"
-                      onClick={() => setBulkEditOpen(true)}
-                      className="px-3 py-1.5 text-xs font-normal rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
-                    >
-                      Bulk Edit ({selectedIds.length} dòng)
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setArchiveReason('Shipment completed');
-                      setArchiveModalOpen(true);
-                    }}
-                    className="px-3 py-1.5 text-xs font-normal rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600"
-                  >
-                    {isVi ? `Lưu trữ (${selectedIds.length} dòng)` : `Archive (${selectedIds.length} rows)`}
-                  </button>
-                </div>
-              ) : null
-            ) : (
-              hasPermission('load_plan', 'archive') ? (
-                <button
-                  type="button"
-                  onClick={() => handleRestoreRows(selectedIds)}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-                >
-                  Khôi phục đã chọn ({selectedIds.length} dòng)
-                </button>
-              ) : null
-            )}
-          </div>
-        )}
+
       </div>
 
             {bulkEditOpen && hasPermission('load_plan', 'bulk_edit') && (
@@ -2058,8 +2059,8 @@ const table = tableRef.current;
                 <div className="text-[11px] font-medium text-slate-500">
                   {isVi ? 'N.W / G.W (kg)' : 'N.W / G.W (kg)'}
                 </div>
-                <div className="text-lg font-bold text-emerald-700 mt-0.5 tabular-nums">
-                  {Number((activeStats as any).nw ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-500">N.W</span> · {activeStats.gw.toLocaleString('en-US', { maximumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-500">G.W</span>
+                <div className="text-base font-bold text-emerald-700 mt-0.5 tabular-nums">
+                  <span className="text-xs font-normal text-slate-500">N.W:</span> {Number((activeStats as any).nw ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-500">Kgs</span> / <span className="text-xs font-normal text-slate-500">G.W:</span> {activeStats.gw.toLocaleString('en-US', { maximumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-500">Kgs</span>
                 </div>
               </div>
             </div>
