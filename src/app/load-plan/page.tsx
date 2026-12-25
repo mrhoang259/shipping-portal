@@ -6,6 +6,8 @@ import LoadPlanDeadlineAlert from '@/components/LoadPlanDeadlineAlert';
 import { useLanguage } from '@/components/LanguageProvider';
 import DateTime24Picker from '@/components/DateTime24Picker';
 import { supabase } from '@/lib/supabase';
+import CreateLoadPlanModal from '@/components/CreateLoadPlanModal';
+import { exportGeneratedLoadPlanExcel, type GeneratedLoadPlanRow } from '@/lib/loadPlanGenerator';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -225,6 +227,7 @@ export default function LoadPlanPage() {
   const [exitDayTab, setExitDayTab] = useState<string>('ALL');
   const [showExitDetail, setShowExitDetail] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
 
   const exit3Days = useMemo(() => {
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -1552,13 +1555,22 @@ const table = tableRef.current;
             className="hidden"
           />
           {hasPermission('load_plan', 'create') && (
+          <>
           <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm transition"
+            >
+              + Tạo Load Plan
+            </button>
+            <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm"
           >
             Import Final Load Plan (.xlsx)
           </button>
+          </>
           )}
 
         {/* Hàng nút Export Dropdown */}
@@ -2602,6 +2614,32 @@ const table = tableRef.current;
           </div>
     </div>
       )}
+
+      <CreateLoadPlanModal
+        open={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        existingFactoryPOs={Array.from(
+          new Set(
+            (rows ?? [])
+              .map((r: any) => String(r.wsv_po_number ?? r.factory_po_number ?? '').trim())
+              .filter(Boolean)
+          )
+        )}
+        onExportExcel={(genRows: GeneratedLoadPlanRow[]) => { exportGeneratedLoadPlanExcel(genRows); }}
+        onApply={(genRows: GeneratedLoadPlanRow[]) => {
+          const mapped = genRows.map((r, i) => ({
+            ...r,
+            id: 'gen-' + Date.now() + '-' + i,
+            wsv_po_number: r.factory_po_number,
+            ship_window_end_date: r.swed,
+            requested_ready_date: r.rtd,
+            cargo_ready_date: r.rtd,
+            vendor_booking_pts: r.vendor_booking_no,
+          }));
+          setRows((prev: any[]) => [...prev, ...mapped]);
+        }}
+        isVi={true}
+      />
     </main>
   );
 }
