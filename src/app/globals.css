@@ -1,4 +1,4 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 
 :root {
   --background: #ffffff;
@@ -36,4 +36,31 @@ tr.hl-row > td.hl-cell {
   background-color: #bfdbfe !important;
   outline: 2px solid #2563eb;
   outline-offset: -2px;
+}
+
+/* Global button standard: 28px height, normal font weight & style */
+button:not([data-keep-size="true"]) {
+  height: 28px !important;
+  min-height: 28px !important;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+/* Global search box standard: 28px height */
+input[type="search"]:not([data-keep-size="true"]),
+input[type="text"][placeholder*="search" i]:not([data-keep-size="true"]),
+input[type="text"][placeholder*="tìm" i]:not([data-keep-size="true"]),
+input[placeholder*="Search" i]:not([data-keep-size="true"]),
+input[placeholder*="Tìm" i]:not([data-keep-size="true"]) {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  line-height: 28px !important;
+  box-sizing: border-box !important;
 }

@@ -478,7 +478,7 @@ export function EirTemplatePreview({
             <button
               disabled={downloadingPdf}
               onClick={handleDownloadPdf}
-              className="px-3 py-1.5 rounded-lg bg-[#365F91] hover:bg-[#2b4d77] text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-60"
+              className="px-3 h-7 rounded-lg bg-[#365F91] hover:bg-[#2b4d77] text-white text-xs font-normal not-italic inline-flex items-center gap-1 disabled:opacity-60"
             >
               <Printer className="w-4 h-4" />{' '}
               {downloadingPdf
@@ -487,7 +487,7 @@ export function EirTemplatePreview({
             </button>
             <button
               onClick={onClose}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50"
+              className="px-3 h-7 rounded-lg border border-slate-300 text-xs font-normal not-italic hover:bg-slate-50 inline-flex items-center justify-center"
             >
               {isVi ? 'Đóng' : 'Close'}
             </button>
@@ -1518,23 +1518,23 @@ export default function EquipmentReportPage() {
                       equipment_no_seal: synced.equipment_no_seal,
                     });
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition"
+                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-blue-200 bg-blue-50 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition"
                 >
                   ↻ {isVi ? 'Đồng bộ Load Plan' : 'Sync Load Plan'}
                 </button>
               )}
-              <button onClick={() => setPreviewReport(editingReport)} className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-medium inline-flex items-center gap-1.5 hover:bg-slate-50">
+              <button onClick={() => setPreviewReport(editingReport)} className="px-3 h-7 rounded-lg border border-slate-300 bg-white text-sm font-medium inline-flex items-center gap-1.5 hover:bg-slate-50">
                 <Eye className="w-4 h-4" /> {isVi ? 'Xem trước' : 'Preview'}
               </button>
               {((canUnlockEir && !getEirLockState(editingReport).isOver7Days) || isAdmin) && (editingReport.is_locked || getEirLockState(editingReport).isOver24h || getEirLockState(editingReport).isOver7Days) && (
-            <button onClick={handleToggleUnlock} className="px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-50 text-amber-800 text-sm font-medium inline-flex items-center gap-1.5 hover:bg-amber-100">
+            <button onClick={handleToggleUnlock} className="px-3 h-7 rounded-lg border border-amber-400 bg-amber-50 text-amber-800 text-sm font-normal not-italic inline-flex items-center gap-1.5 hover:bg-amber-100">
               {editingReport.is_locked ? 'Unlock Edit' : 'Lock Edit'}
             </button>
           )}
-          <button disabled={saving || getEirLockState(editingReport).lockedForUser} onClick={() => handleSaveReport('Draft')} className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-100 text-sm font-medium inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
+          <button disabled={saving || getEirLockState(editingReport).lockedForUser} onClick={() => handleSaveReport('Draft')} className="px-3 h-7 rounded-lg border border-slate-300 bg-slate-100 text-sm font-medium inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
                 <Save className="w-4 h-4" /> {isVi ? 'Lưu nháp' : 'Save Draft'}
               </button>
-              <button disabled={saving || editingReport.status === 'Completed' || getEirLockState(editingReport).lockedForUser} onClick={() => handleSaveReport('Completed')} className="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white text-sm font-medium inline-flex items-center gap-1.5 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed">
+              <button disabled={saving || editingReport.status === 'Completed' || getEirLockState(editingReport).lockedForUser} onClick={() => handleSaveReport('Completed')} className="px-3.5 h-7 rounded-lg bg-blue-600 text-white text-sm font-medium inline-flex items-center gap-1.5 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed">
                 <CheckCircle2 className="w-4 h-4" /> {isVi ? 'Hoàn thành' : 'Complete'}
               </button>
             </div>
@@ -1546,23 +1546,23 @@ export default function EquipmentReportPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
               <label className="block">
                 <span className="text-xs text-slate-500">Manufacturer Name</span>
-                <input value={editingReport.manufacturer_name} onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, manufacturer_name: e.target.value }); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5" />
+                <input value={editingReport.manufacturer_name} onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, manufacturer_name: e.target.value }); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 h-7 inline-flex items-center justify-center" />
               </label>
               <label className="block">
                 <span className="text-xs text-slate-500">Final Destination</span>
-                <input value={editingReport.final_destination} onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, final_destination: e.target.value }); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5" />
+                <input value={editingReport.final_destination} onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, final_destination: e.target.value }); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 h-7 inline-flex items-center justify-center" />
               </label>
               <label className="block">
                 <span className="text-xs text-slate-500">Driver Name & Tel#</span>
-                <input value={editingReport.driver_name_tel} onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, driver_name_tel: e.target.value }); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5" />
+                <input value={editingReport.driver_name_tel} onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, driver_name_tel: e.target.value }); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 h-7 inline-flex items-center justify-center" />
               </label>
               <label className="block">
                 <span className="text-xs text-slate-500">Country</span>
-                <input value={editingReport.country} onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, country: e.target.value }); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5" />
+                <input value={editingReport.country} onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, country: e.target.value }); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 h-7 inline-flex items-center justify-center" />
               </label>
               <label className="block">
                 <span className="text-xs text-slate-500">Trailer No. / Số xe</span>
-                <input value={editingReport.trailer_no} onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, trailer_no: e.target.value }); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5" />
+                <input value={editingReport.trailer_no} onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, trailer_no: e.target.value }); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 h-7 inline-flex items-center justify-center" />
               </label>
               <label className="block">
                 <span className="text-xs text-slate-500">Vendor Booking # / TP #</span>
@@ -1573,7 +1573,7 @@ export default function EquipmentReportPage() {
                     setIsDirty(true); setEditingReport({ ...editingReport, vendor_booking_no: parts[0] || '', tp_number: parts[1] || '' });
                   }}
                   placeholder="Vendor Booking / TP#"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 h-7 inline-flex items-center justify-center"
                 />
               </label>
               <div className="block space-y-1.5">
@@ -1586,7 +1586,7 @@ export default function EquipmentReportPage() {
                     setEditingReport({ ...editingReport, equipment_no_seal: [e.target.value, parts[1] || '', parts[2] || ''].join(' | ') });
                   }}
                   placeholder="Equipment #"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                  className="w-full rounded-lg border border-slate-300 px-3 h-7 text-sm inline-flex items-center justify-center"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <input
@@ -1597,7 +1597,7 @@ export default function EquipmentReportPage() {
                       setEditingReport({ ...editingReport, equipment_no_seal: [parts[0] || '', e.target.value, parts[2] || ''].join(' | ') });
                     }}
                     placeholder="Seal 1"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                    className="w-full rounded-lg border border-slate-300 px-3 h-7 text-sm inline-flex items-center justify-center"
                   />
                   <input
                     value={(editingReport.equipment_no_seal || '').split(' | ')[2] || ''}
@@ -1607,7 +1607,7 @@ export default function EquipmentReportPage() {
                       setEditingReport({ ...editingReport, equipment_no_seal: [parts[0] || '', parts[1] || '', e.target.value].join(' | ') });
                     }}
                     placeholder="Seal 2"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                    className="w-full rounded-lg border border-slate-300 px-3 h-7 text-sm inline-flex items-center justify-center"
                   />
                 </div>
               </div>
@@ -1617,13 +1617,13 @@ export default function EquipmentReportPage() {
                   type="date"
                   value={editingReport.ex_factory_date}
                   onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, ex_factory_date: e.target.value }); }}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                  className="w-full rounded-lg border border-slate-300 px-3 h-7 text-sm inline-flex items-center justify-center"
                 />
                 <input
                   value={editingReport.remark}
                   onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, remark: e.target.value }); }}
                   placeholder="Remark..."
-                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                  className="w-full rounded-lg border border-slate-300 px-3 h-7 text-sm inline-flex items-center justify-center"
                 />
               </div>
               <div className="block md:col-span-2">
@@ -1992,7 +1992,7 @@ export default function EquipmentReportPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {hasPermission('eir_template', 'edit') && (
-              <label className="cursor-pointer px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium inline-flex items-center gap-1.5">
+              <label className="cursor-pointer px-3 h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium inline-flex items-center gap-1.5">
                 <Upload className="w-4 h-4" /> {templateFileName ? ('Template: ' + templateFileName) : 'Import Template (.xlsx)'}
                 <input type="file" accept=".xlsx,.xls" className="hidden" onChange={handleImportTemplate} />
               </label>
@@ -2005,7 +2005,7 @@ export default function EquipmentReportPage() {
                   setLookupError('');
                   setLookupOpen(true);
                 }}
-                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-1.5"
+                className="px-4 h-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" /> {isVi ? 'Tạo báo cáo mới' : 'New Report'}
               </button>
@@ -2151,10 +2151,10 @@ export default function EquipmentReportPage() {
                 onChange={(e) => setLookupQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
                 placeholder={isVi ? 'Nhập đầy đủ (ON-WSV260001) hoặc 4 số cuối (0001)' : 'Enter full Invoice No. (ON-WSV260001) or last 4 digits (0001)'}
-                className="flex-1 rounded-lg border-2 border-blue-500 px-3 py-2 text-base font-semibold focus:outline-none"
+                className="flex-1 rounded-lg border-2 border-blue-500 px-3 h-7 text-base font-semibold focus:outline-none"
                 autoFocus
               />
-              <button onClick={handleLookup} className="px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold">
+              <button onClick={handleLookup} className="px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-normal not-italic">
                 {isVi ? 'Tìm kiếm' : 'Search'}
               </button>
             </div>
@@ -2207,7 +2207,7 @@ export default function EquipmentReportPage() {
                     </tbody>
                   </table>
                 </div>
-                <button onClick={handleCreateOrOpenFromLookup} className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold">
+                <button onClick={handleCreateOrOpenFromLookup} className="px-4 h-7 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-normal not-italic inline-flex items-center justify-center">
                   {isVi ? 'Mở / Tạo bản nháp kiểm tra' : 'Open / Create Inspection Draft'}
                 </button>
               </div>

@@ -1625,14 +1625,14 @@ const table = tableRef.current;
           <button
               type="button"
               onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm transition"
+              className="inline-flex items-center gap-1.5 px-3 h-7 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm transition"
             >
               {isVi ? '+ Tạo Load Plan' : '+ Create New Load Plan'}
             </button>
             <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm"
+            className="px-3 h-7 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm inline-flex items-center justify-center"
           >
             Import Final Load Plan (.xlsx)
           </button>
@@ -1645,7 +1645,7 @@ const table = tableRef.current;
             <button
               type="button"
               onClick={() => setShowExportMenu((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-xs transition"
+              className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shadow-xs transition"
             >
               <span>{isVi ? 'Export báo cáo' : 'Export'}</span>
               <span className="text-[10px]">▾</span>
@@ -1698,7 +1698,7 @@ const table = tableRef.current;
                 <button
                   type="button"
                   onClick={handleExportShipmentDetails}
-                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-cyan-50 hover:text-cyan-700 font-medium border-t border-slate-100"
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-cyan-50 hover:text-cyan-700 font-normal not-italic border-t border-slate-100"
                 >
                   04. Shipment details
                 </button>
@@ -1757,7 +1757,7 @@ const table = tableRef.current;
                       <button
                         type="button"
                         onClick={() => setBulkEditOpen(true)}
-                        className="px-3 py-1.5 text-xs font-normal rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shrink-0"
+                        className="px-3 h-7 text-xs font-normal rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shrink-0 inline-flex items-center justify-center"
                       >
                         {isVi ? `Bulk Edit (${selectedIds.length} dòng)` : `Bulk Edit (${selectedIds.length} rows)`}
                       </button>
@@ -1768,7 +1768,7 @@ const table = tableRef.current;
                         setArchiveReason('Shipment completed');
                         setArchiveModalOpen(true);
                       }}
-                      className="px-3 py-1.5 text-xs font-normal rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600 shrink-0"
+                      className="px-3 h-7 text-xs font-normal rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600 shrink-0 inline-flex items-center justify-center"
                     >
                       {isVi ? `Lưu trữ (${selectedIds.length} dòng)` : `Archive (${selectedIds.length} rows)`}
                     </button>
@@ -1779,7 +1779,7 @@ const table = tableRef.current;
                   <button
                     type="button"
                     onClick={() => handleRestoreRows(selectedIds)}
-                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shrink-0"
+                    className="px-3 h-7 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shrink-0 inline-flex items-center justify-center"
                   >
                     {isVi ? `Khôi phục đã chọn (${selectedIds.length} dòng)` : `Restore Selected (${selectedIds.length} rows)`}
                   </button>
@@ -1827,7 +1827,7 @@ const table = tableRef.current;
             <button
               type="button"
               onClick={() => setShowColumnMenu((v) => !v)}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100 shrink-0"
+              className="px-3 h-7 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100 shrink-0 inline-flex items-center justify-center"
             >
               {isVi ? 'Ẩn/Hiện cột' : 'Columns'} ({COLUMNS.length - hiddenCols.length}/{COLUMNS.length})
             </button>
@@ -1898,7 +1898,7 @@ const table = tableRef.current;
                       <select
                         value={bulkEditField}
                         onChange={(e) => setBulkEditField(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full rounded-lg border border-slate-300 px-3 h-7 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 inline-flex items-center justify-center"
                       >
                         {COLUMNS.map((col) => (
                           <option key={col.key} value={col.key}>
@@ -1916,7 +1916,7 @@ const table = tableRef.current;
                         value={bulkEditValue}
                         onChange={(e) => setBulkEditValue(e.target.value)}
                         placeholder="Nhập giá trị mới (để trống nếu muốn xóa trắng)"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full rounded-lg border border-slate-300 px-3 h-7 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 inline-flex items-center justify-center"
                       />
                     </div>
                   </div>
@@ -1924,14 +1924,14 @@ const table = tableRef.current;
                     <button
                       type="button"
                       onClick={() => setBulkEditOpen(false)}
-                      className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs hover:bg-slate-50"
+                      className="px-3 h-7 rounded-lg border border-slate-300 text-xs hover:bg-slate-50 inline-flex items-center justify-center"
                     >
                       Hủy
                     </button>
                     <button
                       type="button"
                       onClick={handleBulkEdit}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+                      className="px-3 h-7 rounded-lg bg-indigo-600 text-white text-xs font-normal not-italic hover:bg-indigo-700 inline-flex items-center justify-center"
                     >
                       Áp dụng cho {selectedIds.length} dòng
                     </button>
@@ -1954,20 +1954,20 @@ const table = tableRef.current;
               value={archiveReason}
               onChange={(e) => setArchiveReason(e.target.value)}
               placeholder="Shipment completed"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-amber-500 focus:outline-none mb-4"
+              className="w-full rounded-lg border border-slate-300 px-3 h-7 text-sm text-slate-900 focus:border-amber-500 focus:outline-none mb-4 inline-flex items-center justify-center"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setArchiveModalOpen(false)}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
+                className="px-3 h-7 text-xs font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 inline-flex items-center justify-center"
               >
                 Hủy
               </button>
               <button
                 type="button"
                 onClick={handleConfirmArchive}
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600"
+                className="px-3 h-7 text-xs font-normal not-italic rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-600 inline-flex items-center justify-center"
               >
                 {isVi ? 'Xác nhận lưu trữ' : 'Confirm Archive'}
               </button>
@@ -2293,7 +2293,7 @@ const table = tableRef.current;
               <button
                 type="button"
                 onClick={() => setPendingImport(null)}
-                className="px-3 py-1.5 text-xs rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
+                className="px-3 h-7 text-xs rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center"
               >
                 Hủy import
               </button>
@@ -2306,7 +2306,7 @@ const table = tableRef.current;
                     pendingImport.fileName
                   )
                 }
-                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+                className="px-3 h-7 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 inline-flex items-center justify-center"
               >
                 Xác nhận vẫn nạp dữ liệu
               </button>
@@ -2381,14 +2381,14 @@ const table = tableRef.current;
                 <button
                   type="button"
                   onClick={() => setSelectedInvoiceModalNo(null)}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                  className="px-3 h-7 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center"
                 >
                   Hủy
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedInvoiceModalNo(null)}
-                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+                  className="px-4 h-7 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 inline-flex items-center justify-center"
                 >
                   Lưu thay đổi
                 </button>
@@ -2696,7 +2696,7 @@ const table = tableRef.current;
                   setShowPasteModal(false);
                   setStatusMsg('Đã xóa bộ lọc danh sách PO/Invoice.');
                 }}
-                className="px-3 py-1.5 text-sm text-rose-600 hover:bg-rose-50 rounded-lg font-medium"
+                className="px-3 h-7 text-sm text-rose-600 hover:bg-rose-50 rounded-lg font-medium inline-flex items-center justify-center"
               >
                 Clear
               </button>
@@ -2704,14 +2704,14 @@ const table = tableRef.current;
                 <button
                   type="button"
                   onClick={() => setShowPasteModal(false)}
-                  className="px-4 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-slate-50"
+                  className="px-4 h-7 rounded-lg border border-slate-300 text-sm hover:bg-slate-50 inline-flex items-center justify-center"
                 >
                   Close
                 </button>
                 <button
                   type="button"
                   onClick={handleApplyPoPaste}
-                  className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
+                  className="px-4 h-7 rounded-lg bg-indigo-600 text-white text-sm font-normal not-italic hover:bg-indigo-700 inline-flex items-center justify-center"
                 >
                   Apply
                 </button>

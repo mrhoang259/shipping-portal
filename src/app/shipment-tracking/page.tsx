@@ -2061,7 +2061,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
         <div className="flex items-center gap-2">
           <button
             onClick={fetchAllData}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+            className="inline-flex items-center gap-1.5 px-3 h-7 text-xs font-normal not-italic rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             {isVi ? 'Làm mới' : 'Refresh'}
@@ -2072,7 +2072,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 setActiveTab('create');
                 setShowCreateForm((v) => !v);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition"
+              className="inline-flex items-center gap-1.5 px-3.5 h-7 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs transition"
             >
               <Plus className="w-3.5 h-3.5" />
               {showCreateForm ? (isVi ? 'Đóng khung tạo DN' : 'Close Create DN') : (isVi ? 'Tạo DN' : 'Create DN')}
@@ -2089,7 +2089,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
         </div>
 
         {overdueDrafts.length > 0 && (
-          <div className="flex items-center gap-2 px-3 py-1.5 mb-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 text-xs font-semibold">
+          <div className="flex items-center gap-2 px-3 h-7 mb-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-800 text-xs font-semibold">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
               Có {overdueDrafts.length} phiếu DN nháp quá 7 ngày chưa hoàn thành: {overdueDrafts.slice(0, 3).map((d) => d.dn_number).join(', ')}
@@ -2104,14 +2104,14 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
           {(showCreateForm || Boolean(editingDN)) && (canCreate || (canEdit && editingDN)) && (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 md:p-5 space-y-4">
             {editingDN && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 h-7 text-xs text-amber-900">
                 <div className="flex items-center gap-2 font-semibold">
                   <Pencil className="w-3.5 h-3.5" />
                   <span>{isVi ? `Đang chỉnh sửa phiếu ${editingDN.dn_number} (Invoice: ${editingDN.invoice_no})` : `Editing ${editingDN.dn_number} (Invoice: ${editingDN.invoice_no})`}</span>
                 </div>
                 <button
                   onClick={handleCancelEdit}
-                  className="px-2.5 py-1 rounded bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 font-medium"
+                  className="px-2.5 py-1 rounded bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 font-normal not-italic"
                 >
                   Hủy chỉnh sửa
                 </button>
@@ -2130,7 +2130,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 </div>
                 <button
                   onClick={() => handleLookupInvoice()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
+                  className="inline-flex items-center gap-1.5 px-3.5 h-7 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
                 >
                   <Search className="w-4 h-4" />
                   {isVi ? 'Tra cứu hóa đơn' : 'Lookup Invoice'}
@@ -2161,14 +2161,14 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 />
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-600 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-emerald-600 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   {isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import Shipment File (.xlsx)'}
                 </button>
                 <button
                   onClick={() => { setPreviewDN(null); setShowPreview(true); }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
+                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
                 >
                   <Eye className="w-3.5 h-3.5" />
                   {isVi ? 'Xem trước' : 'Preview'}
@@ -2176,7 +2176,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 {(invoiceNo.trim() !== '' || items.length > 0) && (
                   <button
                     onClick={handleCancelEdit}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
+                    className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-normal not-italic text-slate-700"
                     title="Xoá trắng để chọn lại Invoice khác"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
@@ -2186,7 +2186,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 <button
                   onClick={() => handleSaveDN('Draft')}
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 text-white hover:bg-amber-600 text-xs font-semibold disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3.5 h-7 rounded-lg bg-amber-500 text-white hover:bg-amber-600 text-xs font-semibold disabled:opacity-60"
                 >
                   <Save className="w-3.5 h-3.5" />
                   {saving ? (isVi ? 'Đang lưu...' : 'Saving...') : (isVi ? 'Lưu nháp' : 'Save Draft')}
@@ -2205,13 +2205,13 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                     handleSaveAndExport();
                   }}
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3.5 h-7 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold disabled:opacity-60"
                  title={isVi ? 'Xuất phiếu' : 'Issue Note'}>
                   <Download className="w-3.5 h-3.5" />
                   <span>{saving ? (isVi ? 'Đang xử lý...' : 'Processing...') : editingDN ? (isVi ? 'Cập nhật & Xuất phiếu' : 'Update & Issue Note') : (isVi ? 'Xuất phiếu' : 'Issue Note')}</span></button>
                 <button
                   onClick={() => handleExportExcel()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
+                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
                 >
                   <Download className="w-3.5 h-3.5" />
                   {isVi ? 'Chỉ xuất bảng tính' : 'Export Excel Only'}
@@ -2238,7 +2238,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                     <button
                       key={inv}
                       onClick={() => handleLookupInvoice(inv)}
-                      className="px-3 py-1.5 rounded-md bg-white border border-blue-300 text-xs font-semibold text-blue-700 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition shadow-sm"
+                      className="px-3 h-7 rounded-md bg-white border border-blue-300 text-xs font-semibold text-blue-700 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition shadow-sm inline-flex items-center justify-center"
                     >
                       {inv}
                     </button>
@@ -2355,7 +2355,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
               </div>
               <button
                 onClick={addEmptyRow}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-slate-300 hover:bg-slate-100"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-normal not-italic rounded border border-slate-300 hover:bg-slate-100"
               >
                 <Plus className="w-3.5 h-3.5" /> {isVi ? 'Thêm dòng' : 'Add row'}
               </button>
@@ -2801,7 +2801,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
               <button
                 type="button"
                 onClick={openAddCustomerModal}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-dashed border-blue-400 text-blue-600 bg-blue-50/50 hover:bg-blue-50 transition"
+                className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg text-xs font-normal not-italic border border-dashed border-blue-400 text-blue-600 bg-blue-50/50 hover:bg-blue-50 transition"
               >
                 <Plus className="w-3.5 h-3.5" />
                 {isVi ? 'Thêm khách hàng' : 'Add Customer'}
@@ -2934,7 +2934,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
             </div>
             <button
               onClick={handleExportAspTracking}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-normal not-italic"
             >
               <Download className="w-3.5 h-3.5" />
               {isVi ? 'Xuất file' : 'Export Excel'}
@@ -3197,7 +3197,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handleExportExcel({ dnNumber: previewDN?.dn_number, invoiceNo: pvInvoice, consignee: pvConsignee, address: pvAddress, country: pvCountry, style: pvStyle, buyerItem: pvBuyerItem, deliveryDate: pvDate, deliveredBy: pvDeliveredBy, contTruckNo: pvCont, seal1: pvSeal1, seal2: pvSeal2, note: pvNote, items: pvItems })}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
                 >
                   <Download className="w-3.5 h-3.5" /> {isVi ? 'Tải Excel' : 'Download Excel'}
                 </button>
@@ -3232,7 +3232,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                     const fileName = `DN_${previewDN?.dn_number || pvInvoice || 'DeliveryNote'}.pdf`;
                     pdf.save(fileName);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100"
+                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100"
                 >
                   <Download className="w-3.5 h-3.5" /> {isVi ? 'Tải PDF' : 'Download PDF'}
                 </button>
@@ -3257,7 +3257,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                     w.focus();
                     setTimeout(() => { w.print(); }, 400);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100"
+                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100"
                 >
                   <Printer className="w-3.5 h-3.5" /> {isVi ? 'In' : 'Print'}
                 </button>
@@ -3423,7 +3423,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                   value={newCustCode}
                   onChange={(e) => setNewCustCode(e.target.value.toUpperCase())}
                   placeholder="VD: NIKE, ADIDAS..."
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 h-7 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 inline-flex items-center justify-center"
                 />
               </div>
               <div>
@@ -3435,7 +3435,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                   value={newCustName}
                   onChange={(e) => setNewCustName(e.target.value)}
                   placeholder="VD: Nike Inc."
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 h-7 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 inline-flex items-center justify-center"
                 />
               </div>
               <div>
@@ -3447,7 +3447,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                   value={newCustKeywords}
                   onChange={(e) => setNewCustKeywords(e.target.value)}
                   placeholder="VD: NIKE, NK"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 h-7 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 inline-flex items-center justify-center"
                 />
                 <p className="text-[11px] text-slate-400 mt-1">
                   {isVi ? 'Mặc định hệ thống luôn tự thêm Mã khách hàng vào danh sách từ khóa.' : 'Customer Code is automatically included as a keyword.'}
@@ -3457,14 +3457,14 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 <button
                   type="button"
                   onClick={() => setShowAddCustomerModal(false)}
-                  className="px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700"
+                  className="px-3.5 h-7 text-xs font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center justify-center"
                 >
                   {isVi ? 'Hủy' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
                   disabled={savingCustomer}
-                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60"
+                  className="px-4 h-7 text-xs font-normal not-italic rounded-lg bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60 inline-flex items-center justify-center"
                 >
                   {savingCustomer ? (isVi ? 'Đang lưu...' : 'Saving...') : editingCustomerId ? (isVi ? 'Cập nhật' : 'Update Customer') : (isVi ? 'Lưu khách hàng' : 'Save Customer')}
                 </button>
@@ -3493,7 +3493,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
               }}
               placeholder={isVi ? 'Nhập mật khẩu Admin...' : 'Enter Admin password...'}
               autoFocus
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-red-500 focus:outline-none mb-2"
+              className="w-full rounded-lg border border-slate-300 px-3 h-7 text-sm focus:border-red-500 focus:outline-none mb-2 inline-flex items-center justify-center"
             />
             {deleteErr && <p className="text-xs text-red-600 font-medium mb-3">{deleteErr}</p>}
             <div className="flex justify-end gap-2 mt-4">
@@ -3505,7 +3505,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                   setDeleteErr('');
                 }}
                 disabled={deletingCust}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 px-4 h-7 text-sm font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center justify-center"
               >
                 {isVi ? 'Hủy' : 'Cancel'}
               </button>
@@ -3513,7 +3513,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 type="button"
                 onClick={confirmDeleteTrackingCustomer}
                 disabled={deletingCust}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                className="rounded-lg bg-red-600 px-4 h-7 text-sm font-normal not-italic text-white hover:bg-red-700 disabled:opacity-60 inline-flex items-center justify-center"
               >
                 {deletingCust
                   ? (isVi ? 'Đang xác thực...' : 'Verifying...')

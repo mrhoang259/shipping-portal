@@ -530,7 +530,7 @@ export default function DashboardPage() {
             </h1>
           </div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700">
+            <span className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700">
               <CalendarIcon className="w-3.5 h-3.5 text-slate-500" />
               {new Date().toLocaleDateString('en-GB', {
                 day: '2-digit',
@@ -541,7 +541,7 @@ export default function DashboardPage() {
             <button
               onClick={loadAll}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg bg-slate-900 text-white text-xs font-normal not-italic hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               {isVi ? 'Làm mới' : 'Refresh'}
@@ -1052,14 +1052,14 @@ export default function DashboardPage() {
             <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
               <Link
                 href="/load-plan"
-                className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700"
+                className="px-3 h-7 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 inline-flex items-center justify-center"
               >
                 {isVi ? 'Mở kế hoạch đóng hàng' : 'Open Load Plan'}
               </Link>
               <button
                 type="button"
                 onClick={() => setShowNexusDocsModal(false)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="px-3 h-7 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer inline-flex items-center justify-center"
               >
                 Đóng
               </button>
@@ -1141,7 +1141,7 @@ export default function DashboardPage() {
             <div className="px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
               <button
                 onClick={() => setShowMismatchModal(false)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="px-3 h-7 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer inline-flex items-center justify-center"
               >
                 Đóng
               </button>
@@ -1222,7 +1222,7 @@ export default function DashboardPage() {
             <div className="px-4 py-3 border-t border-slate-200 flex justify-end gap-2">
               <button
                 onClick={() => setShowMismatchModal(false)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="px-3 h-7 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer inline-flex items-center justify-center"
               >
                 Đóng
               </button>

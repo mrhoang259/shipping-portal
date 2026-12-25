@@ -1065,7 +1065,7 @@ export default function PackingListPage() {
 
           <button
             onClick={() => setShowUpload(true)}
-            className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold px-4 py-2.5 rounded-lg text-sm shadow transition cursor-pointer"
+            className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold px-4 h-7.5 rounded-lg text-sm shadow transition cursor-pointer inline-flex items-center justify-center"
           >
             + Upload Packing List
           </button>
@@ -1126,7 +1126,7 @@ export default function PackingListPage() {
                     <button
                       onClick={() => setPreviewOpen(true)}
                       disabled={busyAction}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                      className="px-3 h-7 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
                     >
                       Preview ({selectedRows.length})
                     </button>
@@ -1134,7 +1134,7 @@ export default function PackingListPage() {
                     <button
                       onClick={handleBulkDownload}
                       disabled={busyAction}
-                      className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                      className="px-3 h-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-normal not-italic disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
                     >
                       Tải về ({selectedRows.length})
                     </button>
@@ -1143,7 +1143,7 @@ export default function PackingListPage() {
                     <button
                       onClick={handleBulkToggleStatus}
                       disabled={busyAction}
-                      className="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                      className="px-3 h-7 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-normal not-italic disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
                     >
                       {activeTab === 'active' ? 'Lưu trữ' : 'Khôi phục'}
                     </button>
@@ -1152,7 +1152,7 @@ export default function PackingListPage() {
                     <button
                       onClick={handleBulkDelete}
                       disabled={busyAction}
-                      className="px-3 py-1.5 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                      className="px-3 h-7 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 text-xs font-normal not-italic disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
                     >
                       Xóa
                     </button>
@@ -1172,7 +1172,7 @@ export default function PackingListPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm PO hoặc dán list PO..."
-                className="w-full sm:w-72 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+                className="w-full sm:w-72 px-3.5 h-7 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 inline-flex items-center justify-center"
               />
             </div>
 
@@ -1314,14 +1314,14 @@ export default function PackingListPage() {
                 <button
                   type="button"
                   onClick={resetUploadModal}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium hover:bg-slate-100 cursor-pointer"
+                  className="px-4 h-7 rounded-lg border border-slate-300 text-sm font-normal not-italic hover:bg-slate-100 cursor-pointer inline-flex items-center justify-center"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={uploading || selectedFiles.length === 0}
-                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold disabled:opacity-60 cursor-pointer"
+                  className="px-4 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-normal not-italic disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
                 >
                   {uploading ? 'Đang đọc & đối chiếu...' : `Tải lên (${selectedFiles.length})`}
                 </button>
@@ -1405,7 +1405,7 @@ export default function PackingListPage() {
                 type="button"
                 onClick={handleCancelConflicts}
                 disabled={applyingConflicts}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium hover:bg-slate-100 cursor-pointer"
+                className="px-4 h-7 rounded-lg border border-slate-300 text-sm font-normal not-italic hover:bg-slate-100 cursor-pointer inline-flex items-center justify-center"
               >
                 Hủy bỏ
               </button>
@@ -1413,7 +1413,7 @@ export default function PackingListPage() {
                 type="button"
                 onClick={handleConfirmOverwriteAll}
                 disabled={applyingConflicts}
-                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold disabled:opacity-60 cursor-pointer"
+                className="px-4 h-7 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-sm font-normal not-italic disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
               >
                 {applyingConflicts ? 'Đang ghi đè...' : `Xác nhận ghi đè (${conflicts.length})`}
               </button>
@@ -1490,7 +1490,7 @@ export default function PackingListPage() {
             <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50">
               <button
                 onClick={() => setPreviewOpen(false)}
-                className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                className="px-4 h-7 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-100 cursor-pointer inline-flex items-center justify-center"
               >
                 Đóng
               </button>
@@ -1500,7 +1500,7 @@ export default function PackingListPage() {
                   await handleBulkDownload();
                 }}
                 disabled={busyAction}
-                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                className="px-4 h-7 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50 cursor-pointer inline-flex items-center justify-center"
               >
                 Tải về ({selectedRows.length})
               </button>
