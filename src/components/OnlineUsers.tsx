@@ -20,6 +20,7 @@ function getInitials(name: string) {
 
 export default function OnlineUsers() {
   const [users, setUsers] = useState<PresenceUser[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     let channel: ReturnType<typeof supabase.channel> | null = null;
@@ -32,9 +33,18 @@ export default function OnlineUsers() {
 
       const { data: profile } = await supabase
         .from('user_profiles')
-        .select('full_name, avatar_url, email')
+        .select('*')
         .eq('id', authUser.id)
         .maybeSingle();
+
+      const roleVal = String(profile?.role || profile?.department_code || '').toLowerCase();
+      const emailVal = String(profile?.email || authUser.email || '').toLowerCase();
+      const adminFlag =
+        roleVal === 'admin' ||
+        profile?.is_admin === true ||
+        emailVal.startsWith('admin@');
+
+      if (isMounted) setIsAdmin(adminFlag);
 
       const me: PresenceUser = {
         id: authUser.id,
@@ -86,35 +96,42 @@ export default function OnlineUsers() {
   if (users.length === 0) return null;
 
   return (
-    <div className="flex items-center justify-between px-2.5 py-1.5 rounded-full bg-slate-800/80 border border-slate-700/70">
-      <div className="flex items-center -space-x-1.5">
-        {users.slice(0, 6).map((u) => (
-          <div key={u.id} className="relative group" title={u.name}>
-            {u.avatar_url ? (
-              <img
-                src={u.avatar_url}
-                alt={u.name}
-                className="w-6 h-6 rounded-full object-cover ring-2 ring-slate-900 bg-slate-700"
-              />
-            ) : (
-              <div className="w-6 h-6 rounded-full bg-blue-600 text-white text-[10px] font-medium flex items-center justify-center ring-2 ring-slate-900 select-none">
-                {getInitials(u.name)}
+    <div className="flex items-center justify-between px-2 py-1 rounded-full bg-slate-800/80 border border-slate-700/70">
+      {isAdmin ? (
+        <div className="flex items-center -space-x-1">
+          {users.slice(0, 8).map((u) => (
+            <div key={u.id} className="relative group" title={u.name}>
+              {u.avatar_url ? (
+                <img
+                  src={u.avatar_url}
+                  alt={u.name}
+                  className="w-4 h-4 rounded-full object-cover ring-1 ring-slate-900 bg-slate-700"
+                />
+              ) : (
+                <div className="w-4 h-4 rounded-full bg-blue-600 text-white text-[8px] font-medium flex items-center justify-center ring-1 ring-slate-900 select-none">
+                  {getInitials(u.name)}
+                </div>
+              )}
+              <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400 ring-1 ring-slate-900" />
+              <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-1.5 py-0.5 rounded bg-slate-950 text-white text-[9px] whitespace-nowrap border border-slate-700 shadow-lg z-50">
+                {u.name}
               </div>
-            )}
-            <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-1 ring-slate-900" />
-            <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-0.5 rounded bg-slate-950 text-white text-[10px] whitespace-nowrap border border-slate-700 shadow-lg z-50">
-              {u.name}
             </div>
-          </div>
-        ))}
-        {users.length > 6 && (
-          <div className="w-6 h-6 rounded-full bg-slate-700 text-slate-200 text-[10px] flex items-center justify-center ring-2 ring-slate-900">
-            +{users.length - 6}
-          </div>
-        )}
-      </div>
+          ))}
+          {users.length > 8 && (
+            <div className="w-4 h-4 rounded-full bg-slate-700 text-slate-200 text-[8px] flex items-center justify-center ring-1 ring-slate-900">
+              +{users.length - 8}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+          <span className="text-[10px] text-slate-300">Online</span>
+        </div>
+      )}
 
-      <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-medium">
+      <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-medium">
         {users.length}
       </span>
     </div>
