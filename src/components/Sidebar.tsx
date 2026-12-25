@@ -1,4 +1,5 @@
 ﻿'use client';
+import OnlineUsers from '@/components/OnlineUsers';
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -145,9 +146,7 @@ export default function Sidebar() {
             </button>
           </div>
         </div>
-        <div className="text-[11px] text-slate-500">
-          Next.js · Supabase · Vercel
-        </div>
+        <OnlineUsers />
       </div>
     </>
   );
