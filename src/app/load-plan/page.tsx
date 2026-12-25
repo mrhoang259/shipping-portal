@@ -45,7 +45,7 @@ const COLUMNS: ColumnDef[] = [
   { key: 'invoice_number', label: 'Invoice number', group: 'invoice', align: 'center', editable: true },
   { key: 'invoice_date', label: 'Invoice date', group: 'invoice', align: 'center', editable: true, type: 'date' },
   { key: 'nexus_invoice_status', label: 'Nexus Invoice status', group: 'invoice', align: 'center', editable: true },
-  { key: 'pp_number', label: 'Packing Plan Number (PP#)', group: 'invoice', align: 'center', editable: true },
+  { key: 'pp_number', label: 'Packing Plan Number (PP#)', group: 'core', align: 'center', editable: true },
   { key: 'sscc_scanning', label: 'SSCC scanning', group: 'invoice', align: 'center', editable: true },
   { key: 'deadline_booking', label: 'Deadline booking', group: 'invoice', align: 'center', editable: false, type: 'date' },
   { key: 'vb_status_warning', label: 'VB status warning', group: 'invoice', align: 'center', editable: false },
@@ -123,6 +123,7 @@ const BLANKS_TOKEN = '__BLANK__';
 // Các trường thông tin RIÊNG của từng PO (hiển thị theo từng thẻ PO bên dưới).
 // Mọi trường còn lại trong COLUMNS sẽ được gom lên khu "Thông tin chung lô hàng (Shipment)" chỉ hiển thị 1 lần.
 const PO_SPECIFIC_KEYS = new Set<keyof LoadPlanRow>([
+  'pp_number',
   'po_number',
   'factory_po_number',
   'buyer_item_number',
@@ -1126,6 +1127,8 @@ const table = tableRef.current;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // invoice-modal-open-guard: nếu đang bôi đen text trong modal Invoice thì để trình duyệt copy tự nhiên
+      if (document.querySelector('[data-invoice-modal]') || (e.target instanceof HTMLElement && e.target.closest('[data-invoice-modal]'))) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && selRef.current.start && selRef.current.end) {
         const tag = (document.activeElement?.tagName || '').toLowerCase();
         if (tag === 'input' || tag === 'textarea') return;

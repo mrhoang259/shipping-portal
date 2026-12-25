@@ -1138,7 +1138,22 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   ws.addRow([]); // dòng 5 (titleEn)
   ws.addRow([]); // dòng 6 (titleVi)
 
-  const r7 = ws.addRow(['Last updated:', formatDateDisplay(todayTag())]);
+  const toExcelDate = (raw: string | Date | null | undefined): Date | '' => {
+    if (!raw) return '';
+    if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? '' : raw;
+    const s = String(raw).trim();
+    if (!s) return '';
+    // Bắt định dạng yyyy-mm-dd (kể cả có giờ phía sau)
+    const mIso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (mIso) {
+      return new Date(Date.UTC(Number(mIso[1]), Number(mIso[2]) - 1, Number(mIso[3])));
+    }
+    const d = new Date(s);
+    if (Number.isNaN(d.getTime())) return '';
+    return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  };
+  const r7 = ws.addRow(['Last updated:', toExcelDate(todayTag())]);
+  r7.getCell(2).numFmt = 'dd-mmm-yyyy';
   r7.getCell(1).font = { name: 'Arial', size: 9.5, italic: true, color: { argb: 'FF4B5563' } };
   r7.getCell(2).font = { name: 'Arial', size: 9.5, bold: true, italic: true, color: { argb: 'FF1F2937' } };
   r7.height = 18;
@@ -1151,7 +1166,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   ws.addRow(headers); // dòng 8
 
   // Tải phiếu Delivery Note ASP + Shipping Summary để bổ sung cả đơn KHÔNG có trong Load Plan
-  const aspDnByPo = new Map<string, Array<{ dnNo: string; dnDate: string; qty: number; customer?: string; }>>();
+  const aspDnByPo = new Map<string, Array<{ dnNo: string; dnDate: string; invNo?: string; qty: number; customer?: string; }>>();
   const ssByPo = new Map<string, Record<string, unknown>>();
   try {
     const [{ data: dnRows }, { data: dnItems }, { data: ssRows }] = await Promise.all([
@@ -1165,7 +1180,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       if (fpo) ssByPo.set(fpo, ss as Record<string, unknown>);
     }
 
-    const dnMap = new Map<string, { dnNo: string; dnDate: string; customer: string }>();
+    const dnMap = new Map<string, { dnNo: string; dnDate: string; invNo: string; customer: string }>();
     for (const dn of dnRows || []) {
       const status = String(dn.status || '').trim().toLowerCase();
       if (status === 'cancelled' || status === 'draft') continue;
@@ -1176,6 +1191,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       dnMap.set(String(dn.id), {
         dnNo,
         dnDate: String(dn.delivery_date || dn.dn_date || ''),
+        invNo: String(dn.invoice_number || dn.invoice_no || '').trim(),
         customer: cust,
       });
     }
@@ -1188,7 +1204,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       const q = Number(item.quantity_prs ?? item.qty ?? item.total_qty ?? item.pairs ?? 0);
       if (!fpo || q <= 0) continue;
       const list = aspDnByPo.get(fpo) || [];
-      list.push({ dnNo: info.dnNo, dnDate: info.dnDate, qty: q, customer: String((info as any).customer || 'ASP').toUpperCase().trim() });
+      list.push({ dnNo: info.dnNo, dnDate: info.dnDate, invNo: info.invNo, qty: q, customer: String((info as any).customer || 'ASP').toUpperCase().trim() });
       aspDnByPo.set(fpo, list);
     }
   } catch {
@@ -1230,7 +1246,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
         aspReportItems.push({
           exFtDate: batch.dnDate || r.actual_ship_date || r.swed || '',
           onboardDate: batch.dnDate || r.vessel_atd || r.vessel_etd || '',
-          invNo: batch.dnNo || r.invoice_number || '',
+          invNo: r.invoice_number || batch.invNo || '',
           poNo: r.po_number ?? '',
           fpo: r.factory_po_number,
           buyerItem: r.buyer_item_number ?? '',
@@ -1264,7 +1280,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       aspReportItems.push({
         exFtDate: batch.dnDate,
         onboardDate: batch.dnDate,
-        invNo: batch.dnNo || String(ss.invoice_number ?? ''),
+        invNo: String(ss.invoice_number ?? '').trim() || batch.invNo || '',
         poNo: String(ss.customer_po_number ?? ss.po_number ?? ''),
         fpo: String(ss.factory_po_number ?? fpoKey.toUpperCase()),
         buyerItem: String(ss.buyer_item_number ?? ss.buyer_item ?? ''),
@@ -1317,8 +1333,8 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
 
     onTotalQty += r.quantity_prs ?? 0;
     const dRow = ws.addRow([
-      formatDateDisplay(exFtDate),
-      formatDateDisplay(r.vessel_atd || r.vessel_etd),
+      toExcelDate(exFtDate),
+      toExcelDate(r.vessel_atd || r.vessel_etd),
       r.invoice_number ?? '',
       r.po_number ?? '',
       r.factory_po_number,
@@ -1333,6 +1349,8 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       r.quantity_prs,
       r.shipment_status ?? '',
     ]);
+    dRow.getCell(1).numFmt = 'dd-mmm-yyyy';
+    dRow.getCell(2).numFmt = 'dd-mmm-yyyy';
     dRow.getCell(14).numFmt = '#,##0';
   }
   const onEndRow = ws.rowCount;
@@ -1355,8 +1373,8 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     for (const item of items) {
       totalQ += item.qty;
       const dRow = ws.addRow([
-        formatDateDisplay(item.exFtDate),
-        formatDateDisplay(item.onboardDate),
+        toExcelDate(item.exFtDate),
+        toExcelDate(item.onboardDate),
         item.invNo,
         item.poNo,
         item.fpo,
@@ -1396,7 +1414,9 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
               : 'left',
         };
       }
-      dRow.getCell(14).numFmt = '#,##0';
+      dRow.getCell(1).numFmt = 'dd-mmm-yyyy';
+    dRow.getCell(2).numFmt = 'dd-mmm-yyyy';
+    dRow.getCell(14).numFmt = '#,##0';
       const stCell = dRow.getCell(15);
       const stVal = String(item.status || '').toUpperCase();
       if (stVal === 'SHIPPED') {
@@ -1475,6 +1495,15 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   });
 
   applyCustomColumnWidths(ws, 8, startDataRow, 8 + rows.length, 15);
+
+  // Bật bộ lọc (AutoFilter) trên dòng header số 8 (A8 -> O...)
+  ws.autoFilter = {
+    from: { row: 8, column: 1 },
+    to: { row: Math.max(8, ws.rowCount), column: 15 },
+  };
+  // Khóa độ rộng cột A & B cho vừa khít ngày dd-mmm-yyyy
+  ws.getColumn(1).width = 14;
+  ws.getColumn(2).width = 14;
 
   // Ep nen trang cho cot A (Ex/Ft date)
   for (let r = startDataRow; r <= 8 + rows.length; r++) {
