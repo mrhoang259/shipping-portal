@@ -780,7 +780,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
         country: country.trim() || null,
         style: style.trim() || null,
         buyer_item: buyerItem.trim() || null,
-        delivery_date: deliveryDate,
+        delivery_date: deliveryDate && deliveryDate.trim() ? deliveryDate.trim() : null,
         delivered_by: deliveredBy.trim() || null,
         cont_truck_no: contTruckNo.trim() || null,
         seal_1: seal1.trim() || null,
@@ -801,19 +801,30 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
           ? generateDNNumber()
           : editingDN.dn_number;
 
-        const { error: upErr } = await supabase
+        const { data: updatedDn, error: upErr } = await supabase
           .from('delivery_notes')
           .update({ ...payloadHeader, dn_number: targetDnNumber })
-          .eq('id', editingDN.id);
+          .eq('id', editingDN.id)
+          .select('id')
+          .maybeSingle();
         if (upErr) throw upErr;
 
-        const { error: delErr } = await supabase
-          .from('delivery_note_items')
-          .delete()
-          .eq('dn_id', editingDN.id);
-        if (delErr) throw delErr;
-
-        targetDnId = editingDN.id;
+        if (updatedDn?.id) {
+          targetDnId = updatedDn.id;
+          const { error: delErr } = await supabase
+            .from('delivery_note_items')
+            .delete()
+            .eq('dn_id', targetDnId);
+          if (delErr) throw delErr;
+        } else {
+          const { data: recreatedDn, error: recErr } = await supabase
+            .from('delivery_notes')
+            .insert({ dn_number: targetDnNumber, ...payloadHeader })
+            .select('id')
+            .single();
+          if (recErr) throw recErr;
+          targetDnId = recreatedDn.id;
+        }
       } else {
         const cleanInv = String(payloadHeader.invoice_no ?? '').trim();
         const existingDraft = payloadHeader.status === 'Draft' && cleanInv
@@ -837,7 +848,19 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
         } else {
           targetDnNumber = payloadHeader.status === 'Draft'
             ? `DRAFT-${cleanInv || Date.now().toString().slice(-6)}`
-            : generateDNNumber();
+            : await (async () => {
+              const ym = new Date().toISOString().slice(0, 7).replace('-', '');
+              const pfx = `DN-${ym}-`;
+              const { data: latestDns } = await supabase
+                .from('delivery_notes')
+                .select('dn_number')
+                .ilike('dn_number', `${pfx}%`);
+              const maxDbSeq = (latestDns || []).reduce((m: number, x: any) => {
+                const n = Number(String(x.dn_number || '').slice(pfx.length)) || 0;
+                return Math.max(m, n);
+              }, 0);
+              return `${pfx}${String(maxDbSeq + 1).padStart(3, '0')}`;
+            })();
           const { data: dnRow, error: dnErr } = await supabase
             .from('delivery_notes')
             .insert({ dn_number: targetDnNumber, ...payloadHeader })
@@ -890,10 +913,35 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
           : `Đã lưu phiếu ${targetDnNumber} thành công!`
       );
       if (editingDN) setEditingDN(null);
+      setInvoiceNo('');
+      setDeliveryDate('');
+      setConsignee('');
+      setAddress('');
+      setCountry('');
+      setStyle('');
+      setBuyerItem('');
+      setDeliveredBy('');
+      setContTruckNo('');
+      setSeal1('');
+      setSeal2('');
+      setNote('');
+      setItems([]);
+      setMatchedInvoiceChoices([]);
       await fetchAllData();
       return targetDnNumber;
     } catch (err: any) {
-      showToast('error', `Lỗi lưu Delivery Note: ${err.message || err}`);
+      const rawMsg = String(err?.message || err || '');
+      let friendlyMsg = 'Không thể lưu phiếu Delivery Note. Vui lòng thử lại hoặc báo bộ phận IT kiểm tra.';
+      if (rawMsg.includes('delivery_date') && rawMsg.includes('not-null')) {
+        friendlyMsg = 'Chưa chọn Ngày giao hàng (Delivery Date). Vui lòng chọn ngày hoặc nhờ IT bật cho phép để trống ngày khi lưu nháp.';
+      } else if (rawMsg.includes('invalid input syntax for type date')) {
+        friendlyMsg = 'Ngày giao hàng (Delivery Date) chưa đúng định dạng. Vui lòng chọn lại ngày từ lịch.';
+      } else if (rawMsg.includes('delivery_note_items_dn_id_fkey')) {
+        friendlyMsg = 'Không tìm thấy phiếu Delivery Note gốc để cập nhật. Vui lòng bấm Refresh trang rồi thử lại.';
+      } else if (rawMsg.includes('duplicate key') || rawMsg.includes('already exists')) {
+        friendlyMsg = 'Mã phiếu DN hoặc số Invoice này đã tồn tại. Vui lòng bấm Refresh để cập nhật danh sách mới nhất.';
+      }
+      showToast('error', friendlyMsg);
       return null;
     } finally {
       setSaving(false);
@@ -1297,8 +1345,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     const ids = draftsToDelete.map((d) => d.id).filter(Boolean);
     if (ids.length > 0) {
       try {
-        await supabase.from('delivery_note_items').delete().in('dn_id', ids);
-        await supabase.from('delivery_notes').delete().in('id', ids);
+        // Disabled auto-delete to prevent accidental loss of issued Delivery Notes
       } catch (e) {
         console.error('Cleanup draft DN error:', e);
       }
