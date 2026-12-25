@@ -531,49 +531,57 @@ export default function LoadPlanPage() {
     }
 
     try {
+      const res = await fetch('/templates/shipment-details-template.xlsx');
+      if (!res.ok) {
+        alert(isVi
+          ? 'Chưa tìm thấy file mẫu /templates/shipment-details-template.xlsx.'
+          : 'Template /templates/shipment-details-template.xlsx not found.');
+        return;
+      }
+      const buffer = await res.arrayBuffer();
       const ExcelJS = (await import('exceljs')).default;
       const wb = new ExcelJS.Workbook();
-      const ws = wb.addWorksheet('Sheet1');
+      await wb.xlsx.load(buffer);
 
-      const headers = [
-        'Customer PO Number',
-        'Factory PO Number',
-        'Color Description',
-        'Destination Country',
-        'Warehouse Code',
-        'Shipment method',
-        'Style Description',
-        'Order Type',
-        'Quantity (prs)',
-        'CTNS',
-        'N.W (kgs)',
-        'G.W (kgs)',
-        'CBM',
-        'Cargo ready date (CRD)',
-        'Ship Window End Date',
-        'Vendor Booking No. (PTS#)',
-      ];
+      const ws = wb.worksheets[0];
+      const dataStartRow = 2;
+      const templateTotalRowIdx = 9;
+      const templateDataCount = templateTotalRowIdx - dataStartRow; // 7 dòng mẫu (row 2..8)
 
-      const colWidths = [17, 17.5, 23, 27, 14, 22, 25.5, 11, 13, 10, 12, 12, 11, 18, 18, 19.5];
-      colWidths.forEach((w, idx) => {
-        ws.getColumn(idx + 1).width = w;
-      });
+      // Lưu lại style dòng data mẫu (row 2) và dòng TOTAL mẫu (row 9)
+      const dataTemplateRow = ws.getRow(dataStartRow);
+      const dataRowHeight = dataTemplateRow.height;
+      const dataStyles: Array<{ font: any; alignment: any; border: any; fill: any; numFmt: string }> = [];
+      for (let c = 1; c <= 16; c++) {
+        const cell = dataTemplateRow.getCell(c);
+        dataStyles.push({
+          font: cell.font ? { ...cell.font } : undefined,
+          alignment: cell.alignment ? { ...cell.alignment } : undefined,
+          border: cell.border ? { ...cell.border } : undefined,
+          fill: cell.fill ? { ...cell.fill } : undefined,
+          numFmt: cell.numFmt,
+        });
+      }
 
-      const thinBorder = {
-        top: { style: 'thin' as const, color: { argb: 'FF000000' } },
-        left: { style: 'thin' as const, color: { argb: 'FF000000' } },
-        bottom: { style: 'thin' as const, color: { argb: 'FF000000' } },
-        right: { style: 'thin' as const, color: { argb: 'FF000000' } },
-      };
+      const totalTemplateRow = ws.getRow(templateTotalRowIdx);
+      const totalRowHeight = totalTemplateRow.height;
+      const totalStyles: Array<{ font: any; alignment: any; border: any; fill: any; numFmt: string }> = [];
+      for (let c = 1; c <= 16; c++) {
+        const cell = totalTemplateRow.getCell(c);
+        totalStyles.push({
+          font: cell.font ? { ...cell.font } : undefined,
+          alignment: cell.alignment ? { ...cell.alignment } : undefined,
+          border: cell.border ? { ...cell.border } : undefined,
+          fill: cell.fill ? { ...cell.fill } : undefined,
+          numFmt: cell.numFmt,
+        });
+      }
 
-      const headerRow = ws.addRow(headers);
-      headerRow.height = 32.5;
-      headerRow.eachCell((cell) => {
-        cell.font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FF000000' } };
-        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-        cell.border = thinBorder;
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9E1F2' } };
-      });
+      // Xoá các dòng mẫu cũ từ row 2 trở đi trước khi ghi dữ liệu thực tế
+      const neededTotalRowIdx = dataStartRow + sourceRows.length;
+      if (ws.rowCount >= dataStartRow) {
+        ws.spliceRows(dataStartRow, ws.rowCount - dataStartRow + 1);
+      }
 
       const parseExcelDate = (val: unknown): Date | string => {
         if (!val) return '';
@@ -581,8 +589,7 @@ export default function LoadPlanPage() {
         const s = String(val).trim();
         if (!s) return '';
         const d = new Date(s);
-        if (!Number.isNaN(d.getTime())) return d;
-        return s;
+        return Number.isNaN(d.getTime()) ? s : d;
       };
 
       const toNum = (val: unknown): number => {
@@ -591,10 +598,14 @@ export default function LoadPlanPage() {
         return Number.isFinite(n) ? n : 0;
       };
 
-      sourceRows.forEach((r: any) => {
+      // Ghi từng dòng PO thực tế theo đúng style dòng 2 của template
+      sourceRows.forEach((r: any, idx: number) => {
+        const rowNum = dataStartRow + idx;
+        const row = ws.getRow(rowNum);
         const crd = parseExcelDate(r.est_crd_in_vb ?? r.rtd ?? r.cargo_ready_date ?? r.crd);
         const shipEnd = parseExcelDate(r.swed ?? r.ship_window_end_date ?? r.ship_window_end);
-        const dataRow = ws.addRow([
+
+        const values = [
           r.po_number ?? '',
           r.factory_po_number ?? '',
           r.color_description ?? '',
@@ -611,48 +622,51 @@ export default function LoadPlanPage() {
           crd,
           shipEnd,
           r.vendor_booking_no ?? r.vendor_booking_pts ?? '',
-        ]);
-        dataRow.height = 21.5;
-        dataRow.eachCell((cell, colNumber) => {
-          cell.font = { name: 'Times New Roman', size: 11 };
-          cell.border = thinBorder;
-          cell.alignment = {
-            vertical: 'middle',
-            horizontal: colNumber === 4 ? 'left' : [9, 10, 11, 12, 13].includes(colNumber) ? 'right' : 'center',
-          };
-          if (colNumber === 9 || colNumber === 10) cell.numFmt = '#,##0';
-          if (colNumber === 11 || colNumber === 12) cell.numFmt = '#,##0.00';
-          if (colNumber === 13) cell.numFmt = '0.000';
-          if (colNumber === 14 || colNumber === 15) cell.numFmt = '[$-409]d\\-mmm\\-yyyy;@';
-        });
+        ];
+
+        for (let c = 1; c <= 16; c++) {
+          const cell = row.getCell(c);
+          cell.value = values[c - 1];
+          const st = dataStyles[c - 1];
+          if (st.font) cell.font = st.font;
+          if (st.alignment) cell.alignment = st.alignment;
+          if (st.border) cell.border = st.border;
+          if (st.fill) cell.fill = st.fill;
+          if (st.numFmt) cell.numFmt = st.numFmt;
+        }
+        if (dataRowHeight) row.height = dataRowHeight;
+        row.commit();
       });
 
-      const lastDataRow = sourceRows.length + 1;
-      const totalRow = ws.addRow([
+      // Ghi dòng TOTAL theo đúng style dòng TOTAL của template
+      const lastDataRow = dataStartRow + sourceRows.length - 1;
+      const totalRow = ws.getRow(neededTotalRowIdx);
+      const totalValues: any[] = [
         '', '', '', '', '', '', '', 'TOTAL',
-        { formula: `SUBTOTAL(9,I2:I${lastDataRow})` },
-        { formula: `SUBTOTAL(9,J2:J${lastDataRow})` },
-        { formula: `SUBTOTAL(9,K2:K${lastDataRow})` },
-        { formula: `SUBTOTAL(9,L2:L${lastDataRow})` },
-        { formula: `SUBTOTAL(9,M2:M${lastDataRow})` },
+        { formula: `SUBTOTAL(9,I${dataStartRow}:I${lastDataRow})` },
+        { formula: `SUBTOTAL(9,J${dataStartRow}:J${lastDataRow})` },
+        { formula: `SUBTOTAL(9,K${dataStartRow}:K${lastDataRow})` },
+        { formula: `SUBTOTAL(9,L${dataStartRow}:L${lastDataRow})` },
+        { formula: `SUBTOTAL(9,M${dataStartRow}:M${lastDataRow})` },
         '', '', '',
-      ]);
-      totalRow.height = 21.5;
-      totalRow.eachCell((cell, colNumber) => {
-        cell.font = { name: 'Times New Roman', size: 11, bold: true, color: { argb: 'FF000000' } };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
-        cell.border = thinBorder;
-        cell.alignment = {
-          vertical: 'middle',
-          horizontal: colNumber === 4 ? 'left' : [9, 10, 11, 12, 13].includes(colNumber) ? 'right' : 'center',
-        };
-        if (colNumber === 9 || colNumber === 10) cell.numFmt = '#,##0';
-        if (colNumber === 11 || colNumber === 12) cell.numFmt = '#,##0.00';
-        if (colNumber === 13) cell.numFmt = '0.000';
-      });
+      ];
+      for (let c = 1; c <= 16; c++) {
+        const cell = totalRow.getCell(c);
+        cell.value = totalValues[c - 1];
+        const st = totalStyles[c - 1];
+        if (st.font) cell.font = st.font;
+        if (st.alignment) cell.alignment = st.alignment;
+        if (st.border) cell.border = st.border;
+        if (st.fill) cell.fill = st.fill;
+        if (st.numFmt) cell.numFmt = st.numFmt;
+      }
+      if (totalRowHeight) totalRow.height = totalRowHeight;
+      totalRow.commit();
 
-      const buf = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const outBuf = await wb.xlsx.writeBuffer();
+      const blob = new Blob([outBuf], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -660,13 +674,12 @@ export default function LoadPlanPage() {
       a.download = `04.Shipment_details_${todayStr}.xlsx`;
       a.click();
       URL.revokeObjectURL(url);
-      console.log('Exported Shipment details:', sourceRows.length);
+      console.log('Exported Shipment details from template:', sourceRows.length, templateDataCount);
     } catch (err) {
       console.error(err);
       alert(isVi ? 'Không thể xuất file 04.Shipment details.' : 'Failed to export 04.Shipment details.');
     }
   };
-
   const visibleColumns = useMemo(() => {
     return COLUMNS.filter((c) => {
       if (!showInvoiceCols && c.group === 'invoice') return false;
