@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useLanguage } from '@/components/LanguageProvider';
 import { useAuth } from '@/components/AuthProvider';
 
 import { loadInvoicesFromLoadPlanStorage } from '@/lib/shippingSummarySync';
@@ -363,6 +364,8 @@ export default function ShippingSummaryPage() {
   const [activeCellPos, setActiveCellPos] = useState<{ rIdx: number; cIdx: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingLoadPlan, setLoadingLoadPlan] = useState(false);
+  const { locale } = useLanguage();
+  const isVi = locale === 'vi';
   const [activeTab, setActiveTab] = useState<'summary' | 'shipped' | 'cancelled'>('summary');
   const [search, setSearch] = useState('');
   const [hideInvoice, setHideInvoice] = useState(false);
@@ -1751,9 +1754,9 @@ export default function ShippingSummaryPage() {
         {/* Header & Toolbar */}
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold text-slate-900">WSV Shipping Portal</h1>
+            <h1 className="text-xl font-bold text-slate-900">{isVi ? 'Tổng hợp đơn hàng WSV' : 'WSV Shipping Portal'}</h1>
             <p className="text-xs text-slate-500">
-              <b>{filtered.length}/{tabRecords.length}</b> rows · Double-click a cell to edit · <b>Shift+Click</b> to select range
+              <b>{filtered.length}/{tabRecords.length}</b> {isVi ? 'dòng' : 'rows'} · {isVi ? 'Nhấp đúp ô để sửa' : 'Double-click a cell to edit'} · <b>Shift+Click</b> {isVi ? 'để chọn nhiều dòng' : 'to select range'}
             </p>
           </div>
 
@@ -1767,7 +1770,7 @@ export default function ShippingSummaryPage() {
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-700 disabled:opacity-50"
                 >
                   <FileSpreadsheet className="w-4 h-4" />
-                  {loadingLoadPlan ? 'Loading...' : 'Load Invoice'}
+                  {loadingLoadPlan ? (isVi ? 'Đang tải...' : 'Loading...') : (isVi ? 'Tải Invoice' : 'Load Invoice')}
                 </button>
             )}
             {hasPermission('orders_summary', 'sync_shipped') && (
@@ -1777,7 +1780,7 @@ export default function ShippingSummaryPage() {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium normal-case transition bg-teal-600 hover:bg-teal-700 text-white shadow-sm disabled:opacity-50 cursor-pointer"
                   title="Dò PO Shipped từ cả 2 sheet Đang theo dõi & Lưu trữ trên Load Plan"
                 >
-                  {shippedLoading ? 'Đang quét...' : 'Sync Shipped'}
+                  {shippedLoading ? (isVi ? 'Đang quét...' : 'Scanning...') : (isVi ? 'Đồng bộ Đã xuất' : 'Sync Shipped')}
                 </button>
             )}
 
@@ -1788,7 +1791,7 @@ export default function ShippingSummaryPage() {
                   onClick={() => tbInputRef.current?.click()}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
                 >
-                  <Upload className="w-4 h-4" /> Import Total Balance
+                  <Upload className="w-4 h-4" /> {isVi ? 'Import Total Balance' : 'Import Total Balance'}
                 </button>
               </>
             )}
@@ -1798,7 +1801,7 @@ export default function ShippingSummaryPage() {
                 onClick={handleSyncFromPackingLists}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 cursor-pointer"
               >
-                <Package className="w-4 h-4" /> Load Packing Data
+                <Package className="w-4 h-4" /> {isVi ? 'Lấy dữ liệu Packing' : 'Load Packing Data'}
               </button>
             )}
 
@@ -1842,7 +1845,7 @@ export default function ShippingSummaryPage() {
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
                 >
-                  <Download className="w-4 h-4" /> Export Excel
+                  <Download className="w-4 h-4" /> {isVi ? 'Xuất Excel' : 'Export Excel'}
                 </button>
 
             )}
@@ -1883,7 +1886,7 @@ export default function ShippingSummaryPage() {
                   : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
               }`}
             >
-              Shipping Summary ({summaryCount})
+              {isVi ? 'Đơn chờ xuất' : 'Shipping Summary'} ({summaryCount})
             </button>
             <button
               onClick={() => setActiveTab('shipped')}
@@ -1893,7 +1896,7 @@ export default function ShippingSummaryPage() {
                   : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
               }`}
             >
-              Shipped ({shippedCount})
+              {isVi ? 'Đã xuất hàng' : 'Shipped'} ({shippedCount})
             </button>
 
             <button
@@ -1904,7 +1907,7 @@ export default function ShippingSummaryPage() {
                   : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
               }`}
             >
-              Cancelled ({cancelledCount})
+              {isVi ? 'Đã hủy' : 'Cancelled'} ({cancelledCount})
             </button>
           </div>
 
@@ -2063,7 +2066,7 @@ export default function ShippingSummaryPage() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search Factory PO, Customer PO, Invoice, Country..."
+                placeholder={isVi ? 'Tìm Factory PO, Customer PO, Invoice, Quốc gia...' : 'Search Factory PO, Customer PO, Invoice, Country...'}
                 className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -2094,7 +2097,7 @@ export default function ShippingSummaryPage() {
               }`}
             >
               {hideInvoice ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-              {hideInvoice ? 'Show Invoice' : 'Hide Invoice'}
+              {hideInvoice ? (isVi ? 'Hiện Invoice' : 'Show Invoice') : (isVi ? 'Ẩn Invoice' : 'Hide Invoice')}
             </button>
 
             <button
@@ -2107,7 +2110,7 @@ export default function ShippingSummaryPage() {
               }`}
             >
               {hideSizes ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-              {hideSizes ? 'Show Sizes' : 'Hide Sizes'}
+              {hideSizes ? (isVi ? 'Hiện Size' : 'Show Sizes') : (isVi ? 'Ẩn Size' : 'Hide Sizes')}
             </button>
           </div>
         </div>
