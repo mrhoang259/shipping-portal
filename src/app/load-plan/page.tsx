@@ -2035,7 +2035,7 @@ const table = tableRef.current;
               }`}
             >
               {exitDayTab === d.id && <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />}
-              <span>{isVi ? d.titleVi : d.titleEn} {d.id !== 'D2' ? d.label : ''} ({d.count})</span>
+              <span>{(() => { const t = (isVi ? d.titleVi : d.titleEn) || ''; const l = d.label || ''; return t && l && t !== l && !t.includes(l) ? t + ' ' + l : (t || l); })()} ({d.count})</span>
             </button>
           ))}
         </div>
@@ -2044,11 +2044,11 @@ const table = tableRef.current;
       {/* Đã ẩn thanh tổng hợp toàn bộ Load Plan */}
 
       {/* Bảng Load Plan */}
-      <div className="bg-white border border-slate-300 rounded-xl shadow-xs overflow-auto max-h-[68vh] select-none">
+      <div className="bg-white border border-slate-300 rounded-xl shadow-xs overflow-x-auto overflow-y-auto overscroll-x-contain max-h-[68vh] select-none" style={{ WebkitOverflowScrolling: 'touch' }}>
         <table ref={tableRef} className="border-collapse w-max text-xs">
           <thead className="sticky top-0 z-30 select-text">
             <tr className="bg-white text-[11px] font-bold">
-              <th className="sticky left-0 z-40 w-10 min-w-[40px] bg-white px-1 py-1 border-b border-slate-200" />
+              <th className="md:sticky md:left-0 z-40 w-10 min-w-[40px] bg-white px-1 py-1 border-b border-slate-200" />
               {visibleColumns.map((col) => {
                 const k = String(col.key);
                 const sumKeys: Record<string, number> = {
@@ -2088,7 +2088,7 @@ const table = tableRef.current;
               })}
             </tr>
             <tr>
-              <th className="sticky left-0 z-40 w-10 min-w-[40px] bg-slate-100 border border-slate-300 px-2 py-2 text-center select-none">
+              <th className="md:sticky md:left-0 z-40 w-10 min-w-[40px] bg-slate-100 border border-slate-300 px-2 py-2 text-center select-none">
                 <input
                   type="checkbox"
                   checked={
@@ -2137,7 +2137,7 @@ const table = tableRef.current;
                 const isRowActive = activeCell?.rowIdx === rIdx;
                 return (
                   <tr key={r.id || `${r.factory_po_number}-${rIdx}`}>
-                    <td className="sticky left-0 z-20 w-10 min-w-[40px] bg-white border border-slate-200 px-2 py-1 text-center select-none">
+                    <td className="md:sticky md:left-0 z-20 w-10 min-w-[40px] bg-white border border-slate-200 px-2 py-1 text-center select-none">
                       <input
                         type="checkbox"
                         checked={selectedIds.includes(getRowKey(r, rIdx))}
@@ -2335,7 +2335,7 @@ const table = tableRef.current;
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 bg-slate-100/50">
+            <div className="flex-1 overflow-y-auto overflow-x-auto p-3 md:p-4 bg-slate-100/50" style={{ WebkitOverflowScrolling: 'touch' }}>
               {(() => {
                 const colsPerRow =
                   modalZoom >= 350
@@ -2407,7 +2407,7 @@ const table = tableRef.current;
                 const firstRow = modalInvoiceRows[0];
 
                 return (
-                  <div className="space-y-4 w-full">
+                  <div className="space-y-4 w-full min-w-[720px] md:min-w-0">
                     {/* KHU VỰC 1: Thông tin chung của lô hàng (chỉ hiển thị 1 lần, sửa là cập nhật tất cả PO) */}
                     {firstRow && (
                       <div className="bg-white border-2 border-blue-200 rounded-lg p-3 shadow-xs w-full">
