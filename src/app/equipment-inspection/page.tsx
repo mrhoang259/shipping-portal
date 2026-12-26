@@ -79,6 +79,19 @@ interface PoItem {
   customer_buyer_item?: string;
 }
 
+function splitTwoSeals(raw1: unknown, raw2: unknown): [string, string] {
+  const combined = [raw1, raw2]
+    .map((v) => String(v ?? '').trim())
+    .filter((v) => v && !/^n\/?a$/i.test(v))
+    .join(' / ');
+  if (!combined) return ['', ''];
+  const tokens = combined
+    .split(/[,;./\s]+/)
+    .map((s) => s.trim())
+    .filter((s) => s && !/^n\/?a$/i.test(s));
+  if (tokens.length <= 1) return [tokens[0] || '', ''];
+  return [tokens[0], tokens.slice(1).join(' / ')];
+}
 function parseContTruckAndSeals(rawCont: unknown, rawTruck: unknown, rawSeal: unknown) {
   const contText = String(rawCont ?? '').trim();
   const truckText = String(rawTruck ?? '').trim();
@@ -102,7 +115,7 @@ function parseContTruckAndSeals(rawCont: unknown, rawTruck: unknown, rawSeal: un
   const sealText = String(rawSeal ?? '').trim();
   const seals = isEmptyOrNA(sealText)
     ? []
-    : sealText.split(/[,./]+/).map((s) => s.trim()).filter((s) => s && !/^n\/?a$/i.test(s));
+    : sealText.split(/[,;./]+/).map((s) => s.trim()).filter((s) => s && !/^n\/?a$/i.test(s));
 
   const seal1 = seals[0] || '';
   const seal2 = seals.length > 1 ? seals.slice(1).join(' / ') : '';
@@ -1167,10 +1180,14 @@ export default function EquipmentReportPage() {
       const existingParts = (existing.equipment_no_seal || '').split(' | ');
       const syncedParts = (synced.equipment_no_seal || '').split(' | ');
       const mergedTrailer = existing.trailer_no?.trim() || synced.trailer_no;
+      const [mSeal1, mSeal2] = splitTwoSeals(
+        existingParts[1]?.trim() || syncedParts[1] || '',
+        existingParts[2]?.trim() || syncedParts[2] || ''
+      );
       const mergedEquip = [
         existingParts[0]?.trim() || syncedParts[0] || '',
-        existingParts[1]?.trim() || syncedParts[1] || '',
-        existingParts[2]?.trim() || syncedParts[2] || '',
+        mSeal1,
+        mSeal2,
       ].join(' | ');
       const changed = !existing.is_locked && (
         mergedTrailer !== (existing.trailer_no || '') ||
@@ -1304,7 +1321,7 @@ export default function EquipmentReportPage() {
     setSaving(true);
     // Kiem tra ma seal WSV-XXXXX truoc khi luu
     const equipPartsForSeal = (editingReport.equipment_no_seal || '').split(' | ');
-    const truckForSeal = (equipPartsForSeal[0] || '').trim();
+    const truckForSeal = ((equipPartsForSeal[0] || '').trim() || (editingReport.trailer_no || '').trim());
     const rawSealInput = (equipPartsForSeal.slice(1).join(' | ') || '').trim();
     if (rawSealInput) {
       const sealCheck = await verifyAndConsumeSeals({
@@ -1590,7 +1607,7 @@ export default function EquipmentReportPage() {
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <input
-                    value={(editingReport.equipment_no_seal || '').split(' | ')[1] || ''}
+                    value={splitTwoSeals((editingReport.equipment_no_seal || '').split(' | ')[1], (editingReport.equipment_no_seal || '').split(' | ')[2])[0]}
                     onChange={(e) => {
                       const parts = (editingReport.equipment_no_seal || '').split(' | ');
                       setIsDirty(true);
@@ -1600,7 +1617,7 @@ export default function EquipmentReportPage() {
                     className="w-full rounded-lg border border-slate-300 px-3 h-7 text-sm inline-flex items-center justify-center"
                   />
                   <input
-                    value={(editingReport.equipment_no_seal || '').split(' | ')[2] || ''}
+                    value={splitTwoSeals((editingReport.equipment_no_seal || '').split(' | ')[1], (editingReport.equipment_no_seal || '').split(' | ')[2])[1]}
                     onChange={(e) => {
                       const parts = (editingReport.equipment_no_seal || '').split(' | ');
                       setIsDirty(true);
