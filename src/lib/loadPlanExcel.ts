@@ -1564,7 +1564,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     [5]
   );
 
-  await triggerExcelDownload(wb, `01.Shipment_report_${todayTag()}.xlsx`);
+  const _d = new Date(); const _ymd = `${_d.getFullYear()}${String(_d.getMonth() + 1).padStart(2, "0")}${String(_d.getDate()).padStart(2, "0")}`; await triggerExcelDownload(wb, `${_ymd}_Shipment report.xlsx`);
 }
 
 /**
