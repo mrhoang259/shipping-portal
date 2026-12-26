@@ -143,7 +143,8 @@ export default function PaymentTrackingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [customerFilter, setCustomerFilter] = useState<string>('ALL');
-  const [yearFilter, setYearFilter] = useState<string>(String(new Date().getFullYear()));
+  const [selectedYears, setSelectedYears] = useState<string[]>([String(new Date().getFullYear())]);
+  const yearLabel = selectedYears.length > 0 ? [...selectedYears].sort().join(', ') : '';
 
   const loadData = async () => {
     setLoading(true);
@@ -343,7 +344,7 @@ export default function PaymentTrackingPage() {
       const createdDate = parseDate(r.order_receive_date || r.created_at);
       if (createdDate) {
         const cInfo = getISOWeekInfo(createdDate);
-        if (String(cInfo.year) === yearFilter) {
+        if (selectedYears.includes(String(cInfo.year))) {
           const wb = ensureWeek(cInfo);
           wb.newQty += qty;
           wb.newRev += rev;
@@ -378,7 +379,7 @@ export default function PaymentTrackingPage() {
         const shipDate = parseDate(aspInfo?.lastDate || r.actual_ship_date || r.invoice_date);
         if (shipDate) {
           const sInfo = getISOWeekInfo(shipDate);
-          if (String(sInfo.year) === yearFilter) {
+          if (selectedYears.includes(String(sInfo.year))) {
             const wb = ensureWeek(sInfo);
             wb.shippedQty += effectiveShippedQty;
             wb.shippedRev += effectiveShippedRev;
@@ -429,7 +430,7 @@ export default function PaymentTrackingPage() {
       weeklyRows,
       customerRows,
     };
-  }, [activeRows, yearFilter, currentWeekInfo.key]);
+  }, [activeRows, selectedYears, currentWeekInfo.key]);
 
   const handleExportExcel = async () => {
     const wb = new ExcelJS.Workbook();
@@ -517,25 +518,27 @@ export default function PaymentTrackingPage() {
     setShowWeekFilter(false);
   };
   const forecastYearPlan = useMemo(() => {
-    const targetYr = String(yearFilter || '2027');
+    const fcYears = selectedYears.filter((y) => Number(y) > 2026).sort();
     const MONTHS = ['01','02','03','04','05','06','07','08','09','10','11','12'];
     const LABELS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
     const custFilter = String(customerFilter || 'ALL').toUpperCase();
 
-    const byMonth = MONTHS.map((m, idx) => ({
-      monthKey: `${targetYr}-${m}`,
-      label: `${LABELS[idx]}-${targetYr.slice(2)}`,
-      inHandQty: 0,
-      inHandRev: 0,
-      fcQty: 0,
-      fcRev: 0,
-      missingPriceQty: 0,
-      qty: 0,
-      estRev: 0,
-      estWeeklyQty: 0,
-      estWeeklyRev: 0,
-      source: 'FC' as 'IN_HAND' | 'FC',
-    }));
+    const byMonth = fcYears.flatMap((targetYr) =>
+      MONTHS.map((m, idx) => ({
+        monthKey: `${targetYr}-${m}`,
+        label: `${LABELS[idx]}-${targetYr.slice(2)}`,
+        inHandQty: 0,
+        inHandRev: 0,
+        fcQty: 0,
+        fcRev: 0,
+        missingPriceQty: 0,
+        qty: 0,
+        estRev: 0,
+        estWeeklyQty: 0,
+        estWeeklyRev: 0,
+        source: 'FC' as 'IN_HAND' | 'FC',
+      }))
+    );
     const mMap = new Map(byMonth.map((x) => [x.monthKey, x]));
 
     // 1. Gom don hang chinh thuc (In-hand) theo ship_window_end_date (bo qua don Cancelled)
@@ -548,15 +551,13 @@ export default function PaymentTrackingPage() {
       if (custFilter !== 'ALL' && cust !== custFilter) continue;
 
       const rawDate = String(
-        (r as Record<string, unknown>).ship_window_end_date ||
-        (r as Record<string, unknown>).ship_window_end ||
-        (r as Record<string, unknown>).ex_factory_date ||
-        (r as Record<string, unknown>).crd ||
+        recAll.ship_window_end_date ||
+        recAll.ship_window_end ||
+        recAll.ex_factory_date ||
+        recAll.crd ||
         ''
       ).trim();
-      const mk = rawDate.slice(0, 7); // YYYY-MM
-      if (!mk.startsWith(`${targetYr}-`)) continue;
-
+      const mk = rawDate.slice(0, 7);
       const bucket = mMap.get(mk);
       if (!bucket) continue;
 
@@ -565,12 +566,11 @@ export default function PaymentTrackingPage() {
 
       let rev = getRowRevenue(r);
       if (rev <= 0) {
-        const rec = r as Record<string, unknown>;
         const fbPrice = estPriceMap(
           cust,
-          String(rec.style_description || rec.style_name || rec.model || ''),
-          String(rec.buyer_item_number || rec.item || rec.sku || ''),
-          String(rec.color_description || rec.color || '')
+          String(recAll.style_description || recAll.style_name || recAll.model || ''),
+          String(recAll.buyer_item_number || recAll.item || recAll.sku || ''),
+          String(recAll.color_description || recAll.color || '')
         );
         if (fbPrice > 0) rev = q * fbPrice;
         else bucket.missingPriceQty += q;
@@ -582,11 +582,10 @@ export default function PaymentTrackingPage() {
     // 2. Gom du lieu Forecast (chi dung cho thang chua co don In-hand)
     for (const f of forecastRows) {
       const mk = String(f.month_key || '');
-      if (!mk.startsWith(`${targetYr}-`)) continue;
-      const b = String(f.buyer_name || '').trim().toUpperCase();
-      if (custFilter !== 'ALL' && b !== custFilter) continue;
       const bucket = mMap.get(mk);
       if (!bucket) continue;
+      const b = String(f.buyer_name || '').trim().toUpperCase();
+      if (custFilter !== 'ALL' && b !== custFilter) continue;
       const q = Number(f.forecast_qty || 0);
       const p = Number(f.est_unit_price || 0);
       bucket.fcQty += q;
@@ -612,8 +611,13 @@ export default function PaymentTrackingPage() {
       totalRev += b.estRev;
     }
 
-    return { targetYr, rows: byMonth.filter((x) => x.qty > 0), totalQty, totalRev };
-  }, [rows, forecastRows, yearFilter, customerFilter, estPriceMap]);
+    return {
+      targetYr: fcYears.join(', '),
+      rows: byMonth.filter((x) => x.qty > 0),
+      totalQty,
+      totalRev,
+    };
+  }, [rows, forecastRows, selectedYears, customerFilter, estPriceMap]);
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 p-6">
       <div className="max-w-[1440px] mx-auto space-y-6">
@@ -653,17 +657,29 @@ export default function PaymentTrackingPage() {
 
             <div>
               <label className="block text-[11px] font-medium text-slate-500 mb-1">{isVi ? 'Năm' : 'Year'}</label>
-              <select
-                value={yearFilter}
-                onChange={(e) => setYearFilter(e.target.value)}
-                className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                {years.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2 py-1">
+                {years.map((y) => {
+                  const checked = selectedYears.includes(y);
+                  return (
+                    <label
+                      key={y}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => setSelectedYears((prev) => prev.includes(y) ? (prev.length > 1 ? prev.filter((item) => item !== y) : prev) : [...prev, y].sort())}
+                        className="h-3.5 w-3.5 rounded accent-white cursor-pointer"
+                      />
+                      <span>{y}</span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
 
             <button
@@ -830,7 +846,7 @@ export default function PaymentTrackingPage() {
             </h2>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-slate-500 mt-0.5">
-                {isVi ? `Chi tiết từng tuần: số lượng đơn mới nhận, số lượng đã xuất và doanh thu lũy kế (${yearFilter})` : `Weekly summary of new orders, shipped quantity, and total revenue (${yearFilter})`}
+                {isVi ? `Chi tiết từng tuần: số lượng đơn mới nhận, số lượng đã xuất và doanh thu lũy kế (${yearLabel})` : `Weekly summary of new orders, shipped quantity, and total revenue (${yearLabel})`}
               </p>
               <div className="relative">
                 <button
@@ -930,7 +946,7 @@ export default function PaymentTrackingPage() {
                 ) : report.weeklyRows.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-8 text-center text-slate-400">
-                      Chưa có dữ liệu xuất hàng hoặc đơn mới trong năm {yearFilter}.
+                      Chưa có dữ liệu xuất hàng hoặc đơn mới trong năm {yearLabel}.
                     </td>
                   </tr>
                 ) : (
@@ -958,7 +974,7 @@ export default function PaymentTrackingPage() {
                 <tfoot>
                   <tr className="bg-slate-100 font-bold text-slate-900 border-t border-slate-200">
                     <td className="py-3 px-4" colSpan={2}>
-                      {isVi ? `Tổng cộng (${yearFilter})` : `Total (${yearFilter})`}
+                      {isVi ? `Tổng cộng (${yearLabel})` : `Total (${yearLabel})`}
                     </td>
                     <td className="py-3 px-4 text-right">
                       {fmtNumber(visibleWeeklyRows.reduce((s, w) => s + w.newQty, 0))}
@@ -990,7 +1006,7 @@ export default function PaymentTrackingPage() {
         </div>
 
         {/* Du kien xuat & doanh thu theo Forecast (khi nam chua co don xuat thuc te) */}
-        {Number(forecastYearPlan.targetYr) > 2026 && forecastYearPlan.rows.length > 0 && (
+        {forecastYearPlan.targetYr.length > 0 && forecastYearPlan.rows.length > 0 && (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mt-6">
             <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-emerald-50/50">
               <div>
@@ -1007,10 +1023,10 @@ export default function PaymentTrackingPage() {
               </div>
               <div className="flex items-center gap-3 text-xs font-bold">
                 <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800">
-                  Total FC: {Math.round(forecastYearPlan.totalQty).toLocaleString('en-US')} PRS
+                  {isVi ? 'Tổng SL' : 'Total Qty'}: {Math.round(forecastYearPlan.totalQty).toLocaleString('en-US')} PRS
                 </span>
                 <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">
-                  Est. Revenue: {fmtUSD(forecastYearPlan.totalRev)}
+                  {isVi ? 'Doanh thu dự kiến' : 'Est. Revenue'}: {fmtUSD(forecastYearPlan.totalRev)}
                 </span>
               </div>
             </div>
@@ -1018,13 +1034,13 @@ export default function PaymentTrackingPage() {
               <table className="w-full text-xs text-left border-collapse">
                 <thead className="bg-[#0B1F3A] text-white">
                   <tr>
-                    <th className="py-2.5 px-4 font-semibold">Month</th>
-                    <th className="py-2.5 px-4 font-semibold">Source</th>
-                    <th className="py-2.5 px-4 font-semibold text-right">Planned Qty (PRS)</th>
-                    <th className="py-2.5 px-4 font-semibold text-right">Est. Weekly Qty (~4 wks)</th>
-                    <th className="py-2.5 px-4 font-semibold text-right">Est. Monthly Revenue ($)</th>
-                    <th className="py-2.5 px-4 font-semibold text-right">Est. Weekly Revenue ($)</th>
-                    <th className="py-2.5 px-4 font-semibold text-right">Status</th>
+                    <th className="py-2.5 px-4 font-semibold">{isVi ? 'Tháng' : 'Month'}</th>
+                    <th className="py-2.5 px-4 font-semibold">{isVi ? 'Nguồn' : 'Source'}</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">{isVi ? 'SL dự kiến (PRS)' : 'Planned Qty (PRS)'}</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">{isVi ? 'SL TB/tuần (~4 tuần)' : 'Est. Weekly Qty (~4 wks)'}</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">{isVi ? 'Doanh thu dự kiến/tháng ($)' : 'Est. Monthly Revenue ($)'}</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">{isVi ? 'Doanh thu TB/tuần ($)' : 'Est. Weekly Revenue ($)'}</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">{isVi ? 'Trạng thái' : 'Status'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -1034,11 +1050,11 @@ export default function PaymentTrackingPage() {
                       <td className="py-2.5 px-4">
                         {m.source === 'IN_HAND' ? (
                           <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[11px] font-semibold">
-                            In-hand
+                            {isVi ? 'Đơn thực tế' : 'In-hand'}
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold">
-                            Forecast
+                            {isVi ? 'Dự báo' : 'Forecast'}
                           </span>
                         )}
                       </td>
@@ -1057,11 +1073,11 @@ export default function PaymentTrackingPage() {
                       <td className="py-2.5 px-4 text-right">
                         {m.missingPriceQty > 0 ? (
                           <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-semibold">
-                            Thiếu giá ({Math.round(m.missingPriceQty).toLocaleString('en-US')} PRS)
+                            {isVi ? 'Thiếu giá' : 'Missing Price'} ({Math.round(m.missingPriceQty).toLocaleString('en-US')} PRS)
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[11px] font-semibold">
-                            Đơn giá dự tính
+                            {isVi ? 'Đơn giá dự tính' : 'Est. Price'}
                           </span>
                         )}
                       </td>
