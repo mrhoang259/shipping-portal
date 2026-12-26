@@ -376,6 +376,8 @@ export default function LoadPlanPage() {
   const [showInvoiceCols, setShowInvoiceCols] = useState(true);
   const [hiddenCols, setHiddenCols] = useState<string[]>([]);
   const [showColumnMenu, setShowColumnMenu] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [hiddenColsLoaded, setHiddenColsLoaded] = useState(false);
 
   const [poPasteText, setPoPasteText] = useState('');
   const [poFilterList, setPoFilterList] = useState<string[] | null>(null);
@@ -505,7 +507,7 @@ export default function LoadPlanPage() {
         if (Array.isArray(parsed.rows)) setRows(parsed.rows.map(recalcRow));
         if (Array.isArray(parsed.baselineHeaders)) setBaselineHeaders(parsed.baselineHeaders);
         if (typeof parsed.showInvoiceCols === 'boolean') setShowInvoiceCols(parsed.showInvoiceCols);
-        if (Array.isArray(parsed.hiddenCols)) setHiddenCols(parsed.hiddenCols);
+        // hiddenCols duoc nap rieng theo tung user o effect ben duoi
         if (parsed.columnFilters && typeof parsed.columnFilters === 'object') {
           setColumnFilters(parsed.columnFilters);
         }
@@ -528,7 +530,6 @@ export default function LoadPlanPage() {
           rows,
           baselineHeaders,
           showInvoiceCols,
-          hiddenCols,
           columnFilters,
           poFilterList,
           searchText,
@@ -537,7 +538,44 @@ export default function LoadPlanPage() {
     } catch {
       // ignore storage errors
     }
-  }, [hydrated, rows, baselineHeaders, showInvoiceCols, hiddenCols, columnFilters, poFilterList, searchText]);
+  }, [hydrated, rows, baselineHeaders, showInvoiceCols, columnFilters, poFilterList, searchText]);
+
+  // Lay user.id hien tai de tach cau hinh an/hien cot rieng cho tung user
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getUser();
+        const uid = data?.user?.id || 'guest';
+        if (!active) return;
+        setCurrentUserId(uid);
+        const raw = window.localStorage.getItem('wsv_load_plan_hidden_cols_' + uid);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) setHiddenCols(parsed);
+        } else {
+          setHiddenCols([]);
+        }
+      } catch {
+        if (active) setHiddenCols([]);
+      } finally {
+        if (active) setHiddenColsLoaded(true);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  // Luu rieng hiddenCols theo tung user (khong anh huong nguoi khac)
+  useEffect(() => {
+    if (!hiddenColsLoaded || !currentUserId) return;
+    try {
+      window.localStorage.setItem('wsv_load_plan_hidden_cols_' + currentUserId,
+        JSON.stringify(hiddenCols)
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [hiddenCols, currentUserId, hiddenColsLoaded]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
