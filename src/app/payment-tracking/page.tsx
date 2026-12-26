@@ -538,8 +538,12 @@ export default function PaymentTrackingPage() {
     }));
     const mMap = new Map(byMonth.map((x) => [x.monthKey, x]));
 
-    // 1. Gom don hang chinh thuc (In-hand) theo ship_window_end_date
+    // 1. Gom don hang chinh thuc (In-hand) theo ship_window_end_date (bo qua don Cancelled)
     for (const r of rows) {
+      const recAll = r as Record<string, unknown>;
+      const statusText = `${recAll.old_swed || ''} ${recAll.status || ''} ${recAll.order_status || ''} ${recAll.payment_status || ''} ${recAll.po_category || ''} ${recAll.remark || ''} ${recAll.buyer_name || ''}`.toLowerCase();
+      if (statusText.includes('cancel')) continue;
+
       const cust = String(r.customer || r.buyer_name || '').trim().toUpperCase();
       if (custFilter !== 'ALL' && cust !== custFilter) continue;
 
@@ -986,7 +990,7 @@ export default function PaymentTrackingPage() {
         </div>
 
         {/* Du kien xuat & doanh thu theo Forecast (khi nam chua co don xuat thuc te) */}
-        {forecastYearPlan.rows.length > 0 && (
+        {Number(forecastYearPlan.targetYr) > 2026 && forecastYearPlan.rows.length > 0 && (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mt-6">
             <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-emerald-50/50">
               <div>
@@ -1057,7 +1061,7 @@ export default function PaymentTrackingPage() {
                           </span>
                         ) : (
                           <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[11px] font-semibold">
-                            Đã đủ giá
+                            Đơn giá dự tính
                           </span>
                         )}
                       </td>
