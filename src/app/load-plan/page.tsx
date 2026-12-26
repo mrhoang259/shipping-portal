@@ -1,4 +1,5 @@
 ﻿'use client';
+import * as XLSX from 'xlsx';
 
 import { verifyAndConsumeSeals } from '@/lib/sealVerification';
 import { useAuth } from '@/components/AuthProvider';
@@ -959,6 +960,106 @@ export default function LoadPlanPage() {
     });
   }, [rows, poFilterList, searchText, columnFilters, viewMode, hiddenCols]);
 
+  const ppFileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleImportPPNo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const sheetName =
+        wb.SheetNames.find((n) => n.trim().toLowerCase().includes('po list')) ||
+        wb.SheetNames[0];
+      const ws = wb.Sheets[sheetName];
+      const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(ws, { defval: '' });
+
+      if (!rawRows || rawRows.length === 0) {
+        alert(isVi ? 'File Excel không có dữ liệu.' : 'Excel file has no data.');
+        return;
+      }
+
+      // Chuẩn hóa tên cột để tự động nhận diện dù đổi vị trí cột
+      const normKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const findVal = (obj: Record<string, any>, candidates: string[]) => {
+        for (const k of Object.keys(obj)) {
+          const nk = normKey(k);
+          if (candidates.some((cand) => nk === cand || nk.includes(cand))) {
+            return obj[k];
+          }
+        }
+        return '';
+      };
+
+      const toNum = (v: any) => {
+        const s = String(v ?? '').replace(/,/g, '').trim();
+        const n = Number(s);
+        return Number.isFinite(n) ? n : 0;
+      };
+
+      // Tạo map tra cứu theo key: FPO|PAIRS|CTNS
+      const ppMap = new Map<string, string>();
+      const validFileRows: Array<{ fpo: string; pairs: number; ctns: number; pp: string }> = [];
+
+      for (const r of rawRows) {
+        const fpo = String(findVal(r, ['wsvpo', 'factorypo', 'fpo'])).trim().toUpperCase();
+        const pairs = toNum(findVal(r, ['pairs', 'qtyprs', 'quantity', 'qty']));
+        const ctns = toNum(findVal(r, ['ctns', 'cartons', 'ctn']));
+        const pp = String(findVal(r, ['packingplanno', 'packingplannumber', 'ppno', 'ppnumber', 'pp'])).trim();
+
+        if (!fpo || !pp) continue;
+        const key = `${fpo}|${pairs}|${ctns}`;
+        ppMap.set(key, pp);
+        validFileRows.push({ fpo, pairs, ctns, pp });
+      }
+
+      if (ppMap.size === 0) {
+        alert(
+          isVi
+            ? 'Không tìm thấy cột hợp lệ (cần: WSV PO, PAIRS, CTNS, PACKING PLAN NO).'
+            : 'Valid columns not found (expected: WSV PO, PAIRS, CTNS, PACKING PLAN NO).'
+        );
+        return;
+      }
+
+      let updatedCount = 0;
+      const matchedKeys = new Set<string>();
+
+      setRows((prev) =>
+        prev.map((row: any) => {
+          const fpo = String(row.factory_po_number ?? row.fpo ?? row.wsv_po ?? '').trim().toUpperCase();
+          const pairs = toNum(row.qty_prs ?? row.quantity ?? row.pairs ?? row.qty ?? 0);
+          const ctns = toNum(row.ctns ?? row.cartons ?? row.ctn ?? 0);
+          const key = `${fpo}|${pairs}|${ctns}`;
+
+          const foundPP = ppMap.get(key);
+          if (foundPP) {
+            matchedKeys.add(key);
+            if (String(row.pp_number ?? '').trim() !== foundPP) {
+              updatedCount++;
+            }
+            return recalcRow({ ...row, pp_number: foundPP });
+          }
+          return row;
+        })
+      );
+
+      const unmatchedCount = validFileRows.filter(
+        (x) => !matchedKeys.has(`${x.fpo}|${x.pairs}|${x.ctns}`)
+      ).length;
+
+      alert(
+        isVi
+          ? `Import PP No. hoàn tất!\n- Tổng dòng hợp lệ trong file: ${validFileRows.length}\n- Đã khớp: ${matchedKeys.size}\n- Đã cập nhật mới/thay đổi: ${updatedCount}\n- Không tìm thấy dòng khớp trên Load Plan: ${unmatchedCount}`
+          : `Import PP No. completed!\n- Valid rows in file: ${validFileRows.length}\n- Matched: ${matchedKeys.size}\n- Updated: ${updatedCount}\n- Unmatched rows from file: ${unmatchedCount}`
+      );
+    } catch (err) {
+      console.error('Import PP No. error:', err);
+      alert(isVi ? 'Lỗi khi đọc file Excel PP No.' : 'Error reading PP No. Excel file.');
+    }
+  };
   const activeFilterCount = useMemo(() => {
     return Object.values(columnFilters).filter((v) => Array.isArray(v) && v.length > 0).length;
   }, [columnFilters]);
