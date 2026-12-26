@@ -1449,7 +1449,10 @@ const table = tableRef.current;
         }
         const patch: Partial<LoadPlanRow> = { [key]: parsedVal } as Partial<LoadPlanRow>;
         if (key === 'cutoff_time') patch.cfs_cy_cutoff = (parsedVal as string | null);
-        if (key === 'cfs_cy_cutoff') patch.cutoff_time = (parsedVal as string | null);
+        if (key === 'cfs_cy_cutoff') {
+          patch.cutoff_time = (parsedVal as string | null);
+          patch.actual_ship_date = parsedVal ? String(parsedVal).trim().split(/[T\s]/)[0] : null;
+        }
         return recalcRow({ ...r, ...patch });
       });
       return nextRows;
@@ -1482,7 +1485,10 @@ const table = tableRef.current;
         }
         const patch: Partial<LoadPlanRow> = { [col.key]: parsedVal } as Partial<LoadPlanRow>;
         if (col.key === 'cutoff_time') patch.cfs_cy_cutoff = (parsedVal as string | null);
-        if (col.key === 'cfs_cy_cutoff') patch.cutoff_time = (parsedVal as string | null);
+        if (col.key === 'cfs_cy_cutoff') {
+          patch.cutoff_time = (parsedVal as string | null);
+          patch.actual_ship_date = parsedVal ? String(parsedVal).trim().split(/[T\s]/)[0] : null;
+        }
         return recalcRow({ ...r, ...patch });
       });
       return nextRows;
@@ -1510,7 +1516,10 @@ const table = tableRef.current;
         }
         const patch: Partial<LoadPlanRow> = { [col.key]: parsedVal } as Partial<LoadPlanRow>;
         if (col.key === 'cutoff_time') patch.cfs_cy_cutoff = (parsedVal as string | null);
-        if (col.key === 'cfs_cy_cutoff') patch.cutoff_time = (parsedVal as string | null);
+        if (col.key === 'cfs_cy_cutoff') {
+          patch.cutoff_time = (parsedVal as string | null);
+          patch.actual_ship_date = parsedVal ? String(parsedVal).trim().split(/[T\s]/)[0] : null;
+        }
         return recalcRow({ ...r, ...patch });
       });
       return nextRows;
