@@ -1238,7 +1238,14 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
 
     const dnBatches = aspDnByPo.get(fpoKey);
     if (dnBatches && dnBatches.length > 0) {
-      const sorted = [...dnBatches].sort((a, b) => a.dnDate.localeCompare(b.dnDate));
+      const sorted = [...dnBatches].sort((a, b) => {
+      const ta = toExcelDate(a.dnDate);
+      const tb = toExcelDate(b.dnDate);
+      const na = ta instanceof Date && !isNaN(ta.getTime()) ? ta.getTime() : (new Date(a.dnDate).getTime() || 0);
+      const nb = tb instanceof Date && !isNaN(tb.getTime()) ? tb.getTime() : (new Date(b.dnDate).getTime() || 0);
+      if (na !== nb) return na - nb;
+      return String(a.invNo ?? '').localeCompare(String(b.invNo ?? ''));
+    });
       const shippedSum = sorted.reduce((acc, b) => acc + b.qty, 0);
       const isPartial = (r.quantity_prs ?? 0) > 0 && shippedSum < (r.quantity_prs ?? 0);
 
@@ -1272,7 +1279,14 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     if (handledPoKeys.has(fpoKey)) continue;
     const ss = ssByPo.get(fpoKey) || {};
     const orderQty = Number(ss.quantity_prs ?? 0);
-    const sorted = [...dnBatches].sort((a, b) => a.dnDate.localeCompare(b.dnDate));
+    const sorted = [...dnBatches].sort((a, b) => {
+      const ta = toExcelDate(a.dnDate);
+      const tb = toExcelDate(b.dnDate);
+      const na = ta instanceof Date && !isNaN(ta.getTime()) ? ta.getTime() : (new Date(a.dnDate).getTime() || 0);
+      const nb = tb instanceof Date && !isNaN(tb.getTime()) ? tb.getTime() : (new Date(b.dnDate).getTime() || 0);
+      if (na !== nb) return na - nb;
+      return String(a.invNo ?? '').localeCompare(String(b.invNo ?? ''));
+    });
     const shippedSum = sorted.reduce((acc, b) => acc + b.qty, 0);
     const isPartial = orderQty > 0 && shippedSum < orderQty;
 
@@ -1325,10 +1339,21 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     return Number.isFinite(t) ? t : 0;
   };
 
+  const getExFtDateStr = (row: any): string => {
+    const raw = String(
+      row.exit_factory_datetime ||
+      row.actual_ex_fty_date ||
+      row.ex_fty_date ||
+      row.exit_factory_date ||
+      row.actual_ship_date ||
+      row.swed ||
+      ''
+    ).trim();
+    return raw.split(/[ T]/)[0] || raw;
+  };
+
   const sortedOnRows = [...onRows].sort((a: any, b: any) => {
-    const dateA = a.invoice_date || a.vessel_atd || a.vessel_etd || a.exit_factory_datetime || a.actual_ship_date || a.swed || '';
-    const dateB = b.invoice_date || b.vessel_atd || b.vessel_etd || b.exit_factory_datetime || b.actual_ship_date || b.swed || '';
-    const diff = toSortTime(dateA) - toSortTime(dateB);
+    const diff = toSortTime(getExFtDateStr(a)) - toSortTime(getExFtDateStr(b));
     if (diff !== 0) return diff;
     const invCmp = String(a.invoice_number ?? '').localeCompare(String(b.invoice_number ?? ''));
     if (invCmp !== 0) return invCmp;
