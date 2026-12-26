@@ -222,13 +222,24 @@ export default function DashboardPage() {
     [summaryRows]
   );
 
+  // Tong don hang hoat dong (chua xuat + da xuat, loai tru Cancelled) cho bang Orders Summary
+  const activeSummaryRows = useMemo(
+    () => summaryRows.filter((r) => r.old_swed !== 'Cancelled'),
+    [summaryRows]
+  );
+
+  const totalActiveSummaryQty = useMemo(
+    () => activeSummaryRows.reduce((s, r) => s + toNum(r.quantity_prs), 0),
+    [activeSummaryRows]
+  );
+
   // 1. Summary bảng ngang đầy đủ (Mùa | Buyer | {isVi ? 'Mô tả mẫu hàng' : 'Style Description'} | Màu sắc | Số lượng)
   const summaryTable = useMemo(() => {
     const map = new Map<
       string,
       { season: string; buyer: string; poCategory: string; style: string; color: string; qty: number }
     >();
-    for (const r of openRows) {
+    for (const r of activeSummaryRows) {
       const season = String(r.season || '-').trim();
       const buyer = String(r.buyer_name || '-').trim();
       const poCategory = String(r.po_category ?? r['PO Category'] ?? '-').trim();
@@ -251,7 +262,7 @@ export default function DashboardPage() {
       if (aOn !== bOn) return bOn - aOn;
       return b.qty - a.qty;
     });
-  }, [openRows]);
+  }, [activeSummaryRows]);
 
   const totalOpenQty = useMemo(
     () => openRows.reduce((s, r) => s + toNum(r.quantity_prs), 0),
@@ -274,7 +285,7 @@ export default function DashboardPage() {
   const pieData = useMemo(() => {
     const map = new Map<string, number>();
     let total = 0;
-    for (const r of openRows) {
+    for (const r of activeSummaryRows) {
       const q = toNum(r.quantity_prs);
       if (q <= 0) continue;
       total += q;
@@ -360,7 +371,7 @@ export default function DashboardPage() {
 
   const swedChart = useMemo(() => {
     const map = new Map<string, number>();
-    for (const r of openRows) {
+    for (const r of activeSummaryRows) {
       const m = formatSwed(r.swed_month, r.ship_window_end_date);
       map.set(m, (map.get(m) || 0) + toNum(r.quantity_prs));
     }
@@ -466,7 +477,7 @@ export default function DashboardPage() {
       plQty: number;
       diff: number;
     }> = [];
-    for (const r of openRows) {
+    for (const r of activeSummaryRows) {
       const fpo = String(r.factory_po_number ?? '').trim();
       const key = fpo.toLowerCase();
       if (!key || !plMap.has(key)) continue;
@@ -565,7 +576,7 @@ export default function DashboardPage() {
                 <h2 className="text-sm font-semibold text-slate-900">{isVi ? 'Tổng hợp đơn hàng' : 'Orders Summary'}</h2>
               </div>
               <span className="text-xs font-semibold text-slate-700">
-                {openRows.length.toLocaleString()} PO • {totalOpenQty.toLocaleString()} Pairs
+                {activeSummaryRows.length.toLocaleString()} PO • {totalActiveSummaryQty.toLocaleString()} Pairs
               </span>
             </div>
             <div className="overflow-auto max-h-[210px] border border-slate-100 rounded-lg flex-1">

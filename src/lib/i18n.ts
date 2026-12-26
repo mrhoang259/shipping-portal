@@ -33,6 +33,7 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'nav.deliveryNote': 'Phiếu giao hàng',
     'nav.shipmentTracking': 'Theo dõi giao hàng',
     'nav.paymentTracking': 'Theo dõi thanh toán',
+    'nav.ordersForecast': 'Dự báo đơn hàng',
     'nav.adminUsers': 'Người dùng & Phân quyền',
 
     // Đăng nhập
@@ -132,6 +133,7 @@ export const TRANSLATIONS: Record<Locale, Record<string, string>> = {
     'nav.deliveryNote': 'Delivery Note',
     'nav.shipmentTracking': 'Shipment Tracking',
     'nav.paymentTracking': 'Payment Tracking',
+    'nav.ordersForecast': 'Orders Forecast',
     'nav.adminUsers': 'Users & Permissions',
 
     // Login

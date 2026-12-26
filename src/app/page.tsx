@@ -1625,8 +1625,37 @@ export default function ShippingSummaryPage() {
         }
       }
 
+      // Tu dong dien bu actual_ship_date cho cac PO da o tab Shipped nhung dang bi trong ngay
+      const missingDateShipped = records.filter(
+        (r) => r.old_swed === 'Shipped' && !String(r.actual_ship_date ?? '').trim()
+      );
+      let backfilledCount = 0;
+      const nowIsoBackfill = new Date().toISOString();
+      for (const r of missingDateShipped) {
+        const fpo = (r.factory_po_number || '').trim();
+        if (!fpo) continue;
+        const lp = lpShippedMap.get(fpo.toLowerCase());
+        const asp = aspShippedMap.get(fpo.toLowerCase());
+        const rawDate = lp?.actualShipDate || asp?.lastDate || '';
+        const cleanDate = String(rawDate).trim().split(/[T\s]/)[0] || '';
+        if (cleanDate) {
+          const { error: bfErr } = await supabase
+            .from('shipping_summary')
+            .update({ actual_ship_date: cleanDate, updated_at: nowIsoBackfill })
+            .eq('factory_po_number', fpo);
+          if (!bfErr) backfilledCount++;
+        }
+      }
+      if (backfilledCount > 0) {
+        await loadData();
+      }
+
       if (preview.length === 0) {
-        showToast('ok', 'Tất cả PO Shipped trên Load Plan đã được chuyển sang Orders Shipped rồi.');
+        if (backfilledCount > 0) {
+          showToast('ok', `Đã tự động điền bù Actual Ship Date cho ${backfilledCount} PO ở tab Shipped.`);
+        } else {
+          showToast('ok', 'Tất cả PO Shipped trên Load Plan đã được chuyển sang Orders Shipped rồi.');
+        }
         return;
       }
 

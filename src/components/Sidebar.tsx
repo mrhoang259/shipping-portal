@@ -35,6 +35,7 @@ interface NavModule {
 const MODULES: NavModule[] = [
   { href: '/dashboard', labelKey: 'nav.dashboard', descVi: 'Tổng quan số liệu', descEn: 'Overview & metrics', icon: LayoutDashboard, moduleKey: 'dashboard' },
   { href: '/', labelKey: 'nav.ordersSummary', descVi: 'Nhập & tổng hợp đơn hàng', descEn: 'Import & shipping summary', icon: FileSpreadsheet, moduleKey: 'orders_summary' },
+  { href: '/forecast', labelKey: 'nav.ordersForecast', descVi: 'Dự báo SL & giá tạm tính', descEn: 'Qty forecast & est. price', icon: FileSpreadsheet, moduleKey: 'orders_summary' },
   { href: '/shipment-tracking', labelKey: 'nav.shipmentTracking', descVi: 'Theo dõi giao hàng', descEn: 'ASP / Other customer', icon: PackageCheck, moduleKey: 'shipment_tracking' },
   { href: '/load-plan', labelKey: 'nav.loadPlan', descVi: 'Kế hoạch đóng hàng', descEn: 'Loading plan & reports', icon: Truck, moduleKey: 'load_plan' },
   { href: '/packing-list', labelKey: 'nav.packingList', descVi: 'Tạo phiếu theo đơn hàng', descEn: 'Manage packing lists', icon: Package, moduleKey: 'packing_list' },

@@ -1,0 +1,1544 @@
+﻿'use client';
+
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import * as XLSX from 'xlsx';
+import { supabase } from '@/lib/supabase';
+
+type ForecastRecord = {
+  id?: string;
+  buyer_name: string;
+  style_name: string;
+  est_unit_price: number;
+  month_key: string;
+  forecast_qty: number;
+  note?: string | null;
+};
+
+type MatrixRow = {
+  key: string; // buyer||style_name
+  buyer_name: string;
+  style_name: string; // MODEL | ITEM | COLOR
+  model: string;
+  item: string;
+  color: string;
+  est_unit_price: number;
+  months: Record<string, number>; // 'YYYY-MM' -> qty
+};
+
+const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+const MONTH_LABELS = ['JAN', 'FEB', 'MAR', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+function fmtNum(n: number) {
+  return n === 0 ? '-' : Math.round(n).toLocaleString('en-US');
+}
+
+function splitStyleParts(styleName: string): { model: string; item: string; color: string } {
+  const parts = String(styleName || '').split('|').map((s) => s.trim());
+  if (parts.length >= 3) {
+    return {
+      model: parts[0],
+      item: parts[1],
+      color: parts.slice(2).join(' | '),
+    };
+  }
+  if (parts.length === 2) {
+    return { model: parts[0], item: parts[1], color: '' };
+  }
+  return { model: styleName, item: '', color: '' };
+}
+
+function getModelGroupKey(model: string): string {
+  return model.replace(/\s+(Men|Women)$/i, '').trim();
+}
+
+function sortRows(list: MatrixRow[]): MatrixRow[] {
+  return [...list].sort((a, b) => {
+    if (a.buyer_name !== b.buyer_name) {
+      if (a.buyer_name === 'ON') return -1;
+      if (b.buyer_name === 'ON') return 1;
+      return a.buyer_name.localeCompare(b.buyer_name);
+    }
+    const gA = getModelGroupKey(a.model);
+    const gB = getModelGroupKey(b.model);
+    if (gA !== gB) return gA.localeCompare(gB);
+    if (a.model !== b.model) return a.model.localeCompare(b.model);
+    return a.item.localeCompare(b.item);
+  });
+}
+
+export default function ForecastPage() {
+  const AVAILABLE_YEARS = ['2026', '2027', '2028'];
+  const [selectedYears, setSelectedYears] = useState<string[]>(['2027']);
+  const year = selectedYears[0] || '2027';
+  const setYear = (y: string) => setSelectedYears([y]);
+  const toggleYear = (y: string) => {
+    setSelectedYears((prev) => {
+      if (prev.includes(y)) {
+        if (prev.length === 1) return prev; // luon giu it nhat 1 nam
+        return prev.filter((item) => item !== y);
+      }
+      return [...prev, y].sort();
+    });
+  };
+  const [buyerFilter, setBuyerFilter] = useState<string>('ALL');
+  const [rows, setRows] = useState<MatrixRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Checkbox & Bulk Edit
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
+  const [showBulkEdit, setShowBulkEdit] = useState(false);
+  const [bulkBuyer, setBulkBuyer] = useState('');
+  const [bulkModel, setBulkModel] = useState('');
+  const [bulkItem, setBulkItem] = useState('');
+  const [bulkColor, setBulkColor] = useState('');
+
+  // Delete reason modal
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteReason, setDeleteReason] = useState('');
+
+  // Add row modal
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newBuyer, setNewBuyer] = useState('ON');
+  const [newModel, setNewModel] = useState('');
+  const [newItem, setNewItem] = useState('');
+  const [newColor, setNewColor] = useState('');
+
+  // Import preview modal (co doi chieu New / Changed / Same theo key BUYER/MODEL/ITEM/COLOR)
+  const [importPreview, setImportPreview] = useState<{
+    fileName: string;
+    detectedYear: string;
+    monthCount: number;
+    totalQty: number;
+    rows: MatrixRow[];
+    diffItems: Array<{
+      key: string;
+      status: 'NEW' | 'CHANGED' | 'SAME';
+      buyer_name: string;
+      model: string;
+      item: string;
+      color: string;
+      oldTotal: number;
+      newTotal: number;
+      changes: Array<{ monthKey: string; oldQty: number; newQty: number }>;
+    }>;
+    newCount: number;
+    changedCount: number;
+    sameCount: number;
+  } | null>(null);
+
+  const monthKeys = useMemo(() => MONTHS.map((m) => `${year}-${m}`), [year]);
+
+  const loadData = async (targetYears: string | string[]) => {
+    const yrs = Array.isArray(targetYears) ? targetYears : [targetYears];
+    const keys = yrs.flatMap((y) => MONTHS.map((m) => `${y}-${m}`));
+    setLoading(true);
+    setMsg(null);
+    const { data, error } = await supabase
+      .from('style_forecasts')
+      .select('*')
+      .in('month_key', keys);
+
+    if (error) {
+      setMsg({ type: 'err', text: `Lỗi tải dữ liệu: ${error.message}` });
+      setRows([]);
+      setLoading(false);
+      return;
+    }
+
+    const map = new Map<string, MatrixRow>();
+    for (const r of (data || []) as ForecastRecord[]) {
+      const b = String(r.buyer_name || '').trim().toUpperCase();
+      const s = String(r.style_name || '').trim();
+      if (!b || !s) continue;
+      const k = `${b}||${s}`;
+      const { model, item, color } = splitStyleParts(s);
+      const existing = map.get(k) || {
+        key: k,
+        buyer_name: b,
+        style_name: s,
+        model,
+        item,
+        color,
+        est_unit_price: Number(r.est_unit_price) || 0,
+        months: {},
+      };
+      if (Number(r.est_unit_price) > 0) existing.est_unit_price = Number(r.est_unit_price);
+      existing.months[r.month_key] = Number(r.forecast_qty) || 0;
+      map.set(k, existing);
+    }
+
+    const activeRows = Array.from(map.values()).filter((r) =>
+      Object.values(r.months).some((q) => q > 0)
+    );
+    setRows(sortRows(activeRows));
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadData(selectedYears);
+  }, [selectedYears]);
+
+  const upsertRowsToDb = async (targetRows: MatrixRow[], targetMonthKeys: string[] = monthKeys) => {
+    const payload: ForecastRecord[] = [];
+    for (const r of targetRows) {
+      for (const mk of targetMonthKeys) {
+        const q = r.months[mk] || 0;
+        payload.push({
+          buyer_name: r.buyer_name,
+          style_name: r.style_name,
+          est_unit_price: r.est_unit_price || 0,
+          month_key: mk,
+          forecast_qty: q,
+        });
+      }
+    }
+    if (payload.length === 0) return null;
+    const { error } = await supabase
+      .from('style_forecasts')
+      .upsert(payload, { onConflict: 'buyer_name,style_name,month_key' });
+    return error;
+  };
+
+  const parseForecastMonth = (rawHeader: unknown, fallbackYear: string): string | null => {
+    const s = String(rawHeader || '')
+      .toUpperCase()
+      .replace(/\s+/g, '')
+      .replace(/[-_\/\.]/g, '');
+    if (!s) return null;
+    const monthMap: Record<string, string> = {
+      JAN: '01', JANUARY: '01',
+      FEB: '02', FEBRUARY: '02',
+      MAR: '03', MARCH: '03',
+      APR: '04', APRIL: '04',
+      MAY: '05',
+      JUN: '06', JUNE: '06',
+      JUL: '07', JULY: '07',
+      AUG: '08', AUGUST: '08',
+      SEP: '09', SEPT: '09', SEPTEMBER: '09',
+      OCT: '10', OCTOBER: '10',
+      NOV: '11', NOVEMBER: '11',
+      DEC: '12', DECEMBER: '12',
+    };
+    const m = s.match(/^([A-Z]+)(\d{2,4})?$/);
+    if (!m) return null;
+    const mm = monthMap[m[1]];
+    if (!mm) return null;
+    let yy = m[2] || fallbackYear;
+    if (yy.length === 2) yy = '20' + yy;
+    return `${yy}-${mm}`;
+  };
+
+  // Doc file Excel ho tro nhieu bang/nam trong cung 1 sheet (vd: 2026 dung BRAND + COLOR | Exgo, 2027 dung BUYER + COLOR)
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setMsg(null);
+
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const grid = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
+
+      // Tim tat ca cac dong header (chua BUYER hoac BRAND + MODEL/ITEM/COLOR)
+      const sections: Array<{
+        headerIdx: number;
+        buyerCol: number;
+        modelCol: number;
+        itemCol: number;
+        colorCol: number;
+        monthCols: Array<{ colIdx: number; monthKey: string }>;
+        sectionYear: string;
+      }> = [];
+
+      for (let i = 0; i < grid.length; i++) {
+        const headers = (grid[i] || []).map((c) => String(c || '').trim().toUpperCase());
+        const buyerCol = headers.findIndex((h) => h === 'BUYER' || h === 'BRAND');
+        const modelCol = headers.findIndex((h) => h === 'MODEL');
+        const itemCol = headers.findIndex((h) => h === 'ITEM');
+        const colorCol = headers.findIndex((h) => h.startsWith('COLOR'));
+
+        if (buyerCol >= 0 && (modelCol >= 0 || itemCol >= 0 || colorCol >= 0)) {
+          const monthCols: Array<{ colIdx: number; monthKey: string }> = [];
+          let sectionYear = year;
+          headers.forEach((h, idx) => {
+            if (h === 'TOTAL' || h === 'GRAND TOTAL') return;
+            const mk = parseForecastMonth(h, year);
+            if (mk) {
+              monthCols.push({ colIdx: idx, monthKey: mk });
+              sectionYear = mk.slice(0, 4);
+            }
+          });
+          if (monthCols.length > 0) {
+            sections.push({ headerIdx: i, buyerCol, modelCol, itemCol, colorCol, monthCols, sectionYear });
+          }
+        }
+      }
+
+      if (sections.length === 0) {
+        setMsg({ type: 'err', text: 'Không tìm thấy dòng tiêu đề (BUYER/BRAND, MODEL, ITEM, COLOR) trong file Excel.' });
+        return;
+      }
+
+      const importedMap = new Map<string, MatrixRow>();
+      const yearsSet = new Set<string>();
+      let totalQty = 0;
+      let totalMonthCols = 0;
+
+      for (let sIdx = 0; sIdx < sections.length; sIdx++) {
+        const sec = sections[sIdx];
+        const nextHeaderIdx = sIdx + 1 < sections.length ? sections[sIdx + 1].headerIdx : grid.length;
+        yearsSet.add(sec.sectionYear);
+        totalMonthCols = Math.max(totalMonthCols, sec.monthCols.length);
+
+        let lastBuyer = '';
+        for (let r = sec.headerIdx + 1; r < nextHeaderIdx; r++) {
+          const row = grid[r] || [];
+          const rawBuyer = sec.buyerCol >= 0 ? String(row[sec.buyerCol] || '').trim().toUpperCase() : '';
+          const model = sec.modelCol >= 0 ? String(row[sec.modelCol] || '').trim() : '';
+          const item = sec.itemCol >= 0 ? String(row[sec.itemCol] || '').trim() : '';
+          const color = sec.colorCol >= 0 ? String(row[sec.colorCol] || '').trim() : '';
+
+          const joinedCheck = `${rawBuyer} ${model} ${item} ${color}`.toUpperCase();
+          // Bo qua dong tieu de nam (WSV ORDER FORECAST ...), dong trong, dong Total
+          if (!model && !item && !color) continue;
+          if (
+            joinedCheck.includes('WSV ORDER FORECAST') ||
+            joinedCheck.includes('GRAND TOTAL') ||
+            joinedCheck.includes('ON TOTAL') ||
+            joinedCheck.includes('ASP TOTAL') ||
+            model.toUpperCase().startsWith('TOTAL ') ||
+            rawBuyer.endsWith(' TOTAL')
+          ) {
+            continue;
+          }
+
+          if (rawBuyer) lastBuyer = rawBuyer;
+          const buyer = rawBuyer || lastBuyer || 'ON';
+          const styleName = [model, item, color].filter(Boolean).join(' | ');
+          if (!styleName) continue;
+
+          const key = `${buyer}||${styleName}`;
+          const existing: MatrixRow = importedMap.get(key) || {
+            key,
+            buyer_name: buyer,
+            style_name: styleName,
+            model,
+            item,
+            color,
+            est_unit_price: 0,
+            months: {},
+          };
+
+          for (const mc of sec.monthCols) {
+            const rawVal = row[mc.colIdx];
+            const cleaned = String(rawVal ?? '').replace(/,/g, '').replace(/-/g, '').trim();
+            const num = parseInt(cleaned || '0', 10);
+            if (!Number.isNaN(num) && num > 0) {
+              existing.months[mc.monthKey] = (existing.months[mc.monthKey] || 0) + num;
+              totalQty += num;
+            }
+          }
+
+          importedMap.set(key, existing);
+        }
+      }
+
+      const detectedYears = Array.from(yearsSet).sort();
+      const allMonthKeys = detectedYears.flatMap((y) => MONTHS.map((m) => `${y}-${m}`));
+      const primaryYear = yearsSet.has(year) ? year : detectedYears[0];
+
+      // Tai du lieu cu cua tat ca cac nam co trong file de doi chieu chinh xac
+      const { data: existingDbData } = await supabase
+        .from('style_forecasts')
+        .select('*')
+        .in('month_key', allMonthKeys);
+
+      const existingByKey = new Map<string, MatrixRow>();
+      const priceByKey = new Map<string, number>();
+      for (const r of (existingDbData || []) as ForecastRecord[]) {
+        const b = String(r.buyer_name || '').trim().toUpperCase();
+        const s = String(r.style_name || '').trim();
+        if (!b || !s) continue;
+        const k = `${b}||${s}`;
+        const { model, item, color } = splitStyleParts(s);
+        const ex = existingByKey.get(k) || {
+          key: k,
+          buyer_name: b,
+          style_name: s,
+          model,
+          item,
+          color,
+          est_unit_price: 0,
+          months: {},
+        };
+        if (Number(r.est_unit_price) > 0) {
+          ex.est_unit_price = Number(r.est_unit_price);
+          priceByKey.set(k, Number(r.est_unit_price));
+        }
+        ex.months[r.month_key] = Number(r.forecast_qty) || 0;
+        existingByKey.set(k, ex);
+      }
+
+      const importedRows = Array.from(importedMap.values()).map((imp) => ({
+        ...imp,
+        est_unit_price: priceByKey.get(imp.key) || imp.est_unit_price || 0,
+      }));
+
+      const diffItems: Array<{
+        key: string;
+        status: 'NEW' | 'CHANGED' | 'SAME';
+        buyer_name: string;
+        model: string;
+        item: string;
+        color: string;
+        oldTotal: number;
+        newTotal: number;
+        changes: Array<{ monthKey: string; oldQty: number; newQty: number }>;
+      }> = [];
+
+      let newCount = 0;
+      let changedCount = 0;
+      let sameCount = 0;
+
+      for (const imp of importedRows) {
+        const oldRow = existingByKey.get(imp.key);
+        const newTotal = allMonthKeys.reduce((s, mk) => s + (imp.months[mk] || 0), 0);
+
+        if (!oldRow) {
+          newCount++;
+          const changes = allMonthKeys
+            .filter((mk) => (imp.months[mk] || 0) > 0)
+            .map((mk) => ({ monthKey: mk, oldQty: 0, newQty: imp.months[mk] || 0 }));
+          diffItems.push({
+            key: imp.key,
+            status: 'NEW',
+            buyer_name: imp.buyer_name,
+            model: imp.model,
+            item: imp.item,
+            color: imp.color,
+            oldTotal: 0,
+            newTotal,
+            changes,
+          });
+        } else {
+          const oldTotal = allMonthKeys.reduce((s, mk) => s + (oldRow.months[mk] || 0), 0);
+          const changes: Array<{ monthKey: string; oldQty: number; newQty: number }> = [];
+          for (const mk of allMonthKeys) {
+            const oq = oldRow.months[mk] || 0;
+            const nq = imp.months[mk] || 0;
+            if (oq !== nq) changes.push({ monthKey: mk, oldQty: oq, newQty: nq });
+          }
+          if (changes.length > 0) {
+            changedCount++;
+            diffItems.push({
+              key: imp.key,
+              status: 'CHANGED',
+              buyer_name: imp.buyer_name,
+              model: imp.model,
+              item: imp.item,
+              color: imp.color,
+              oldTotal,
+              newTotal,
+              changes,
+            });
+          } else {
+            sameCount++;
+            diffItems.push({
+              key: imp.key,
+              status: 'SAME',
+              buyer_name: imp.buyer_name,
+              model: imp.model,
+              item: imp.item,
+              color: imp.color,
+              oldTotal,
+              newTotal,
+              changes: [],
+            });
+          }
+        }
+      }
+
+      const statusOrder = { NEW: 0, CHANGED: 1, SAME: 2 };
+      diffItems.sort((a, b) => {
+        if (statusOrder[a.status] !== statusOrder[b.status]) {
+          return statusOrder[a.status] - statusOrder[b.status];
+        }
+        return a.key.localeCompare(b.key);
+      });
+
+      setImportPreview({
+        fileName: file.name,
+        detectedYear: detectedYears.join(', '),
+        monthCount: totalMonthCols,
+        totalQty,
+        rows: importedRows,
+        diffItems,
+        newCount,
+        changedCount,
+        sameCount,
+      });
+      void primaryYear;
+    } catch (err) {
+      setMsg({ type: 'err', text: `Lỗi đọc file Excel: ${err instanceof Error ? err.message : String(err)}` });
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const confirmImport = async () => {
+    if (!importPreview) return;
+    setSaving(true);
+    setMsg(null);
+    const years = importPreview.detectedYear.split(',').map((y) => y.trim()).filter(Boolean);
+    const allMonthKeys = years.flatMap((y) => MONTHS.map((m) => `${y}-${m}`));
+    const payload: ForecastRecord[] = [];
+    for (const r of importPreview.rows) {
+      for (const mk of allMonthKeys) {
+        const q = r.months[mk] || 0;
+        if (q > 0) {
+          payload.push({
+            buyer_name: r.buyer_name,
+            style_name: r.style_name,
+            est_unit_price: r.est_unit_price || 0,
+            month_key: mk,
+            forecast_qty: q,
+          });
+        }
+      }
+    }
+    const { error: err } =
+      payload.length > 0
+        ? await supabase
+            .from('style_forecasts')
+            .upsert(payload, { onConflict: 'buyer_name,style_name,month_key' })
+        : { error: null };
+    setSaving(false);
+
+    if (err) {
+      setMsg({ type: 'err', text: `Lỗi lưu dữ liệu import: ${err.message}` });
+      return;
+    }
+
+    await loadData(year);
+    setMsg({
+      type: 'ok',
+      text: `Đã lưu ${importPreview.rows.length} dòng FC từ "${importPreview.fileName}" (năm ${importPreview.detectedYear})!`,
+    });
+    setImportPreview(null);
+  };
+  const openAddModal = () => {
+    setNewBuyer('ON');
+    setNewModel('');
+    setNewItem('');
+    setNewColor('');
+    setShowAddModal(true);
+  };
+
+  const confirmAddRow = async () => {
+    const b = newBuyer.trim().toUpperCase();
+    const m = newModel.trim();
+    const it = newItem.trim();
+    const col = newColor.trim();
+    if (!b || !m) return;
+    const styleName = [m, it, col].filter(Boolean).join(' | ');
+    const k = `${b}||${styleName}`;
+    if (rows.some((r) => r.key === k)) {
+      setMsg({ type: 'err', text: `Dòng "${styleName}" của ${b} đã có sẵn trong bảng.` });
+      return;
+    }
+
+    const newRow: MatrixRow = {
+      key: k,
+      buyer_name: b,
+      style_name: styleName,
+      model: m,
+      item: it,
+      color: col,
+      est_unit_price: 0,
+      months: {},
+    };
+
+    setSaving(true);
+    const { error } = await supabase.from('style_forecasts').upsert(
+      {
+        buyer_name: b,
+        style_name: styleName,
+        est_unit_price: 0,
+        month_key: `${year}-01`,
+        forecast_qty: 0,
+      },
+      { onConflict: 'buyer_name,style_name,month_key' }
+    );
+    setSaving(false);
+
+    if (error) {
+      setMsg({ type: 'err', text: `Lỗi thêm dòng: ${error.message}` });
+      return;
+    }
+
+    setRows((prev) => sortRows([...prev, newRow]));
+    setShowAddModal(false);
+    setMsg({ type: 'ok', text: `Đã thêm và lưu dòng "${styleName}" (${b})!` });
+  };
+
+  const updateQty = (key: string, monthKey: string, val: string) => {
+    const cleaned = val.replace(/,/g, '').replace(/-/g, '').trim();
+    const num = Math.max(0, parseInt(cleaned || '0', 10) || 0);
+    setRows((prev) =>
+      prev.map((r) =>
+        r.key === key ? { ...r, months: { ...r.months, [monthKey]: num } } : r
+      )
+    );
+  };
+
+  const saveCellOnBlur = async (row: MatrixRow, monthKey: string) => {
+    const qty = row.months[monthKey] || 0;
+    setSaving(true);
+    const { error } = await supabase.from('style_forecasts').upsert(
+      {
+        buyer_name: row.buyer_name,
+        style_name: row.style_name,
+        est_unit_price: row.est_unit_price || 0,
+        month_key: monthKey,
+        forecast_qty: qty,
+      },
+      { onConflict: 'buyer_name,style_name,month_key' }
+    );
+    setSaving(false);
+    if (error) {
+      setMsg({ type: 'err', text: `Lỗi lưu ô ${monthKey}: ${error.message}` });
+    } else {
+      setMsg({ type: 'ok', text: `Đã lưu ${row.item || row.model} (${monthKey}): ${qty.toLocaleString('en-US')}` });
+    }
+  };
+
+  const filteredRows = useMemo(() => {
+    return rows.filter((r) => buyerFilter === 'ALL' || r.buyer_name === buyerFilter);
+  }, [rows, buyerFilter]);
+
+  const existingModels = useMemo(() => {
+    const set = new Set<string>();
+    rows.forEach((r) => {
+      if (r.model && r.model.trim()) set.add(r.model.trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [rows]);
+  const groupedSections = useMemo(() => {
+    const groups: Array<{
+      groupKey: string;
+      buyer: string;
+      modelLabel: string;
+      items: MatrixRow[];
+      subByMonth: Record<string, number>;
+      subTotal: number;
+    }> = [];
+    const map = new Map<string, typeof groups[number]>();
+
+    for (const r of filteredRows) {
+      const mLabel = getModelGroupKey(r.model);
+      const gk = `${r.buyer_name}||${mLabel}`;
+      let g = map.get(gk);
+      if (!g) {
+        const subByMonth: Record<string, number> = {};
+        for (const mk of monthKeys) subByMonth[mk] = 0;
+        g = { groupKey: gk, buyer: r.buyer_name, modelLabel: mLabel, items: [], subByMonth, subTotal: 0 };
+        map.set(gk, g);
+        groups.push(g);
+      }
+      g.items.push(r);
+      for (const mk of monthKeys) {
+        const q = r.months[mk] || 0;
+        g.subByMonth[mk] += q;
+        g.subTotal += q;
+      }
+    }
+    return groups;
+  }, [filteredRows, monthKeys]);
+
+  const totals = useMemo(() => {
+    const byMonth: Record<string, number> = {};
+    let grandQty = 0;
+    for (const mk of monthKeys) byMonth[mk] = 0;
+
+    for (const r of filteredRows) {
+      for (const mk of monthKeys) {
+        const q = r.months[mk] || 0;
+        byMonth[mk] += q;
+        grandQty += q;
+      }
+    }
+    return { byMonth, grandQty };
+  }, [filteredRows, monthKeys]);
+
+  const allVisibleKeys = useMemo(() => filteredRows.map((r) => r.key), [filteredRows]);
+  const allVisibleSelected =
+    allVisibleKeys.length > 0 && allVisibleKeys.every((k) => selectedKeys.has(k));
+
+  const toggleSelectAll = () => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        allVisibleKeys.forEach((k) => next.delete(k));
+      } else {
+        allVisibleKeys.forEach((k) => next.add(k));
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectRow = (key: string) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const openBulkEdit = () => {
+    setBulkBuyer('');
+    setBulkModel('');
+    setBulkItem('');
+    setBulkColor('');
+    setShowBulkEdit(true);
+  };
+
+  const applyBulkEdit = async () => {
+    if (selectedKeys.size === 0) return;
+    if (!bulkBuyer && !bulkModel.trim() && !bulkItem.trim() && !bulkColor.trim()) {
+      setShowBulkEdit(false);
+      return;
+    }
+
+    setSaving(true);
+    setMsg(null);
+    const selectedRows = rows.filter((r) => selectedKeys.has(r.key));
+    const updatedRows: MatrixRow[] = [];
+
+    for (const r of selectedRows) {
+      const b = bulkBuyer ? bulkBuyer.toUpperCase() : r.buyer_name;
+      const m = bulkModel.trim() ? bulkModel.trim() : r.model;
+      const it = bulkItem.trim() ? bulkItem.trim() : r.item;
+      const col = bulkColor.trim() ? bulkColor.trim() : r.color;
+      const styleName = [m, it, col].filter(Boolean).join(' | ');
+      const newKey = `${b}||${styleName}`;
+
+      if (newKey !== r.key) {
+        await supabase
+          .from('style_forecasts')
+          .delete()
+          .eq('buyer_name', r.buyer_name)
+          .eq('style_name', r.style_name)
+          .like('month_key', `${year}-%`);
+      }
+
+      updatedRows.push({
+        ...r,
+        buyer_name: b,
+        model: m,
+        item: it,
+        color: col,
+        style_name: styleName,
+        key: newKey,
+      });
+    }
+
+    const err = await upsertRowsToDb(updatedRows, monthKeys);
+    setSaving(false);
+
+    if (err) {
+      setMsg({ type: 'err', text: `Lỗi lưu Bulk Edit: ${err.message}` });
+      return;
+    }
+
+    const updatedByOldKey = new Map<string, MatrixRow>();
+    selectedRows.forEach((oldR, idx) => updatedByOldKey.set(oldR.key, updatedRows[idx]));
+
+    setRows((prev) =>
+      sortRows(prev.map((r) => updatedByOldKey.get(r.key) || r))
+    );
+    setSelectedKeys(new Set());
+    setShowBulkEdit(false);
+    setMsg({
+      type: 'ok',
+      text: `Đã cập nhật và lưu ${updatedRows.length} dòng!`,
+    });
+  };
+
+  const openDeleteModal = () => {
+    if (selectedKeys.size === 0) return;
+    setDeleteReason('');
+    setShowDeleteModal(true);
+  };
+
+  const confirmDeleteSelected = async () => {
+    const reason = deleteReason.trim();
+    if (!reason || selectedKeys.size === 0) return;
+
+    setSaving(true);
+    setMsg(null);
+    const toDelete = rows.filter((r) => selectedKeys.has(r.key));
+
+    for (const r of toDelete) {
+      const { error } = await supabase
+        .from('style_forecasts')
+        .delete()
+        .eq('buyer_name', r.buyer_name)
+        .eq('style_name', r.style_name)
+        .like('month_key', `${year}-%`);
+      if (error) {
+        setSaving(false);
+        setMsg({ type: 'err', text: `Lỗi xóa ${r.style_name}: ${error.message}` });
+        return;
+      }
+    }
+
+    setSaving(false);
+    setRows((prev) => prev.filter((r) => !selectedKeys.has(r.key)));
+    setSelectedKeys(new Set());
+    setShowDeleteModal(false);
+    setDeleteReason('');
+    setMsg({
+      type: 'ok',
+      text: `Đã xóa ${toDelete.length} dòng khỏi hệ thống. Lý do: "${reason}"`,
+    });
+  };
+
+  const handleExportForecast = () => {
+    if (selectedYears.length === 0) return;
+    const url = `/api/forecast/export?years=${encodeURIComponent(selectedYears.join(','))}&buyer=${encodeURIComponent(buyerFilter)}`;
+    window.open(url, '_blank');
+    setMsg({
+      type: 'ok',
+      text: `Đang tải file Excel theo template gốc: WSV_ORDER_FORECAST_${selectedYears.join('_')}.xlsx`,
+    });
+  };
+  return (
+    <div className="min-h-screen bg-slate-50 p-4 md:p-6">
+      <div className="max-w-[1700px] mx-auto space-y-4">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-xs text-slate-500">
+              <Link href="/" className="hover:underline">Shipping Portal</Link> &gt; Orders Forecast
+            </div>
+            <h1 className="text-2xl font-bold text-slate-900">WSV ORDER FORECAST {selectedYears.join(', ')}</h1>
+            <p className="text-xs text-slate-500">
+              Nhập trực tiếp vào ô sẽ tự động lưu. Các thao tác con đều có nút Lưu / Đóng riêng.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {saving && (
+              <span className="text-xs font-medium text-blue-600 animate-pulse mr-1">
+                Đang lưu...
+              </span>
+            )}
+            <select
+              value={buyerFilter}
+              onChange={(e) => setBuyerFilter(e.target.value)}
+              className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 bg-white"
+            >
+              <option value="ALL">All Buyers</option>
+              <option value="ON">ON</option>
+              <option value="ASP">ASP</option>
+            </select>
+            <div className="flex items-center gap-2 px-3 py-1.5 text-sm rounded-lg border border-slate-300 bg-white">
+              {AVAILABLE_YEARS.map((y) => (
+                <label key={y} className="flex items-center gap-1 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={selectedYears.includes(y)}
+                    onChange={() => toggleYear(y)}
+                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                  />
+                  <span className={selectedYears.includes(y) ? 'font-semibold text-slate-900' : 'text-slate-500'}>
+                    {y}
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={openBulkEdit}
+              disabled={selectedKeys.size === 0}
+              className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Bulk Edit{selectedKeys.size > 0 ? ` (${selectedKeys.size})` : ''}
+            </button>
+            {selectedKeys.size > 0 && (
+              <button
+                type="button"
+                onClick={openDeleteModal}
+                className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700"
+              >
+                Delete ({selectedKeys.size})
+              </button>
+            )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleImportFile}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+            >
+              Import Forecast
+            </button>
+            <button
+              type="button"
+              onClick={handleExportForecast}
+              className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700"
+            >
+              Export FC
+            </button>
+          </div>
+        </div>
+
+        {/* Summary KPI */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div className="text-xs text-slate-500">Total Models</div>
+            <div className="text-2xl font-bold text-slate-900 mt-1">{groupedSections.length}</div>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div className="text-xs text-slate-500">Total Items (SKU / Color)</div>
+            <div className="text-2xl font-bold text-slate-900 mt-1">{filteredRows.length}</div>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div className="text-xs text-slate-500">Grand Total FC ({selectedYears.join(', ')})</div>
+            <div className="text-2xl font-bold text-slate-900 mt-1">
+              {Math.round(totals.grandQty).toLocaleString('en-US')} PRS
+            </div>
+          </div>
+        </div>
+
+        {msg && (
+          <div
+            className={`px-4 py-2 rounded-lg text-sm ${
+              msg.type === 'ok'
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                : 'bg-red-50 text-red-700 border border-red-200'
+            }`}
+          >
+            {msg.text}
+          </div>
+        )}
+
+        {/* Add row bar (nhap tay truc tiep) */}
+        <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-sm flex flex-wrap items-center gap-2">
+          <select
+            value={newBuyer}
+            onChange={(e) => setNewBuyer(e.target.value)}
+            className="px-2.5 py-1.5 text-sm rounded-lg border border-slate-300 bg-white"
+          >
+            <option value="ON">ON</option>
+            <option value="ASP">ASP</option>
+          </select>
+          <input
+            type="text"
+            list="forecast-model-options"
+            placeholder="Chọn hoặc nhập MODEL mới..."
+            value={newModel}
+            onChange={(e) => setNewModel(e.target.value)}
+            className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 flex-1 min-w-[200px]"
+          />
+          <datalist id="forecast-model-options">
+            {existingModels.map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
+          <input
+            type="text"
+            placeholder="ITEM (vd: 3UG10016459)"
+            value={newItem}
+            onChange={(e) => setNewItem(e.target.value)}
+            className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 w-44"
+          />
+          <input
+            type="text"
+            placeholder="COLOR (vd: White | Black)"
+            value={newColor}
+            onChange={(e) => setNewColor(e.target.value)}
+            className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 w-48"
+          />
+          <button
+            type="button"
+            onClick={confirmAddRow}
+            disabled={!newModel.trim() || saving}
+            className="px-3 py-1.5 text-sm font-medium rounded-lg bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-40"
+          >
+            {saving ? 'Đang lưu...' : '+ Add Row'}
+          </button>
+        </div>
+        {/* Matrix Tables - tach rieng tung nam xep chong tren/duoi giong file Excel */}
+        {loading ? (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 text-center text-slate-400 text-sm">
+            Đang tải dữ liệu...
+          </div>
+        ) : (
+          selectedYears.map((yr) => {
+            const yrMonthKeys = MONTHS.map((m) => `${yr}-${m}`);
+            const yrRows = filteredRows.filter((r) =>
+              yrMonthKeys.some((mk) => (r.months[mk] || 0) > 0)
+            );
+
+            // Gom nhom theo Model cho rieng nam yr
+            const yrGroups: Array<{
+              groupKey: string;
+              buyer: string;
+              modelLabel: string;
+              items: MatrixRow[];
+              subByMonth: Record<string, number>;
+              subTotal: number;
+            }> = [];
+            const gMap = new Map<string, typeof yrGroups[number]>();
+
+            for (const r of yrRows) {
+              const mLabel = getModelGroupKey(r.model);
+              const gk = `${r.buyer_name}||${mLabel}`;
+              let g = gMap.get(gk);
+              if (!g) {
+                const subByMonth: Record<string, number> = {};
+                for (const mk of yrMonthKeys) subByMonth[mk] = 0;
+                g = { groupKey: gk, buyer: r.buyer_name, modelLabel: mLabel, items: [], subByMonth, subTotal: 0 };
+                gMap.set(gk, g);
+                yrGroups.push(g);
+              }
+              g.items.push(r);
+              for (const mk of yrMonthKeys) {
+                const q = r.months[mk] || 0;
+                g.subByMonth[mk] += q;
+                g.subTotal += q;
+              }
+            }
+
+            const yrByMonth: Record<string, number> = {};
+            let yrGrandQty = 0;
+            for (const mk of yrMonthKeys) yrByMonth[mk] = 0;
+            for (const r of yrRows) {
+              for (const mk of yrMonthKeys) {
+                const q = r.months[mk] || 0;
+                yrByMonth[mk] += q;
+                yrGrandQty += q;
+              }
+            }
+
+            return (
+              <div key={yr} className="space-y-1.5">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-base font-bold text-slate-900 tracking-wide">
+                    WSV ORDER FORECAST {yr}
+                  </h2>
+                  <span className="text-xs font-semibold text-slate-600">
+                    {yrRows.length} dòng — Tổng: {Math.round(yrGrandQty).toLocaleString('en-US')} PRS
+                  </span>
+                </div>
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-[#0B1F3A] text-white">
+                      <tr>
+                        <th className="py-2.5 px-2 text-center border-r border-slate-700 sticky left-0 bg-[#0B1F3A] z-20 w-10">
+                          <input
+                            type="checkbox"
+                            checked={yrRows.length > 0 && yrRows.every((r) => selectedKeys.has(r.key))}
+                            onChange={() => {
+                              const yrKeys = yrRows.map((r) => r.key);
+                              const allIn = yrKeys.length > 0 && yrKeys.every((k) => selectedKeys.has(k));
+                              setSelectedKeys((prev) => {
+                                const next = new Set(prev);
+                                if (allIn) yrKeys.forEach((k) => next.delete(k));
+                                else yrKeys.forEach((k) => next.add(k));
+                                return next;
+                              });
+                            }}
+                            className="rounded border-slate-400 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                            title={`Chọn tất cả năm ${yr}`}
+                          />
+                        </th>
+                        <th className="py-2.5 px-3 border-r border-slate-700 sticky left-[40px] bg-[#0B1F3A] z-10 w-16">BUYER</th>
+                        <th className="py-2.5 px-3 border-r border-slate-700 min-w-[180px] sticky left-[104px] bg-[#0B1F3A] z-10">MODEL</th>
+                        <th className="py-2.5 px-3 border-r border-slate-700 min-w-[125px]">ITEM</th>
+                        <th className="py-2.5 px-3 border-r border-slate-700 min-w-[150px]">COLOR</th>
+                        {yrMonthKeys.map((mk, mIdx) => (
+                          <th key={mk} className="py-2.5 px-1.5 text-right border-r border-slate-700 min-w-[70px]">
+                            {MONTH_LABELS[mIdx]}-{yr.slice(2)}
+                          </th>
+                        ))}
+                        <th className="py-2.5 px-3 text-right min-w-[85px]">TOTAL</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {yrGroups.length === 0 ? (
+                        <tr>
+                          <td colSpan={18} className="py-6 text-center text-slate-400">
+                            Chưa có dữ liệu FC cho năm {yr}.
+                          </td>
+                        </tr>
+                      ) : (
+                        yrGroups.map((group) => (
+                          <React.Fragment key={group.groupKey}>
+                            {group.items.map((r) => {
+                              const rowQty = yrMonthKeys.reduce((s, mk) => s + (r.months[mk] || 0), 0);
+                              const isChecked = selectedKeys.has(r.key);
+                              return (
+                                <tr
+                                  key={`${yr}-${r.key}`}
+                                  className={`border-b border-slate-200 hover:bg-blue-50/40 ${
+                                    isChecked ? 'bg-blue-50/70' : ''
+                                  }`}
+                                >
+                                  <td
+                                    className={`py-1.5 px-2 text-center border-r border-slate-200 sticky left-0 z-10 ${
+                                      isChecked ? 'bg-blue-50' : 'bg-white'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={() => toggleSelectRow(r.key)}
+                                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                    />
+                                  </td>
+                                  <td
+                                    className={`py-1.5 px-3 font-bold text-slate-800 border-r border-slate-200 sticky left-[40px] ${
+                                      isChecked ? 'bg-blue-50' : 'bg-white'
+                                    }`}
+                                  >
+                                    {r.buyer_name}
+                                  </td>
+                                  <td
+                                    className={`py-1.5 px-3 text-slate-800 border-r border-slate-200 sticky left-[104px] ${
+                                      isChecked ? 'bg-blue-50' : 'bg-white'
+                                    }`}
+                                  >
+                                    {r.model}
+                                  </td>
+                                  <td className="py-1.5 px-3 font-mono text-[11px] text-slate-700 border-r border-slate-200">
+                                    {r.item || '-'}
+                                  </td>
+                                  <td className="py-1.5 px-3 text-slate-700 border-r border-slate-200">
+                                    {r.color || '-'}
+                                  </td>
+                                  {yrMonthKeys.map((mk) => (
+                                    <td key={mk} className="py-1 px-1 text-right border-r border-slate-100">
+                                      <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        value={r.months[mk] ? r.months[mk].toLocaleString('en-US') : ''}
+                                        onChange={(e) => updateQty(r.key, mk, e.target.value)}
+                                        onBlur={() => saveCellOnBlur(r, mk)}
+                                        className="w-16 text-right px-1 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-blue-500 outline-none text-slate-800"
+                                        placeholder="-"
+                                      />
+                                    </td>
+                                  ))}
+                                  <td className="py-1.5 px-3 text-right font-semibold text-slate-900 bg-slate-50/60">
+                                    {fmtNum(rowQty)}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                            <tr className="bg-slate-200/80 font-bold text-slate-900 border-b border-slate-300">
+                              <td className="py-1.5 px-3 sticky left-0 bg-slate-200/80 border-r border-slate-300"></td>
+                              <td colSpan={4} className="py-1.5 px-3 border-r border-slate-300">
+                                Total {group.modelLabel}
+                              </td>
+                              {yrMonthKeys.map((mk) => (
+                                <td key={mk} className="py-1.5 px-2 text-right border-r border-slate-300/60">
+                                  {fmtNum(group.subByMonth[mk] || 0)}
+                                </td>
+                              ))}
+                              <td className="py-1.5 px-3 text-right">{fmtNum(group.subTotal)}</td>
+                            </tr>
+                          </React.Fragment>
+                        ))
+                      )}
+                    </tbody>
+                    {yrRows.length > 0 && (
+                      <tfoot className="bg-[#0B1F3A] font-bold text-white border-t-2 border-slate-900">
+                        <tr>
+                          <td colSpan={5} className="py-2.5 px-3 tracking-wide">GRAND TOTAL {yr}</td>
+                          {yrMonthKeys.map((mk) => (
+                            <td key={mk} className="py-2.5 px-2 text-right">
+                              {fmtNum(yrByMonth[mk] || 0)}
+                            </td>
+                          ))}
+                          <td className="py-2.5 px-3 text-right">{fmtNum(yrGrandQty)}</td>
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+      {/* Modal Add Row */}
+      {showAddModal && (
+        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 bg-slate-800 text-white flex items-center justify-between">
+              <h2 className="text-base font-bold">Thêm dòng Forecast mới</h2>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="text-slate-300 hover:text-white text-lg leading-none"
+              >
+                ×
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">BUYER</label>
+                <select
+                  value={newBuyer}
+                  onChange={(e) => setNewBuyer(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                >
+                  <option value="ON">ON</option>
+                  <option value="ASP">ASP</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  MODEL <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={newModel}
+                  onChange={(e) => setNewModel(e.target.value)}
+                  placeholder="vd: Cloudmonster 3 Hyper LS"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">ITEM</label>
+                <input
+                  type="text"
+                  value={newItem}
+                  onChange={(e) => setNewItem(e.target.value)}
+                  placeholder="vd: 3UG10016459"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">COLOR</label>
+                <input
+                  type="text"
+                  value={newColor}
+                  onChange={(e) => setNewColor(e.target.value)}
+                  placeholder="vd: White | Black"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
+            </div>
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="px-4 py-1.5 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                onClick={confirmAddRow}
+                disabled={!newModel.trim() || saving}
+                className="px-4 py-1.5 text-sm font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-40"
+              >
+                {saving ? 'Đang lưu...' : 'Lưu'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Import Preview (Doi chieu New / Changed / Same) */}
+      {importPreview && (
+        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 bg-emerald-700 text-white flex items-center justify-between shrink-0">
+              <div>
+                <h2 className="text-base font-bold">Xác nhận &amp; Đối chiếu Import Forecast</h2>
+                <p className="text-[11px] text-emerald-100">
+                  {importPreview.fileName} — Năm {importPreview.detectedYear} ({importPreview.monthCount} cột tháng) — Đối chiếu theo BUYER / MODEL / ITEM / COLOR
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImportPreview(null)}
+                className="text-emerald-100 hover:text-white text-lg leading-none"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3 overflow-y-auto flex-1 text-sm text-slate-700">
+              {/* Tom tat so luong */}
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-center">
+                <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-200">
+                  <div className="text-[11px] text-slate-500">Tổng dòng file</div>
+                  <div className="text-lg font-bold text-slate-900">{importPreview.rows.length}</div>
+                </div>
+                <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-200">
+                  <div className="text-[11px] text-slate-500">Tổng SL mới</div>
+                  <div className="text-lg font-bold text-slate-900">
+                    {Math.round(importPreview.totalQty).toLocaleString('en-US')}
+                  </div>
+                </div>
+                <div className="bg-emerald-50 rounded-lg p-2.5 border border-emerald-200">
+                  <div className="text-[11px] text-emerald-700 font-semibold">Mới (NEW)</div>
+                  <div className="text-lg font-bold text-emerald-700">{importPreview.newCount}</div>
+                </div>
+                <div className="bg-amber-50 rounded-lg p-2.5 border border-amber-200">
+                  <div className="text-[11px] text-amber-700 font-semibold">Thay đổi (CHANGED)</div>
+                  <div className="text-lg font-bold text-amber-700">{importPreview.changedCount}</div>
+                </div>
+                <div className="bg-slate-100 rounded-lg p-2.5 border border-slate-200">
+                  <div className="text-[11px] text-slate-600 font-semibold">Không đổi (SAME)</div>
+                  <div className="text-lg font-bold text-slate-700">{importPreview.sameCount}</div>
+                </div>
+              </div>
+
+              {/* Bang doi chieu chi tiet */}
+              <div className="border border-slate-200 rounded-lg overflow-x-auto max-h-[52vh] overflow-y-auto">
+                <table className="w-full text-xs text-left border-collapse">
+                  <thead className="bg-slate-800 text-white sticky top-0 z-10">
+                    <tr>
+                      <th className="py-2 px-2.5 w-24">Trạng thái</th>
+                      <th className="py-2 px-2.5 w-14">BUYER</th>
+                      <th className="py-2 px-2.5 min-w-[150px]">MODEL</th>
+                      <th className="py-2 px-2.5 min-w-[105px]">ITEM</th>
+                      <th className="py-2 px-2.5 min-w-[110px]">COLOR</th>
+                      <th className="py-2 px-2.5 text-right w-20">Tổng cũ</th>
+                      <th className="py-2 px-2.5 text-right w-20">Tổng mới</th>
+                      <th className="py-2 px-2.5 min-w-[200px]">Chi tiết thay đổi theo tháng</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {importPreview.diffItems.map((d) => {
+                      const rowBg =
+                        d.status === 'NEW'
+                          ? 'bg-emerald-50/70'
+                          : d.status === 'CHANGED'
+                          ? 'bg-amber-50/70'
+                          : 'bg-white text-slate-500';
+                      const badgeCls =
+                        d.status === 'NEW'
+                          ? 'bg-emerald-600 text-white'
+                          : d.status === 'CHANGED'
+                          ? 'bg-amber-500 text-white'
+                          : 'bg-slate-200 text-slate-700';
+                      return (
+                        <tr key={d.key} className={rowBg}>
+                          <td className="py-2 px-2.5">
+                            <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${badgeCls}`}>
+                              {d.status === 'NEW' ? 'MỚI' : d.status === 'CHANGED' ? 'THAY ĐỔI' : 'SAME'}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2.5 font-semibold">{d.buyer_name}</td>
+                          <td className="py-2 px-2.5">{d.model}</td>
+                          <td className="py-2 px-2.5 font-mono text-[11px]">{d.item || '-'}</td>
+                          <td className="py-2 px-2.5">{d.color || '-'}</td>
+                          <td className="py-2 px-2.5 text-right">{fmtNum(d.oldTotal)}</td>
+                          <td className="py-2 px-2.5 text-right font-semibold">{fmtNum(d.newTotal)}</td>
+                          <td className="py-2 px-2.5 text-[11px]">
+                            {d.status === 'SAME' ? (
+                              <span className="text-slate-400">Không thay đổi</span>
+                            ) : d.changes.length === 0 ? (
+                              <span className="text-emerald-700">Dòng mới (chưa có SL)</span>
+                            ) : (
+                              <div className="flex flex-wrap gap-1">
+                                {d.changes.map((ch) => (
+                                  <span
+                                    key={ch.monthKey}
+                                    className="px-1.5 py-0.5 rounded bg-white border border-slate-200 whitespace-nowrap"
+                                  >
+                                    <b>{ch.monthKey.slice(5)}/{ch.monthKey.slice(2, 4)}</b>:{' '}
+                                    {d.status === 'NEW'
+                                      ? ch.newQty.toLocaleString('en-US')
+                                      : `${ch.oldQty.toLocaleString('en-US')} → ${ch.newQty.toLocaleString('en-US')}`}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setImportPreview(null)}
+                className="px-4 py-1.5 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                onClick={confirmImport}
+                disabled={saving}
+                className="px-4 py-1.5 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {saving ? 'Đang lưu...' : 'Lưu'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Bulk Edit */}
+      {showBulkEdit && (
+        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 bg-[#0B1F3A] text-white flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold">Bulk Edit ({selectedKeys.size} dòng)</h2>
+                <p className="text-[11px] text-slate-300">
+                  Chỉ nhập những trường anh muốn thay đổi. Ô để trống sẽ giữ nguyên.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBulkEdit(false)}
+                className="text-slate-300 hover:text-white text-lg leading-none"
+              >
+                ×
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">BUYER</label>
+                <select
+                  value={bulkBuyer}
+                  onChange={(e) => setBulkBuyer(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                >
+                  <option value="">-- Giữ nguyên --</option>
+                  <option value="ON">ON</option>
+                  <option value="ASP">ASP</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">MODEL</label>
+                <input
+                  type="text"
+                  list="forecast-model-options"
+                  value={bulkModel}
+                  onChange={(e) => setBulkModel(e.target.value)}
+                  placeholder="Để trống nếu giữ nguyên"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">ITEM</label>
+                <input
+                  type="text"
+                  value={bulkItem}
+                  onChange={(e) => setBulkItem(e.target.value)}
+                  placeholder="Để trống nếu giữ nguyên"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">COLOR</label>
+                <input
+                  type="text"
+                  value={bulkColor}
+                  onChange={(e) => setBulkColor(e.target.value)}
+                  placeholder="Để trống nếu giữ nguyên"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </div>
+            </div>
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowBulkEdit(false)}
+                className="px-4 py-1.5 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                onClick={applyBulkEdit}
+                disabled={saving}
+                className="px-4 py-1.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {saving ? 'Đang lưu...' : `Lưu (${selectedKeys.size} dòng)`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Delete Reason */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 bg-rose-700 text-white flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold">Xác nhận xóa ({selectedKeys.size} dòng)</h2>
+                <p className="text-[11px] text-rose-100">
+                  Vui lòng nhập lý do xóa trước khi thực hiện.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="text-rose-100 hover:text-white text-lg leading-none"
+              >
+                ×
+              </button>
+            </div>
+            <div className="p-5 space-y-2 text-sm">
+              <label className="block text-xs font-semibold text-slate-700">
+                Comment / Lý do xóa <span className="text-rose-600">*</span>
+              </label>
+              <textarea
+                rows={3}
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder="Ví dụ: Khách hàng hủy đơn / Nhập trùng mã SKU..."
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 outline-none"
+              />
+            </div>
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="px-4 py-1.5 text-sm font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteSelected}
+                disabled={!deleteReason.trim() || saving}
+                className="px-4 py-1.5 text-sm font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {saving ? 'Đang xóa...' : 'Xác nhận xóa'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
