@@ -925,6 +925,41 @@ export default function LoadPlanPage() {
     return Object.values(columnFilters).filter((v) => Array.isArray(v) && v.length > 0).length;
   }, [columnFilters]);
 
+  // Tu dong nhay sang tab (Active / Archived) chua ket qua khi tim kiem / loc
+  useEffect(() => {
+    const q = searchText.trim().toLowerCase();
+    const hasPoList = Boolean(poFilterList && poFilterList.length > 0);
+    if (!q && !hasPoList) return;
+    if (filteredRows.length > 0) return;
+
+    const otherMode = viewMode === 'active' ? 'archived' : 'active';
+    const foundInOther = rows.some((r) => {
+      const isArch = Boolean((r as any).isArchived);
+      if (otherMode === 'active' && isArch) return false;
+      if (otherMode === 'archived' && !isArch) return false;
+
+      if (hasPoList && poFilterList) {
+        const rowValues = Object.values(r).map((v) => String(v ?? '').trim().toLowerCase());
+        const ok = poFilterList.some((p) => {
+          const tok = p.trim().toLowerCase();
+          return tok && rowValues.some((val) => val.includes(tok));
+        });
+        if (!ok) return false;
+      }
+
+      if (q) {
+        const match = Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(q));
+        if (!match) return false;
+      }
+
+      return true;
+    });
+
+    if (foundInOther) {
+      setViewMode(otherMode);
+    }
+  }, [searchText, poFilterList, filteredRows.length, viewMode, rows]);
+
   const handleSyncToShippingSummary = (targetRows: LoadPlanRow[]) => {
     let existingSummary: Array<{
       factoryPoNumber?: string | null;
