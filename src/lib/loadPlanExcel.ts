@@ -1318,7 +1318,24 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   const onStartRow = ws.rowCount + 1;
   let onTotalQty = 0;
 
-  for (const r of onRows) {
+  const toSortTime = (val: any): number => {
+    const d = toExcelDate(val);
+    if (d instanceof Date && !isNaN(d.getTime())) return d.getTime();
+    const t = new Date(String(val ?? '')).getTime();
+    return Number.isFinite(t) ? t : 0;
+  };
+
+  const sortedOnRows = [...onRows].sort((a: any, b: any) => {
+    const dateA = a.invoice_date || a.vessel_atd || a.vessel_etd || a.exit_factory_datetime || a.actual_ship_date || a.swed || '';
+    const dateB = b.invoice_date || b.vessel_atd || b.vessel_etd || b.exit_factory_datetime || b.actual_ship_date || b.swed || '';
+    const diff = toSortTime(dateA) - toSortTime(dateB);
+    if (diff !== 0) return diff;
+    const invCmp = String(a.invoice_number ?? '').localeCompare(String(b.invoice_number ?? ''));
+    if (invCmp !== 0) return invCmp;
+    return String(a.factory_po_number ?? '').localeCompare(String(b.factory_po_number ?? ''));
+  });
+
+  for (const r of sortedOnRows) {
     const rAny = r as unknown as Record<string, any>;
     const rawExitFty = String(
       r.exit_factory_datetime ||
