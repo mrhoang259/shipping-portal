@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+﻿import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -46,6 +46,7 @@ export interface ShippingRecord {
   final_destination_nxs: string | null;
   old_swed: string | null;
   remark: string | null;
+  order_receive_date?: string | null;
   updated_at?: string | null;
 }
 

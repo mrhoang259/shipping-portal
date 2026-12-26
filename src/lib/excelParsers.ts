@@ -260,6 +260,7 @@ export async function parseTotalBalance(file: File): Promise<Partial<ShippingRec
   ]);
   const cVendor = colIndex(['vendor name', 'vendor']);
   const cFinalDest = colIndex(['final destination_nxs', 'final destination']);
+  const cOrderReceiveDate = colIndex(['create date', 'created date', 'order receive date', 'order received date']);
   const cRemark = colIndex(['remark', 'notes']);
 
   const sizeLookup = new Map<string, string>();
@@ -350,6 +351,10 @@ export async function parseTotalBalance(file: File): Promise<Partial<ShippingRec
     if (cBuyer !== -1) rec.buyer_name = String(row[cBuyer] ?? '').trim() || null;
     if (cFinalDest !== -1) rec.final_destination_nxs = String(row[cFinalDest] ?? '').trim() || null;
     if (cRemark !== -1) rec.remark = String(row[cRemark] ?? '').trim() || null;
+    if (cOrderReceiveDate !== -1) {
+      const ordDate = toDateStr(row[cOrderReceiveDate]);
+      if (ordDate !== null) rec.order_receive_date = ordDate;
+    }
 
     results.push(rec);
   }
@@ -375,6 +380,7 @@ export function diffTotalBalance(
     { key: 'warehouse_code', label: 'Warehouse' },
     { key: 'shipment_method', label: 'Ship Method' },
     { key: 'quantity_prs', label: 'Quantity' },
+    { key: 'order_receive_date', label: 'Order receive date' },
     { key: 'crd', label: 'CRD' },
     { key: 'ship_window_end_date', label: 'SWED' },
     { key: 'unit_price_usd', label: 'Unit Price' },

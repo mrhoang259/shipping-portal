@@ -1,0 +1,708 @@
+﻿'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import ExcelJS from 'exceljs';
+import { supabase, calcTotalFob } from '@/lib/supabase';
+import { useLanguage } from '@/components/LanguageProvider';
+
+interface SummaryRow {
+  id?: string | number;
+  factory_po_number?: string;
+  customer_po_number?: string;
+  customer?: string;
+  buyer?: string;
+  invoice_number?: string;
+  invoice_date?: string;
+  actual_ship_date?: string;
+  ship_window_end_date?: string;
+  cargo_ready_date?: string;
+  order_receive_date?: string | null;
+  created_at?: string;
+  status?: string;
+  total_qty?: number;
+  qty?: number;
+  unit_price_usd?: number;
+  extra_cost_usd?: number;
+  total_fob_amount?: number;
+  [key: string]: any;
+}
+
+function getRowQty(r: SummaryRow): number {
+  const direct = Number(r.total_qty ?? r.total_pairs ?? r.order_qty ?? r.qty ?? r.pairs ?? 0);
+  if (direct > 0) return direct;
+  if (r.sizes_json && typeof r.sizes_json === 'object') {
+    const jsonSum = Object.values(r.sizes_json).reduce((acc: number, v: any) => acc + (Number(v) || 0), 0);
+    if (jsonSum > 0) return jsonSum;
+  }
+  if (r.sizes && typeof r.sizes === 'object') {
+    const jsonSum = Object.values(r.sizes).reduce((acc: number, v: any) => acc + (Number(v) || 0), 0);
+    if (jsonSum > 0) return jsonSum;
+  }
+  let sum = 0;
+  for (const k of Object.keys(r)) {
+    if (k.startsWith('size_') || k.startsWith('sz_')) {
+      sum += Number(r[k] || 0);
+    }
+  }
+  if (sum > 0) return sum;
+  const unitPrice = Number(r.unit_price_usd ?? 0);
+  if (unitPrice > 0) {
+    try {
+      const fob = Number(calcTotalFob(r as any));
+      if (!Number.isNaN(fob) && fob > 0) return Math.round(fob / unitPrice);
+    } catch {
+      // ignore
+    }
+    const directFob = Number(r.total_fob_amount ?? 0);
+    if (directFob > 0) return Math.round(directFob / unitPrice);
+  }
+  return 0;
+}
+
+function getRowRevenue(r: SummaryRow): number {
+  try {
+    const val = Number(calcTotalFob(r as any));
+    if (!Number.isNaN(val) && val > 0) return val;
+  } catch {
+    // fallback below
+  }
+  const direct = Number(r.total_fob_amount ?? 0);
+  if (direct > 0) return direct;
+  return getRowQty(r) * Number(r.unit_price_usd ?? 0);
+}
+
+function getCustomer(r: SummaryRow): string {
+  const raw = String(r.customer || r.buyer || '').trim().toUpperCase();
+  if (raw) {
+    if (raw.includes('ASP')) return 'ASP';
+    if (raw.includes('ON')) return 'ON';
+    return raw;
+  }
+  const fpo = String(r.factory_po_number || r.invoice_number || '').toUpperCase();
+  if (fpo.includes('ASP')) return 'ASP';
+  return 'ON';
+}
+
+function isCancelled(r: SummaryRow): boolean {
+  const st = String(r.status || '').toLowerCase();
+  return st.includes('cancel');
+}
+
+function isShipped(r: SummaryRow): boolean {
+  return String(r.old_swed || '').trim() === 'Shipped';
+}
+
+function parseDate(s?: string | null): Date | null {
+  if (!s) return null;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function getISOWeekInfo(date: Date): { key: string; year: number; week: number; start: Date; end: Date } {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  const monday = new Date(d);
+  monday.setUTCDate(d.getUTCDate() - 3);
+  const sunday = new Date(monday);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+  const key = `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+  return { key, year: d.getUTCFullYear(), week: weekNo, start: monday, end: sunday };
+}
+
+function fmtShortDate(d: Date): string {
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = d.getUTCFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+function fmtNumber(n: number): string {
+  return Math.round(n).toLocaleString('en-US');
+}
+
+function fmtUSD(n: number): string {
+  return '$' + Math.round(n).toLocaleString('en-US');
+}
+
+function getTodayYYYYMMDD(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}${m}${d}`;
+}
+
+export default function PaymentTrackingPage() {
+  const { locale } = useLanguage();
+  const isVi = locale === 'vi';
+  const [rows, setRows] = useState<SummaryRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [customerFilter, setCustomerFilter] = useState<string>('ALL');
+  const [yearFilter, setYearFilter] = useState<string>(String(new Date().getFullYear()));
+
+  const loadData = async () => {
+    setLoading(true);
+    setError(null);
+    const { data, error: err } = await supabase.from('shipping_summary').select('*');
+    if (err) {
+      setError(err.message);
+      setRows([]);
+    } else {
+      setRows((data as SummaryRow[]) || []);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const currentWeekInfo = useMemo(() => getISOWeekInfo(new Date()), []);
+
+  const customers = useMemo(() => {
+    const s = new Set<string>();
+    rows.forEach((r) => {
+      if (!isCancelled(r)) s.add(getCustomer(r));
+    });
+    return Array.from(s).sort();
+  }, [rows]);
+
+  const years = useMemo(() => {
+    const s = new Set<string>([String(new Date().getFullYear())]);
+    rows.forEach((r) => {
+      const sd = parseDate(r.actual_ship_date || r.invoice_date || r.ship_window_end_date);
+      if (sd) s.add(String(sd.getFullYear()));
+      const cd = parseDate(r.order_receive_date || r.created_at);
+      if (cd) s.add(String(cd.getFullYear()));
+    });
+    return Array.from(s).sort((a, b) => Number(b) - Number(a));
+  }, [rows]);
+
+  const activeRows = useMemo(() => {
+    return rows.filter((r) => {
+      if (isCancelled(r)) return false;
+      if (customerFilter !== 'ALL' && getCustomer(r) !== customerFilter) return false;
+      return true;
+    });
+  }, [rows, customerFilter]);
+
+  const report = useMemo(() => {
+    let onHandQty = 0;
+    let projectedRev = 0;
+    let shippedQtyYTD = 0;
+    let shippedRevYTD = 0;
+    let newThisWeekQty = 0;
+    let newThisWeekRev = 0;
+    let newThisWeekPOs = 0;
+
+    type WeekBucket = {
+      key: string;
+      label: string;
+      dateRange: string;
+      newQty: number;
+      newRev: number;
+      newPOs: Set<string>;
+      shippedQty: number;
+      shippedRev: number;
+      invoices: Set<string>;
+    };
+
+    const weekMap = new Map<string, WeekBucket>();
+    const ensureWeek = (info: ReturnType<typeof getISOWeekInfo>) => {
+      let b = weekMap.get(info.key);
+      if (!b) {
+        b = {
+          key: info.key,
+          label: `W${String(info.week).padStart(2, '0')} - ${info.year}`,
+          dateRange: `${fmtShortDate(info.start)} - ${fmtShortDate(info.end)}`,
+          newQty: 0,
+          newRev: 0,
+          newPOs: new Set(),
+          shippedQty: 0,
+          shippedRev: 0,
+          invoices: new Set(),
+        };
+        weekMap.set(info.key, b);
+      }
+      return b;
+    };
+
+    type CustBucket = {
+      customer: string;
+      totalQty: number;
+      projectedRev: number;
+      newWeekQty: number;
+      newWeekRev: number;
+      shippedQty: number;
+      shippedRev: number;
+    };
+    const custMap = new Map<string, CustBucket>();
+    const ensureCust = (c: string) => {
+      let cb = custMap.get(c);
+      if (!cb) {
+        cb = {
+          customer: c,
+          totalQty: 0,
+          projectedRev: 0,
+          newWeekQty: 0,
+          newWeekRev: 0,
+          shippedQty: 0,
+          shippedRev: 0,
+        };
+        custMap.set(c, cb);
+      }
+      return cb;
+    };
+
+    activeRows.forEach((r) => {
+      const qty = getRowQty(r);
+      const rev = getRowRevenue(r);
+      const cust = getCustomer(r);
+      const cb = ensureCust(cust);
+
+      onHandQty += qty;
+      projectedRev += rev;
+      cb.totalQty += qty;
+      cb.projectedRev += rev;
+
+      const createdDate = parseDate(r.order_receive_date || r.created_at);
+      if (createdDate) {
+        const cInfo = getISOWeekInfo(createdDate);
+        if (String(cInfo.year) === yearFilter) {
+          const wb = ensureWeek(cInfo);
+          wb.newQty += qty;
+          wb.newRev += rev;
+          if (r.factory_po_number) wb.newPOs.add(r.factory_po_number);
+        }
+        if (cInfo.key === currentWeekInfo.key) {
+          newThisWeekQty += qty;
+          newThisWeekRev += rev;
+          newThisWeekPOs += 1;
+          cb.newWeekQty += qty;
+          cb.newWeekRev += rev;
+        }
+      }
+
+      if (isShipped(r)) {
+        shippedQtyYTD += qty;
+        shippedRevYTD += rev;
+        cb.shippedQty += qty;
+        cb.shippedRev += rev;
+
+        const shipDate = parseDate(r.actual_ship_date || r.invoice_date || r.ship_window_end_date);
+        if (shipDate) {
+          const sInfo = getISOWeekInfo(shipDate);
+          if (String(sInfo.year) === yearFilter) {
+            const wb = ensureWeek(sInfo);
+            wb.shippedQty += qty;
+            wb.shippedRev += rev;
+            if (r.invoice_number) wb.invoices.add(String(r.invoice_number));
+          }
+        }
+      }
+    });
+
+    const sortedWeeks = Array.from(weekMap.values()).sort((a, b) => a.key.localeCompare(b.key));
+    let cumQty = 0;
+    let cumRev = 0;
+    const weeklyRows = sortedWeeks.map((w) => {
+      cumQty += w.shippedQty;
+      cumRev += w.shippedRev;
+      return {
+        ...w,
+        cumQty,
+        cumRev,
+        invoiceCount: w.invoices.size,
+        invoiceList: Array.from(w.invoices).slice(0, 3).join(', '),
+        poCount: w.newPOs.size,
+      };
+    });
+
+    const customerRows = Array.from(custMap.values())
+      .map((c) => ({
+        ...c,
+        remainingQty: Math.max(0, c.totalQty - c.shippedQty),
+        remainingRev: Math.max(0, c.projectedRev - c.shippedRev),
+        completionPct: c.totalQty > 0 ? (c.shippedQty / c.totalQty) * 100 : 0,
+      }))
+      .sort((a, b) => b.totalQty - a.totalQty);
+
+    const remainingQty = Math.max(0, onHandQty - shippedQtyYTD);
+    const completionPct = onHandQty > 0 ? (shippedQtyYTD / onHandQty) * 100 : 0;
+
+    return {
+      onHandQty,
+      projectedRev,
+      shippedQtyYTD,
+      shippedRevYTD,
+      remainingQty,
+      completionPct,
+      newThisWeekQty,
+      newThisWeekRev,
+      newThisWeekPOs,
+      weeklyRows,
+      customerRows,
+    };
+  }, [activeRows, yearFilter, currentWeekInfo.key]);
+
+  const handleExportExcel = async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws1 = wb.addWorksheet('Weekly Shipment & Revenue');
+    ws1.columns = [
+      { header: 'Week', key: 'label', width: 14 },
+      { header: 'Date Range', key: 'dateRange', width: 24 },
+      { header: 'New Orders (PRS)', key: 'newQty', width: 18 },
+      { header: 'Projected Rev (New) ($)', key: 'newRev', width: 22 },
+      { header: 'Weekly Shipped (PRS)', key: 'shippedQty', width: 20 },
+      { header: 'Weekly Revenue ($)', key: 'shippedRev', width: 20 },
+      { header: 'Cum. Shipped (PRS)', key: 'cumQty', width: 18 },
+      { header: 'Cum. Revenue ($)', key: 'cumRev', width: 18 },
+      { header: 'Invoices', key: 'invoiceCount', width: 12 },
+      { header: 'New POs', key: 'poCount', width: 12 },
+    ];
+    ws1.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    ws1.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+    report.weeklyRows.forEach((w) => ws1.addRow(w));
+
+    const ws2 = wb.addWorksheet('Customer Summary');
+    ws2.columns = [
+      { header: 'Customer', key: 'customer', width: 16 },
+      { header: 'Total On-Hand (PRS)', key: 'totalQty', width: 20 },
+      { header: 'Projected Rev ($)', key: 'projectedRev', width: 20 },
+      { header: 'New This Week (PRS)', key: 'newWeekQty', width: 20 },
+      { header: 'New Projected Rev ($)', key: 'newWeekRev', width: 22 },
+      { header: 'Shipped (PRS)', key: 'shippedQty', width: 16 },
+      { header: 'Actual Revenue ($)', key: 'shippedRev', width: 20 },
+      { header: 'Remaining (PRS)', key: 'remainingQty', width: 18 },
+      { header: 'Remaining Rev ($)', key: 'remainingRev', width: 20 },
+      { header: 'Completion %', key: 'completionPct', width: 15 },
+    ];
+    ws2.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    ws2.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+    report.customerRows.forEach((c) =>
+      ws2.addRow({ ...c, completionPct: Number(c.completionPct.toFixed(1)) })
+    );
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${getTodayYYYYMMDD()}_Payment_Revenue_Report.xlsx`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 p-6">
+      <div className="max-w-[1440px] mx-auto space-y-6">
+        {/* Header */}
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="text-xs text-slate-500 mb-1">
+              <Link href="/" className="hover:underline">
+                Shipping Portal
+              </Link>{' '}
+              &gt; <span className="text-slate-700 font-medium">{isVi ? 'Theo dõi Doanh thu & Thanh toán' : 'Payment & Revenue Tracking'}</span>
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              {isVi ? 'Theo dõi Doanh thu & Thanh toán' : 'Payment & Revenue Tracking'}
+            </h1>
+            <p className="text-sm text-slate-500 mt-0.5">
+              {isVi ? 'Theo dõi số lượng xuất hàng theo tuần, đơn mới nhận, doanh thu thực tế và tổng đơn đang có' : 'Track weekly shipments, new orders, total revenue, and current orders'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 mb-1">{isVi ? 'Khách hàng' : 'Customer'}</label>
+              <select
+                value={customerFilter}
+                onChange={(e) => setCustomerFilter(e.target.value)}
+                className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="ALL">{isVi ? 'Tất cả khách hàng' : 'All Customers'}</option>
+                {customers.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-slate-500 mb-1">{isVi ? 'Năm' : 'Year'}</label>
+              <select
+                value={yearFilter}
+                onChange={(e) => setYearFilter(e.target.value)}
+                className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {years.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              onClick={loadData}
+              className="h-9 px-3.5 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Refresh
+            </button>
+
+            <button
+              onClick={handleExportExcel}
+              disabled={loading || rows.length === 0}
+              className="h-9 px-4 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+            >
+              Export Excel
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+            Lỗi tải dữ liệu: {error}
+          </div>
+        )}
+
+        {/* 5 KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div className="text-xs font-medium text-slate-500">{isVi ? 'Tổng đơn đang có' : 'Total Orders'}</div>
+            <div className="text-2xl font-bold mt-1">{fmtNumber(report.onHandQty)} PRS</div>
+            <div className="text-xs text-slate-500 mt-1">
+              {isVi ? 'Đã xuất' : 'Shipped'}: {fmtNumber(report.shippedQtyYTD)} | {isVi ? 'Còn lại' : 'Remaining'}: {fmtNumber(report.remainingQty)}
+            </div>
+            <div className="w-full h-1.5 bg-slate-100 rounded-full mt-2.5 overflow-hidden">
+              <div
+                className="h-full bg-blue-600 rounded-full"
+                style={{ width: `${Math.min(100, report.completionPct)}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div className="text-xs font-medium text-slate-500">{isVi ? 'Tổng tiền dự kiến' : 'Expected Total Value'}</div>
+            <div className="text-2xl font-bold mt-1">{fmtUSD(report.projectedRev)}</div>
+            <div className="text-xs text-slate-500 mt-1">{isVi ? 'Tính theo tổng đơn hàng đang có' : 'Based on all current orders'}</div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-emerald-200 p-4 shadow-sm">
+            <div className="text-xs font-medium text-slate-500">{isVi ? 'Đơn mới nhận tuần này' : 'New Orders This Week'}</div>
+            <div className="text-2xl font-bold text-emerald-600 mt-1">
+              +{fmtNumber(report.newThisWeekQty)} PRS
+            </div>
+            <div className="text-xs text-slate-500 mt-1">
+              {report.newThisWeekPOs} {isVi ? 'PO mới thêm' : 'new POs added'} (W{String(currentWeekInfo.week).padStart(2, '0')})
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-emerald-200 p-4 shadow-sm">
+            <div className="text-xs font-medium text-slate-500">{isVi ? 'Tiền dự kiến (Đơn mới)' : 'Expected Value (New Orders)'}</div>
+            <div className="text-2xl font-bold text-emerald-600 mt-1">
+              +{fmtUSD(report.newThisWeekRev)}
+            </div>
+            <div className="text-xs text-slate-500 mt-1">{isVi ? 'Ước tính từ đơn mới nhận tuần này' : 'From new orders received this week'}</div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+            <div className="text-xs font-medium text-slate-500">{isVi ? 'Tổng đã xuất từ đầu năm' : 'Total Shipped'}</div>
+            <div className="text-2xl font-bold mt-1">{fmtNumber(report.shippedQtyYTD)} PRS</div>
+            <div className="text-xs text-slate-500 mt-1">
+              {isVi ? 'Tổng tiền đã xuất' : 'Total Shipped Value'}: <b>{fmtUSD(report.shippedRevYTD)}</b>
+            </div>
+            <span className="inline-block mt-2 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
+              {report.completionPct.toFixed(1)}% {isVi ? 'Hoàn thành' : 'Done'}
+            </span>
+          </div>
+        </div>
+
+        {/* Table 1: Weekly Shipment, New Orders & Revenue */}
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200">
+            <h2 className="text-base font-bold text-slate-900">
+              {isVi ? 'Xuất hàng, Đơn mới & Doanh thu theo tuần' : 'Weekly Shipments, New Orders & Revenue'}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {isVi ? `Chi tiết từng tuần: số lượng đơn mới nhận, số lượng đã xuất và doanh thu lũy kế (${yearFilter})` : `Weekly summary of new orders, shipped quantity, and total revenue (${yearFilter})`}
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-slate-800 text-white text-left text-xs">
+                  <th className="py-3 px-4 font-semibold">{isVi ? 'Tuần' : 'Week'}</th>
+                  <th className="py-3 px-4 font-semibold">{isVi ? 'Khoảng ngày' : 'Date Range'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Đơn mới (Đôi)' : 'New Orders (PRS)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tiền đơn mới ($)' : 'New Order Value ($)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Xuất trong tuần (Đôi)' : 'Shipped (PRS)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tiền trong tuần ($)' : 'Weekly Value ($)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Đã xuất lũy kế (Đôi)' : 'Shipped YTD (PRS)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Doanh thu lũy kế ($)' : 'Value YTD ($)'}</th>
+                  <th className="py-3 px-4 font-semibold">{isVi ? 'Số Inv / PO' : 'Invoices / POs'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {loading ? (
+                  <tr>
+                    <td colSpan={9} className="py-8 text-center text-slate-400">
+                      Đang tải dữ liệu...
+                    </td>
+                  </tr>
+                ) : report.weeklyRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-8 text-center text-slate-400">
+                      Chưa có dữ liệu xuất hàng hoặc đơn mới trong năm {yearFilter}.
+                    </td>
+                  </tr>
+                ) : (
+                  report.weeklyRows.map((w) => (
+                    <tr key={w.key} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-4 font-semibold text-slate-900 whitespace-nowrap">{w.label}</td>
+                      <td className="py-2.5 px-4 text-slate-600 whitespace-nowrap">{w.dateRange}</td>
+                      <td className="py-2.5 px-4 text-right font-medium text-emerald-700">
+                        {fmtNumber(w.newQty)}
+                      </td>
+                      <td className="py-2.5 px-4 text-right text-emerald-700">{fmtUSD(w.newRev)}</td>
+                      <td className="py-2.5 px-4 text-right font-medium">{fmtNumber(w.shippedQty)}</td>
+                      <td className="py-2.5 px-4 text-right font-medium">{fmtUSD(w.shippedRev)}</td>
+                      <td className="py-2.5 px-4 text-right font-semibold">{fmtNumber(w.cumQty)}</td>
+                      <td className="py-2.5 px-4 text-right font-semibold">{fmtUSD(w.cumRev)}</td>
+                      <td className="py-2.5 px-4 text-xs text-slate-500">
+                        {w.invoiceCount} Inv / {w.poCount} PO
+                        {w.invoiceList ? ` (${w.invoiceList})` : ''}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+              {report.weeklyRows.length > 0 && (
+                <tfoot>
+                  <tr className="bg-slate-100 font-bold text-slate-900 border-t border-slate-200">
+                    <td className="py-3 px-4" colSpan={2}>
+                      {isVi ? `Tổng cộng (${yearFilter})` : `Total (${yearFilter})`}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {fmtNumber(report.weeklyRows.reduce((s, w) => s + w.newQty, 0))}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {fmtUSD(report.weeklyRows.reduce((s, w) => s + w.newRev, 0))}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {fmtNumber(report.weeklyRows.reduce((s, w) => s + w.shippedQty, 0))}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {fmtUSD(report.weeklyRows.reduce((s, w) => s + w.shippedRev, 0))}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {fmtNumber(report.weeklyRows[report.weeklyRows.length - 1]?.cumQty || 0)}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      {fmtUSD(report.weeklyRows[report.weeklyRows.length - 1]?.cumRev || 0)}
+                    </td>
+                    <td className="py-3 px-4 text-xs">
+                      {report.weeklyRows.reduce((s, w) => s + w.invoiceCount, 0)} Inv /{' '}
+                      {report.weeklyRows.reduce((s, w) => s + w.poCount, 0)} PO
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+        </div>
+
+        {/* Table 2: Customer Order Bank & Revenue Summary */}
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200">
+            <h2 className="text-base font-bold text-slate-900">
+              {isVi ? 'Tổng hợp đơn hàng & Doanh thu theo khách hàng' : 'Summary by Customer'}
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {isVi ? 'Tóm tắt tổng đơn đang có, đơn mới tuần này, đã xuất và còn chưa xuất theo từng khách' : 'Overview of total orders, new orders this week, shipped, and remaining by customer'}
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-slate-800 text-white text-left text-xs">
+                  <th className="py-3 px-4 font-semibold">{isVi ? 'Khách hàng' : 'Customer'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tổng đơn (Đôi)' : 'Total Orders (PRS)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tổng tiền dự kiến ($)' : 'Expected Value ($)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Mới tuần này (Đôi)' : 'New This Week (PRS)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tiền mới tuần này ($)' : 'New Week Value ($)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Đã xuất (Đôi)' : 'Shipped (PRS)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tiền đã xuất ($)' : 'Shipped Value ($)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Chưa xuất (Đôi)' : 'Remaining (PRS)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tiền chưa xuất ($)' : 'Remaining Value ($)'}</th>
+                  <th className="py-3 px-4 font-semibold">{isVi ? 'Tiến độ %' : 'Progress %'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {report.customerRows.map((c) => (
+                  <tr key={c.customer} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-4 font-bold text-slate-900">{c.customer}</td>
+                    <td className="py-2.5 px-4 text-right">{fmtNumber(c.totalQty)}</td>
+                    <td className="py-2.5 px-4 text-right">{fmtUSD(c.projectedRev)}</td>
+                    <td className="py-2.5 px-4 text-right text-emerald-700">
+                      {fmtNumber(c.newWeekQty)}
+                    </td>
+                    <td className="py-2.5 px-4 text-right text-emerald-700">
+                      {fmtUSD(c.newWeekRev)}
+                    </td>
+                    <td className="py-2.5 px-4 text-right font-medium">{fmtNumber(c.shippedQty)}</td>
+                    <td className="py-2.5 px-4 text-right font-medium">{fmtUSD(c.shippedRev)}</td>
+                    <td className="py-2.5 px-4 text-right">{fmtNumber(c.remainingQty)}</td>
+                    <td className="py-2.5 px-4 text-right">{fmtUSD(c.remainingRev)}</td>
+                    <td className="py-2.5 px-4 min-w-[140px]">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-blue-600 rounded-full"
+                            style={{ width: `${Math.min(100, c.completionPct)}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-semibold text-slate-700 w-11 text-right">
+                          {c.completionPct.toFixed(1)}%
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="bg-slate-100 font-bold text-slate-900 border-t border-slate-200">
+                  <td className="py-3 px-4">{isVi ? 'TỔNG CỘNG' : 'TOTAL'}</td>
+                  <td className="py-3 px-4 text-right">{fmtNumber(report.onHandQty)}</td>
+                  <td className="py-3 px-4 text-right">{fmtUSD(report.projectedRev)}</td>
+                  <td className="py-3 px-4 text-right text-emerald-700">
+                    {fmtNumber(report.newThisWeekQty)}
+                  </td>
+                  <td className="py-3 px-4 text-right text-emerald-700">
+                    {fmtUSD(report.newThisWeekRev)}
+                  </td>
+                  <td className="py-3 px-4 text-right">{fmtNumber(report.shippedQtyYTD)}</td>
+                  <td className="py-3 px-4 text-right">{fmtUSD(report.shippedRevYTD)}</td>
+                  <td className="py-3 px-4 text-right">{fmtNumber(report.remainingQty)}</td>
+                  <td className="py-3 px-4 text-right">
+                    {fmtUSD(Math.max(0, report.projectedRev - report.shippedRevYTD))}
+                  </td>
+                  <td className="py-3 px-4 text-right">{report.completionPct.toFixed(1)}%</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

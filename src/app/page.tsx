@@ -50,6 +50,8 @@ const ALL_HEADERS: string[] = [
   'Vendor name', 'Buyer Name', 'Final destination_Nxs', 'Remark',
 ];
 
+ALL_HEADERS.push('Order receive date');
+const ORDER_RECEIVE_DATE_COL_IDX = ALL_HEADERS.length - 1;
 const SZ_START = 13;
 const SZ_END = 13 + SIZE_COLUMNS.length;
 const REMARK_COL_IDX = SZ_END + 20;
@@ -92,6 +94,7 @@ const COL_WIDTH_PX: Record<number, number> = {
   [SZ_END + 18]: 82,
   [SZ_END + 19]: 240,
   [REMARK_COL_IDX]: 180,
+  [ORDER_RECEIVE_DATE_COL_IDX]: 120,
 };
 
 function getColWidthPx(origIdx: number): number {
@@ -115,6 +118,7 @@ const EDITABLE_FIELD_MAP: Record<number, { field: keyof ShippingRecord; type: 't
   [SZ_END + 2]: { field: 'nw_kgs', type: 'number', label: 'N.W (kgs)' },
   [SZ_END + 3]: { field: 'gw_kgs', type: 'number', label: 'G.W (kgs)' },
   [SZ_END + 4]: { field: 'cbm', type: 'number', label: 'CBM' },
+  [ORDER_RECEIVE_DATE_COL_IDX]: { field: 'order_receive_date', type: 'date', label: 'Order receive date' },
   [SZ_END + 5]: { field: 'crd', type: 'date', label: 'Cargo ready date (CRD)' },
   [SZ_END + 6]: { field: 'ship_window_end_date', type: 'date', label: 'Ship Window End Date' },
   [SZ_END + 7]: { field: 'actual_ship_date', type: 'date', label: 'Actual Ship Date' },
@@ -159,6 +163,7 @@ function getCellText(r: ShippingRecord, colIdx: number): string {
     [SZ_END + 2]: r.nw_kgs !== null && r.nw_kgs !== undefined ? Number(r.nw_kgs).toFixed(2) : '',
     [SZ_END + 3]: r.gw_kgs !== null && r.gw_kgs !== undefined ? Number(r.gw_kgs).toFixed(2) : '',
     [SZ_END + 4]: r.cbm !== null && r.cbm !== undefined ? Number(r.cbm).toFixed(3) : '',
+    [ORDER_RECEIVE_DATE_COL_IDX]: formatDateDisplay(r.order_receive_date),
     [SZ_END + 5]: formatDateDisplay(r.crd),
     [SZ_END + 6]: formatDateDisplay(r.ship_window_end_date),
     [SZ_END + 7]: formatDateDisplay(r.actual_ship_date),
