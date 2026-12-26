@@ -1042,43 +1042,50 @@ export default function LoadPlanPage() {
 
       let updatedCount = 0;
       let matchedCount = 0;
-      const matchedKeys = new Set<string>();
       const detailMap = new Map<string, { status: 'updated' | 'same' | 'unmatched'; note: string }>();
 
-      setRows((prev) =>
-        prev.map((row: any) => {
-          const fpo = String(
-            row.factory_po_number ?? row.factory_po ?? row.fpo ?? row.wsv_po ?? ''
-          )
-            .trim()
-            .toUpperCase();
-          const pairs = toNum(
-            row.quantity_prs ?? row.qty_prs ?? row.quantity ?? row.pairs ?? row.qty ?? row.order_qty ?? row.total_qty ?? 0
-          );
-          const ctns = toNum(
-            row.ctns ?? row.cartons ?? row.ctn ?? row.total_ctns ?? row.qty_ctns ?? 0
-          );
-          const key = `${fpo}|${pairs}|${ctns}`;
+      // Quét trực tiếp trên toàn bộ rows (gồm cả Active và Archived) trước khi gọi setRows
+      const nextRows = rows.map((row: any) => {
+        const fpo = String(
+          row.factory_po_number ?? row.factory_po ?? row.fpo ?? row.wsv_po ?? ''
+        )
+          .trim()
+          .toUpperCase();
+        const pairs = toNum(
+          row.quantity_prs ?? row.qty_prs ?? row.quantity ?? row.pairs ?? row.qty ?? row.order_qty ?? row.total_qty ?? 0
+        );
+        const ctns = toNum(
+          row.ctns ?? row.cartons ?? row.ctn ?? row.total_ctns ?? row.qty_ctns ?? 0
+        );
+        const key = `${fpo}|${pairs}|${ctns}`;
+        const tabLabel = row.isArchived ? 'Archived' : 'Active';
 
-          const foundPP = ppMap.get(key);
-          if (foundPP) {
-            matchedKeys.add(key);
-            matchedCount++;
-            const oldPP = String(row.pp_number ?? '').trim();
-            if (oldPP !== foundPP) {
-              updatedCount++;
-              detailMap.set(key, {
-                status: 'updated',
-                note: oldPP ? `${oldPP} → ${foundPP}` : 'Đã điền mới PP#',
-              });
-            } else {
-              detailMap.set(key, { status: 'same', note: 'Trùng khớp (không đổi)' });
-            }
-            return recalcRow({ ...row, pp_number: foundPP });
+        const foundPP = ppMap.get(key);
+        if (foundPP) {
+          matchedCount++;
+          const oldPP = String(row.pp_number ?? '').trim();
+          if (oldPP !== foundPP) {
+            updatedCount++;
+            detailMap.set(key, {
+              status: 'updated',
+              note: oldPP
+                ? `[${tabLabel}] ${oldPP} → ${foundPP}`
+                : `[${tabLabel}] Đã điền mới PP#`,
+            });
+          } else {
+            detailMap.set(key, {
+              status: 'same',
+              note: `[${tabLabel}] Trùng khớp (không đổi)`,
+            });
           }
-          return row;
-        })
-      );
+          return recalcRow({ ...row, pp_number: foundPP });
+        }
+        return row;
+      });
+
+      if (updatedCount > 0) {
+        setRows(nextRows);
+      }
 
       const detailRows = validFileRows.map((x) => {
         const key = `${x.fpo}|${x.pairs}|${x.ctns}`;
@@ -1089,7 +1096,7 @@ export default function LoadPlanPage() {
           ctns: x.ctns,
           pp: x.pp,
           status: info?.status ?? 'unmatched',
-          note: info?.note ?? 'Không tìm thấy dòng khớp (FPO + PAIRS + CTNS)',
+          note: info?.note ?? 'Không tìm thấy dòng khớp (Active & Archived)',
         };
       });
 
@@ -2983,6 +2990,145 @@ const table = tableRef.current;
         }}
         isVi={true}
       />
+      {ppImportResult && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-800">
+                  Kết quả Import PP No.
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  File: {ppImportResult.fileName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPpImportResult(null)}
+                className="px-2.5 h-7 text-xs rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-100"
+              >
+                Đóng
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-3 px-5 py-3.5 border-b border-slate-100">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <div className="text-[11px] text-slate-500">Tổng dòng file</div>
+                <div className="text-lg font-semibold text-slate-800">{ppImportResult.total}</div>
+              </div>
+              <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2">
+                <div className="text-[11px] text-blue-600">Đã khớp</div>
+                <div className="text-lg font-semibold text-blue-700">{ppImportResult.matched}</div>
+              </div>
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
+                <div className="text-[11px] text-emerald-600">Cập nhật mới</div>
+                <div className="text-lg font-semibold text-emerald-700">{ppImportResult.updated}</div>
+              </div>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+                <div className="text-[11px] text-amber-600">Không khớp</div>
+                <div className="text-lg font-semibold text-amber-700">{ppImportResult.unmatched}</div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 px-5 py-2.5 border-b border-slate-100 bg-white">
+              <button
+                type="button"
+                onClick={() => setPpModalFilter('all')}
+                className={`px-3 h-7 text-xs rounded-md border ${
+                  ppModalFilter === 'all'
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                Tất cả ({ppImportResult.rows.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPpModalFilter('updated')}
+                className={`px-3 h-7 text-xs rounded-md border ${
+                  ppModalFilter === 'updated'
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                Đã cập nhật ({ppImportResult.updated})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPpModalFilter('unmatched')}
+                className={`px-3 h-7 text-xs rounded-md border ${
+                  ppModalFilter === 'unmatched'
+                    ? 'bg-amber-600 text-white border-amber-600'
+                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                Không khớp ({ppImportResult.unmatched})
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-auto px-5 py-2">
+              <table className="w-full text-xs border-collapse">
+                <thead className="sticky top-0 bg-slate-100 text-slate-600">
+                  <tr>
+                    <th className="text-left px-2.5 py-2 border-b border-slate-200">#</th>
+                    <th className="text-left px-2.5 py-2 border-b border-slate-200">WSV PO (FPO)</th>
+                    <th className="text-right px-2.5 py-2 border-b border-slate-200">PAIRS</th>
+                    <th className="text-right px-2.5 py-2 border-b border-slate-200">CTNS</th>
+                    <th className="text-left px-2.5 py-2 border-b border-slate-200">PACKING PLAN NO</th>
+                    <th className="text-left px-2.5 py-2 border-b border-slate-200">Trạng thái</th>
+                    <th className="text-left px-2.5 py-2 border-b border-slate-200">Ghi chú</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ppImportResult.rows
+                    .filter((r) => {
+                      if (ppModalFilter === 'updated') return r.status === 'updated';
+                      if (ppModalFilter === 'unmatched') return r.status === 'unmatched';
+                      return true;
+                    })
+                    .map((r, i) => (
+                      <tr key={`${r.fpo}-${r.pairs}-${r.ctns}-${i}`} className="border-b border-slate-100 hover:bg-slate-50">
+                        <td className="px-2.5 py-1.5 text-slate-400">{i + 1}</td>
+                        <td className="px-2.5 py-1.5 font-medium text-slate-800">{r.fpo}</td>
+                        <td className="px-2.5 py-1.5 text-right text-slate-700">{r.pairs}</td>
+                        <td className="px-2.5 py-1.5 text-right text-slate-700">{r.ctns}</td>
+                        <td className="px-2.5 py-1.5 font-mono text-slate-800">{r.pp}</td>
+                        <td className="px-2.5 py-1.5">
+                          {r.status === 'updated' && (
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px]">
+                              Đã cập nhật
+                            </span>
+                          )}
+                          {r.status === 'same' && (
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-[10px]">
+                              Trùng khớp
+                            </span>
+                          )}
+                          {r.status === 'unmatched' && (
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px]">
+                              Không khớp
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-2.5 py-1.5 text-slate-500">{r.note}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex justify-end px-5 py-3 border-t border-slate-200 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setPpImportResult(null)}
+                className="px-4 h-7 text-xs rounded-md bg-blue-600 text-white hover:bg-blue-700"
+              >
+                Xong
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
