@@ -107,6 +107,9 @@ export default function ForecastPage() {
   const [newItem, setNewItem] = useState('');
   const [newColor, setNewColor] = useState('');
 
+  const [activeTab, setActiveTab] = useState<'forecast' | 'price'>('forecast');
+  // Estimated Price input theo Model (vd: 'ON||Cloudmonster 3 Hyper LS' -> '32.5')
+  const [modelPriceInputs, setModelPriceInputs] = useState<Record<string, string>>({});
   // Import preview modal (co doi chieu New / Changed / Same theo key BUYER/MODEL/ITEM/COLOR)
   const [importPreview, setImportPreview] = useState<{
     fileName: string;
@@ -617,6 +620,64 @@ export default function ForecastPage() {
     }
   };
 
+  const updateUnitPriceLocal = (key: string, val: string) => {
+    const cleaned = val.replace(/[^0-9.]/g, '');
+    const num = Math.max(0, parseFloat(cleaned || '0') || 0);
+    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, est_unit_price: num } : r)));
+  };
+
+  const saveUnitPriceOnBlur = async (row: MatrixRow, targetYear?: string) => {
+    const price = Number(row.est_unit_price) || 0;
+    const keysToUpdate = targetYear ? MONTHS.map((m) => `${targetYear}-${m}`) : monthKeys;
+    setSaving(true);
+    const { error } = await supabase
+      .from('style_forecasts')
+      .update({ est_unit_price: price })
+      .eq('buyer_name', row.buyer_name)
+      .eq('style_name', row.style_name)
+      .in('month_key', keysToUpdate);
+    setSaving(false);
+    if (error) {
+      setMsg({ type: 'err', text: `Lỗi lưu giá ${row.model} - ${row.color}: ${error.message}` });
+    } else {
+      setMsg({
+        type: 'ok',
+        text: `Đã lưu Est. Price${targetYear ? ` (${targetYear})` : ''} ${row.model} | ${row.color || row.item}: $${price.toFixed(2)}`,
+      });
+    }
+  };
+
+  const applyModelPrice = async (groupKey: string, items: MatrixRow[], targetYear?: string) => {
+    const raw = modelPriceInputs[groupKey] || '';
+    const price = Math.max(0, parseFloat(raw.replace(/[^0-9.]/g, '') || '0') || 0);
+    if (price <= 0) return;
+    const keysToUpdate = targetYear ? MONTHS.map((m) => `${targetYear}-${m}`) : monthKeys;
+
+    setSaving(true);
+    setMsg(null);
+    for (const r of items) {
+      const { error } = await supabase
+        .from('style_forecasts')
+        .update({ est_unit_price: price })
+        .eq('buyer_name', r.buyer_name)
+        .eq('style_name', r.style_name)
+        .in('month_key', keysToUpdate);
+      if (error) {
+        setSaving(false);
+        setMsg({ type: 'err', text: `Lỗi áp giá cho ${r.style_name}: ${error.message}` });
+        return;
+      }
+    }
+    setSaving(false);
+
+    const itemKeys = new Set(items.map((i) => i.key));
+    setRows((prev) => prev.map((r) => (itemKeys.has(r.key) ? { ...r, est_unit_price: price } : r)));
+    setModelPriceInputs((prev) => ({ ...prev, [groupKey]: '' }));
+    setMsg({
+      type: 'ok',
+      text: `Đã áp dụng & lưu giá $${price.toFixed(2)}${targetYear ? ` (năm ${targetYear})` : ''} cho ${items.length} màu!`,
+    });
+  };
   const filteredRows = useMemo(() => {
     return rows.filter((r) => buyerFilter === 'ALL' || r.buyer_name === buyerFilter);
   }, [rows, buyerFilter]);
@@ -904,6 +965,33 @@ export default function ForecastPage() {
           </div>
         </div>
 
+        {/* Tabs: 2 sheet rieng biet tren cung 1 trang */}
+        <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('forecast')}
+            className={`px-5 py-2 text-sm font-bold rounded-lg transition-all cursor-pointer ${
+              activeTab === 'forecast'
+                ? 'bg-[#0B1F3A] text-white shadow-md ring-2 ring-[#0B1F3A]/20'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            Orders Forecast
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('price')}
+            className={`px-5 py-2 text-sm font-bold rounded-lg transition-all cursor-pointer ${
+              activeTab === 'price'
+                ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-600/20'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-emerald-50 hover:text-emerald-700'
+            }`}
+          >
+            Estimated Price
+          </button>
+        </div>
+        {activeTab === 'forecast' && (
+        <React.Fragment>
         {/* Summary KPI */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
@@ -1183,6 +1271,206 @@ export default function ForecastPage() {
             );
           })
         )}
+        </React.Fragment>
+        )}
+
+        {activeTab === 'price' && !loading && (
+          <div className="space-y-6 pt-1">
+            {selectedYears.map((yr) => {
+              const yrMonthKeys = MONTHS.map((m) => `${yr}-${m}`);
+              const yrRows = filteredRows.filter((r) =>
+                yrMonthKeys.some((mk) => (r.months[mk] || 0) > 0)
+              );
+
+              const yrGroups: Array<{
+                groupKey: string;
+                buyer: string;
+                modelLabel: string;
+                items: MatrixRow[];
+              }> = [];
+              const gMap = new Map<string, typeof yrGroups[number]>();
+
+              for (const r of yrRows) {
+                const mLabel = getModelGroupKey(r.model);
+                const gk = `${yr}||${r.buyer_name}||${mLabel}`;
+                let g = gMap.get(gk);
+                if (!g) {
+                  g = { groupKey: gk, buyer: r.buyer_name, modelLabel: mLabel, items: [] };
+                  gMap.set(gk, g);
+                  yrGroups.push(g);
+                }
+                g.items.push(r);
+              }
+
+              const yrTotalVal = yrGroups.reduce(
+                (sumG, g) =>
+                  sumG +
+                  g.items.reduce((sumR, r) => {
+                    const qty = yrMonthKeys.reduce((s, mk) => s + (r.months[mk] || 0), 0);
+                    return sumR + qty * (Number(r.est_unit_price) || 0);
+                  }, 0),
+                0
+              );
+
+              return (
+                <div key={`price-yr-${yr}`} className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900 tracking-wide">
+                        ESTIMATED UNIT PRICE &amp; VALUE {yr}
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Nhập giá chung ở dòng <b>Model</b> để áp nhanh cho cả nhóm năm {yr}, hoặc sửa riêng từng <b>Màu</b> (tự động lưu khi rời ô).
+                      </p>
+                    </div>
+                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-lg">
+                      Total Est. Value {yr}: $
+                      {yrTotalVal.toLocaleString('en-US', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
+                    </span>
+                  </div>
+
+                  <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead className="bg-[#0B1F3A] text-white">
+                        <tr>
+                          <th className="py-2.5 px-3 border-r border-slate-700 w-16">BUYER</th>
+                          <th className="py-2.5 px-3 border-r border-slate-700 min-w-[200px]">MODEL</th>
+                          <th className="py-2.5 px-3 border-r border-slate-700 min-w-[130px]">ITEM</th>
+                          <th className="py-2.5 px-3 border-r border-slate-700 min-w-[160px]">COLOR</th>
+                          <th className="py-2.5 px-3 text-right border-r border-slate-700 w-28">
+                            FC QTY ({yr})
+                          </th>
+                          <th className="py-2.5 px-3 text-right border-r border-slate-700 w-44">
+                            EST. PRICE (USD/PRS)
+                          </th>
+                          <th className="py-2.5 px-3 text-right w-36">EST. AMOUNT (USD)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {yrGroups.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="py-6 text-center text-slate-400">
+                              Chưa có dữ liệu FC năm {yr}.
+                            </td>
+                          </tr>
+                        ) : (
+                          yrGroups.map((group) => {
+                            const groupTotalQty = group.items.reduce(
+                              (s, r) => s + yrMonthKeys.reduce((ms, mk) => ms + (r.months[mk] || 0), 0),
+                              0
+                            );
+                            const groupTotalVal = group.items.reduce((s, r) => {
+                              const q = yrMonthKeys.reduce((ms, mk) => ms + (r.months[mk] || 0), 0);
+                              return s + q * (Number(r.est_unit_price) || 0);
+                            }, 0);
+
+                            return (
+                              <React.Fragment key={group.groupKey}>
+                                <tr className="bg-slate-100 border-b border-slate-300 font-bold text-slate-900">
+                                  <td className="py-1.5 px-3 border-r border-slate-200">{group.buyer}</td>
+                                  <td colSpan={3} className="py-1.5 px-3 border-r border-slate-200">
+                                    Model: {group.modelLabel}{' '}
+                                    <span className="font-normal text-slate-500">({group.items.length} màu)</span>
+                                  </td>
+                                  <td className="py-1.5 px-3 text-right border-r border-slate-200">
+                                    {fmtNum(groupTotalQty)}
+                                  </td>
+                                  <td className="py-1 px-2 border-r border-slate-200">
+                                    <div className="flex items-center justify-end gap-1">
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        placeholder="Giá cả model..."
+                                        value={modelPriceInputs[group.groupKey] || ''}
+                                        onChange={(e) =>
+                                          setModelPriceInputs((prev) => ({
+                                            ...prev,
+                                            [group.groupKey]: e.target.value,
+                                          }))
+                                        }
+                                        className="w-24 text-right px-2 py-1 text-xs font-normal rounded border border-slate-300 bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => applyModelPrice(group.groupKey, group.items, yr)}
+                                        disabled={!modelPriceInputs[group.groupKey] || saving}
+                                        className="px-2 py-1 text-[11px] font-semibold rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40"
+                                      >
+                                        Áp
+                                      </button>
+                                    </div>
+                                  </td>
+                                  <td className="py-1.5 px-3 text-right text-emerald-700">
+                                    $
+                                    {groupTotalVal.toLocaleString('en-US', {
+                                      minimumFractionDigits: 2,
+                                      maximumFractionDigits: 2,
+                                    })}
+                                  </td>
+                                </tr>
+
+                                {group.items.map((r) => {
+                                  const rowQty = yrMonthKeys.reduce((s, mk) => s + (r.months[mk] || 0), 0);
+                                  const price = Number(r.est_unit_price) || 0;
+                                  const rowVal = rowQty * price;
+                                  return (
+                                    <tr
+                                      key={`price-row-${yr}-${r.key}`}
+                                      className="border-b border-slate-200 hover:bg-blue-50/40"
+                                    >
+                                      <td className="py-1.5 px-3 text-slate-600 border-r border-slate-200">
+                                        {r.buyer_name}
+                                      </td>
+                                      <td className="py-1.5 px-3 text-slate-800 border-r border-slate-200">
+                                        {r.model}
+                                      </td>
+                                      <td className="py-1.5 px-3 font-mono text-[11px] text-slate-700 border-r border-slate-200">
+                                        {r.item || '-'}
+                                      </td>
+                                      <td className="py-1.5 px-3 text-slate-700 border-r border-slate-200">
+                                        {r.color || '-'}
+                                      </td>
+                                      <td className="py-1.5 px-3 text-right text-slate-800 border-r border-slate-200">
+                                        {fmtNum(rowQty)}
+                                      </td>
+                                      <td className="py-1 px-2 text-right border-r border-slate-200">
+                                        <input
+                                          type="text"
+                                          inputMode="decimal"
+                                          value={price > 0 ? String(price) : ''}
+                                          onChange={(e) => updateUnitPriceLocal(r.key, e.target.value)}
+                                          onBlur={() => saveUnitPriceOnBlur(r, yr)}
+                                          placeholder="0.00"
+                                          className="w-24 text-right px-2 py-0.5 rounded bg-transparent hover:bg-slate-100 focus:bg-white focus:ring-1 focus:ring-blue-500 outline-none text-slate-900 font-medium"
+                                        />
+                                      </td>
+                                      <td className="py-1.5 px-3 text-right font-semibold text-slate-900 bg-slate-50/60">
+                                        {rowVal > 0
+                                          ? `$${rowVal.toLocaleString('en-US', {
+                                              minimumFractionDigits: 2,
+                                              maximumFractionDigits: 2,
+                                            })}`
+                                          : '-'}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </React.Fragment>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
       </div>
       {/* Modal Add Row */}
       {showAddModal && (
