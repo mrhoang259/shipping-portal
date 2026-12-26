@@ -139,6 +139,7 @@ export default function PaymentTrackingPage() {
   const [selectedWeeks, setSelectedWeeks] = useState<string[] | null>(null);
   const [showWeekFilter, setShowWeekFilter] = useState(false);
   const [draftWeeks, setDraftWeeks] = useState<string[] | null>(null);
+  const [forecastRows, setForecastRows] = useState<Array<{ buyer_name?: string; style_name?: string; month_key?: string; forecast_qty?: number; est_unit_price?: number }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [customerFilter, setCustomerFilter] = useState<string>('ALL');
@@ -147,11 +148,15 @@ export default function PaymentTrackingPage() {
   const loadData = async () => {
     setLoading(true);
     setError(null);
-    const [ssRes, dnRes, dniRes] = await Promise.all([
+    const [ssRes, dnRes, dniRes, fcRes] = await Promise.all([
       supabase.from('shipping_summary').select('*'),
       supabase.from('delivery_notes').select('id, delivery_date'),
       supabase.from('delivery_note_items').select('*'),
+      supabase.from('style_forecasts').select('buyer_name, style_name, month_key, forecast_qty, est_unit_price'),
     ]);
+    if (!fcRes.error && fcRes.data) {
+      setForecastRows(fcRes.data);
+    }
     if (ssRes.error) {
       setError(ssRes.error.message);
       setRows([]);
@@ -193,6 +198,50 @@ export default function PaymentTrackingPage() {
     return Array.from(s).sort();
   }, [rows]);
 
+  // Bang tra gia du kien tu Forecast / Estimated Price (dung khi unit_price_usd = 0)
+  const estPriceMap = useMemo(() => {
+    const byExact = new Map<string, number>();
+    const byItem = new Map<string, number>();
+    const byModelColor = new Map<string, number>();
+    const byModel = new Map<string, { sum: number; cnt: number }>();
+
+    for (const f of forecastRows) {
+      const price = Number(f.est_unit_price || 0);
+      if (price <= 0) continue;
+      const s = String(f.style_name || '').trim();
+      const parts = s.split('|').map((x) => x.trim());
+      const model = (parts[0] || '').toLowerCase();
+      const item = (parts[1] || '').toLowerCase();
+      const color = (parts.slice(2).join(' | ') || '').toLowerCase();
+      const b = String(f.buyer_name || '').trim().toUpperCase();
+
+      byExact.set(`${b}||${s.toLowerCase()}`, price);
+      if (item && item !== 'all item' && item !== 'tba') byItem.set(`${b}||${item}`, price);
+      if (model && color) byModelColor.set(`${b}||${model}||${color}`, price);
+      if (model) {
+        const cur = byModel.get(`${b}||${model}`) || { sum: 0, cnt: 0 };
+        byModel.set(`${b}||${model}`, { sum: cur.sum + price, cnt: cur.cnt + 1 });
+      }
+    }
+
+    return (buyer: string, styleName?: string, item?: string, color?: string): number => {
+      const b = String(buyer || '').trim().toUpperCase();
+      const s = String(styleName || '').trim().toLowerCase();
+      const it = String(item || '').trim().toLowerCase();
+      const col = String(color || '').trim().toLowerCase();
+      if (s && byExact.has(`${b}||${s}`)) return byExact.get(`${b}||${s}`)!;
+      if (it && byItem.has(`${b}||${it}`)) return byItem.get(`${b}||${it}`)!;
+      const modelPart = s.split('|')[0]?.trim() || s;
+      if (modelPart && col && byModelColor.has(`${b}||${modelPart}||${col}`)) {
+        return byModelColor.get(`${b}||${modelPart}||${col}`)!;
+      }
+      if (modelPart && byModel.has(`${b}||${modelPart}`)) {
+        const m = byModel.get(`${b}||${modelPart}`)!;
+        return m.cnt > 0 ? m.sum / m.cnt : 0;
+      }
+      return 0;
+    };
+  }, [forecastRows]);
   const years = useMemo(() => {
     const s = new Set<string>([String(new Date().getFullYear())]);
     rows.forEach((r) => {
@@ -467,6 +516,100 @@ export default function PaymentTrackingPage() {
     }
     setShowWeekFilter(false);
   };
+  const forecastYearPlan = useMemo(() => {
+    const targetYr = String(yearFilter || '2027');
+    const MONTHS = ['01','02','03','04','05','06','07','08','09','10','11','12'];
+    const LABELS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+    const custFilter = String(customerFilter || 'ALL').toUpperCase();
+
+    const byMonth = MONTHS.map((m, idx) => ({
+      monthKey: `${targetYr}-${m}`,
+      label: `${LABELS[idx]}-${targetYr.slice(2)}`,
+      inHandQty: 0,
+      inHandRev: 0,
+      fcQty: 0,
+      fcRev: 0,
+      missingPriceQty: 0,
+      qty: 0,
+      estRev: 0,
+      estWeeklyQty: 0,
+      estWeeklyRev: 0,
+      source: 'FC' as 'IN_HAND' | 'FC',
+    }));
+    const mMap = new Map(byMonth.map((x) => [x.monthKey, x]));
+
+    // 1. Gom don hang chinh thuc (In-hand) theo ship_window_end_date
+    for (const r of rows) {
+      const cust = String(r.customer || r.buyer_name || '').trim().toUpperCase();
+      if (custFilter !== 'ALL' && cust !== custFilter) continue;
+
+      const rawDate = String(
+        (r as Record<string, unknown>).ship_window_end_date ||
+        (r as Record<string, unknown>).ship_window_end ||
+        (r as Record<string, unknown>).ex_factory_date ||
+        (r as Record<string, unknown>).crd ||
+        ''
+      ).trim();
+      const mk = rawDate.slice(0, 7); // YYYY-MM
+      if (!mk.startsWith(`${targetYr}-`)) continue;
+
+      const bucket = mMap.get(mk);
+      if (!bucket) continue;
+
+      const q = getRowQty(r);
+      if (q <= 0) continue;
+
+      let rev = getRowRevenue(r);
+      if (rev <= 0) {
+        const rec = r as Record<string, unknown>;
+        const fbPrice = estPriceMap(
+          cust,
+          String(rec.style_description || rec.style_name || rec.model || ''),
+          String(rec.buyer_item_number || rec.item || rec.sku || ''),
+          String(rec.color_description || rec.color || '')
+        );
+        if (fbPrice > 0) rev = q * fbPrice;
+        else bucket.missingPriceQty += q;
+      }
+      bucket.inHandQty += q;
+      bucket.inHandRev += rev;
+    }
+
+    // 2. Gom du lieu Forecast (chi dung cho thang chua co don In-hand)
+    for (const f of forecastRows) {
+      const mk = String(f.month_key || '');
+      if (!mk.startsWith(`${targetYr}-`)) continue;
+      const b = String(f.buyer_name || '').trim().toUpperCase();
+      if (custFilter !== 'ALL' && b !== custFilter) continue;
+      const bucket = mMap.get(mk);
+      if (!bucket) continue;
+      const q = Number(f.forecast_qty || 0);
+      const p = Number(f.est_unit_price || 0);
+      bucket.fcQty += q;
+      if (p > 0) bucket.fcRev += q * p;
+      else if (q > 0 && bucket.inHandQty === 0) bucket.missingPriceQty += q;
+    }
+
+    let totalQty = 0;
+    let totalRev = 0;
+    for (const b of byMonth) {
+      if (b.inHandQty > 0) {
+        b.source = 'IN_HAND';
+        b.qty = b.inHandQty;
+        b.estRev = b.inHandRev;
+      } else {
+        b.source = 'FC';
+        b.qty = b.fcQty;
+        b.estRev = b.fcRev;
+      }
+      b.estWeeklyQty = Math.round(b.qty / 4);
+      b.estWeeklyRev = b.estRev / 4;
+      totalQty += b.qty;
+      totalRev += b.estRev;
+    }
+
+    return { targetYr, rows: byMonth.filter((x) => x.qty > 0), totalQty, totalRev };
+  }, [rows, forecastRows, yearFilter, customerFilter, estPriceMap]);
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 p-6">
       <div className="max-w-[1440px] mx-auto space-y-6">
@@ -841,6 +984,91 @@ export default function PaymentTrackingPage() {
             </table>
           </div>
         </div>
+
+        {/* Du kien xuat & doanh thu theo Forecast (khi nam chua co don xuat thuc te) */}
+        {forecastYearPlan.rows.length > 0 && (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mt-6">
+            <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-emerald-50/50">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  {isVi
+                    ? `Dự kiến xuất hàng & Doanh thu (Forecast ${forecastYearPlan.targetYr})`
+                    : `Planned Shipments & Revenue (Forecast ${forecastYearPlan.targetYr})`}
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {isVi
+                    ? 'Tự động lấy số lượng từ Orders Forecast và đơn giá tạm tính từ Estimated Price'
+                    : 'Auto-pulled from Orders Forecast qty and Estimated Price unit prices'}
+                </p>
+              </div>
+              <div className="flex items-center gap-3 text-xs font-bold">
+                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800">
+                  Total FC: {Math.round(forecastYearPlan.totalQty).toLocaleString('en-US')} PRS
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">
+                  Est. Revenue: {fmtUSD(forecastYearPlan.totalRev)}
+                </span>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead className="bg-[#0B1F3A] text-white">
+                  <tr>
+                    <th className="py-2.5 px-4 font-semibold">Month</th>
+                    <th className="py-2.5 px-4 font-semibold">Source</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">Planned Qty (PRS)</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">Est. Weekly Qty (~4 wks)</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">Est. Monthly Revenue ($)</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">Est. Weekly Revenue ($)</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {forecastYearPlan.rows.map((m) => (
+                    <tr key={m.monthKey} className="hover:bg-slate-50">
+                      <td className="py-2.5 px-4 font-semibold text-slate-800">{m.label}</td>
+                      <td className="py-2.5 px-4">
+                        {m.source === 'IN_HAND' ? (
+                          <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[11px] font-semibold">
+                            In-hand
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                            Forecast
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-medium text-slate-900">
+                        {Math.round(m.qty).toLocaleString('en-US')}
+                      </td>
+                      <td className="py-2.5 px-4 text-right text-slate-600">
+                        ~{m.estWeeklyQty.toLocaleString('en-US')}
+                      </td>
+                      <td className="py-2.5 px-4 text-right font-semibold text-emerald-700">
+                        {fmtUSD(m.estRev)}
+                      </td>
+                      <td className="py-2.5 px-4 text-right text-emerald-600">
+                        ~{fmtUSD(m.estWeeklyRev)}
+                      </td>
+                      <td className="py-2.5 px-4 text-right">
+                        {m.missingPriceQty > 0 ? (
+                          <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-semibold">
+                            Thiếu giá ({Math.round(m.missingPriceQty).toLocaleString('en-US')} PRS)
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[11px] font-semibold">
+                            Đã đủ giá
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
       </div>
 
         {/* Table 2: Customer Order Bank & Revenue Summary */}
