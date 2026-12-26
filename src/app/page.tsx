@@ -2536,7 +2536,19 @@ export default function ShippingSummaryPage() {
             </div>
 
             <div className="p-4 overflow-y-auto space-y-2 flex-1">
-              {diffItems.map((item) => (
+              {[...diffItems]
+                .sort((a, b) => {
+                  const rank = (s: string) =>
+                    s === 'new' ? 0 : s === 'changed' ? 1 : s === 'same' ? 3 : 2;
+                  const rDiff = rank(a.status) - rank(b.status);
+                  if (rDiff !== 0) return rDiff;
+                  return String(a.factory_po_number ?? '').localeCompare(
+                    String(b.factory_po_number ?? ''),
+                    undefined,
+                    { numeric: true, sensitivity: 'base' }
+                  );
+                })
+                .map((item) => (
                 <div
                   key={item.factory_po_number}
                   className={`p-3 rounded-lg border text-sm ${
