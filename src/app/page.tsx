@@ -1662,13 +1662,19 @@ export default function ShippingSummaryPage() {
           ? (oldRemark ? `${oldRemark} | [SHIPPED] ${note}` : `[SHIPPED] ${note}`)
           : oldRemark;
 
+        const previewItem = shippedPreviewRows.find((p) => p.factory_po_number === fpo);
+        const syncedDate = String(previewItem?.actualShipDate || '').trim().split(/[T\s]/)[0] || null;
+        const updatePayload: Record<string, unknown> = {
+          old_swed: 'Shipped',
+          remark: newRemark || null,
+          updated_at: nowIso,
+        };
+        if (syncedDate) {
+          updatePayload.actual_ship_date = syncedDate;
+        }
         const { error } = await supabase
           .from('shipping_summary')
-          .update({
-            old_swed: 'Shipped',
-            remark: newRemark || null,
-            updated_at: nowIso,
-          })
+          .update(updatePayload)
           .eq('factory_po_number', fpo);
         if (error) throw error;
       }

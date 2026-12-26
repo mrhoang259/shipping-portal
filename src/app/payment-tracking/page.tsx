@@ -175,7 +175,7 @@ export default function PaymentTrackingPage() {
   const years = useMemo(() => {
     const s = new Set<string>([String(new Date().getFullYear())]);
     rows.forEach((r) => {
-      const sd = parseDate(r.actual_ship_date || r.invoice_date || r.ship_window_end_date);
+      const sd = parseDate(r.actual_ship_date || r.invoice_date);
       if (sd) s.add(String(sd.getFullYear()));
       const cd = parseDate(r.order_receive_date || r.created_at);
       if (cd) s.add(String(cd.getFullYear()));
@@ -294,7 +294,7 @@ export default function PaymentTrackingPage() {
         cb.shippedQty += qty;
         cb.shippedRev += rev;
 
-        const shipDate = parseDate(r.actual_ship_date || r.invoice_date || r.ship_window_end_date);
+        const shipDate = parseDate(r.actual_ship_date || r.invoice_date);
         if (shipDate) {
           const sInfo = getISOWeekInfo(shipDate);
           if (String(sInfo.year) === yearFilter) {
