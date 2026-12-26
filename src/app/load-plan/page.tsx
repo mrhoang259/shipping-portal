@@ -961,6 +961,22 @@ export default function LoadPlanPage() {
   }, [rows, poFilterList, searchText, columnFilters, viewMode, hiddenCols]);
 
   const ppFileInputRef = useRef<HTMLInputElement>(null);
+  const [ppImportResult, setPpImportResult] = useState<{
+    fileName: string;
+    total: number;
+    matched: number;
+    updated: number;
+    unmatched: number;
+    rows: Array<{
+      fpo: string;
+      pairs: number;
+      ctns: number;
+      pp: string;
+      status: 'updated' | 'same' | 'unmatched';
+      note: string;
+    }>;
+  } | null>(null);
+  const [ppModalFilter, setPpModalFilter] = useState<'all' | 'updated' | 'unmatched'>('all');
 
   const handleImportPPNo = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1025,20 +1041,38 @@ export default function LoadPlanPage() {
       }
 
       let updatedCount = 0;
+      let matchedCount = 0;
       const matchedKeys = new Set<string>();
+      const detailMap = new Map<string, { status: 'updated' | 'same' | 'unmatched'; note: string }>();
 
       setRows((prev) =>
         prev.map((row: any) => {
-          const fpo = String(row.factory_po_number ?? row.fpo ?? row.wsv_po ?? '').trim().toUpperCase();
-          const pairs = toNum(row.qty_prs ?? row.quantity ?? row.pairs ?? row.qty ?? 0);
-          const ctns = toNum(row.ctns ?? row.cartons ?? row.ctn ?? 0);
+          const fpo = String(
+            row.factory_po_number ?? row.factory_po ?? row.fpo ?? row.wsv_po ?? ''
+          )
+            .trim()
+            .toUpperCase();
+          const pairs = toNum(
+            row.quantity_prs ?? row.qty_prs ?? row.quantity ?? row.pairs ?? row.qty ?? row.order_qty ?? row.total_qty ?? 0
+          );
+          const ctns = toNum(
+            row.ctns ?? row.cartons ?? row.ctn ?? row.total_ctns ?? row.qty_ctns ?? 0
+          );
           const key = `${fpo}|${pairs}|${ctns}`;
 
           const foundPP = ppMap.get(key);
           if (foundPP) {
             matchedKeys.add(key);
-            if (String(row.pp_number ?? '').trim() !== foundPP) {
+            matchedCount++;
+            const oldPP = String(row.pp_number ?? '').trim();
+            if (oldPP !== foundPP) {
               updatedCount++;
+              detailMap.set(key, {
+                status: 'updated',
+                note: oldPP ? `${oldPP} → ${foundPP}` : 'Đã điền mới PP#',
+              });
+            } else {
+              detailMap.set(key, { status: 'same', note: 'Trùng khớp (không đổi)' });
             }
             return recalcRow({ ...row, pp_number: foundPP });
           }
@@ -1046,15 +1080,30 @@ export default function LoadPlanPage() {
         })
       );
 
-      const unmatchedCount = validFileRows.filter(
-        (x) => !matchedKeys.has(`${x.fpo}|${x.pairs}|${x.ctns}`)
-      ).length;
+      const detailRows = validFileRows.map((x) => {
+        const key = `${x.fpo}|${x.pairs}|${x.ctns}`;
+        const info = detailMap.get(key);
+        return {
+          fpo: x.fpo,
+          pairs: x.pairs,
+          ctns: x.ctns,
+          pp: x.pp,
+          status: info?.status ?? 'unmatched',
+          note: info?.note ?? 'Không tìm thấy dòng khớp (FPO + PAIRS + CTNS)',
+        };
+      });
 
-      alert(
-        isVi
-          ? `Import PP No. hoàn tất!\n- Tổng dòng hợp lệ trong file: ${validFileRows.length}\n- Đã khớp: ${matchedKeys.size}\n- Đã cập nhật mới/thay đổi: ${updatedCount}\n- Không tìm thấy dòng khớp trên Load Plan: ${unmatchedCount}`
-          : `Import PP No. completed!\n- Valid rows in file: ${validFileRows.length}\n- Matched: ${matchedKeys.size}\n- Updated: ${updatedCount}\n- Unmatched rows from file: ${unmatchedCount}`
-      );
+      const unmatchedCount = detailRows.filter((r) => r.status === 'unmatched').length;
+
+      setPpModalFilter('all');
+      setPpImportResult({
+        fileName: file.name,
+        total: validFileRows.length,
+        matched: matchedCount,
+        updated: updatedCount,
+        unmatched: unmatchedCount,
+        rows: detailRows,
+      });
     } catch (err) {
       console.error('Import PP No. error:', err);
       alert(isVi ? 'Lỗi khi đọc file Excel PP No.' : 'Error reading PP No. Excel file.');
@@ -1809,6 +1858,20 @@ const table = tableRef.current;
             className="px-3 h-7 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow-sm inline-flex items-center justify-center"
           >
             Import Final Load Plan (.xlsx)
+          </button>
+          <input
+            ref={ppFileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            className="hidden"
+            onChange={handleImportPPNo}
+          />
+          <button
+            type="button"
+            onClick={() => ppFileInputRef.current?.click()}
+            className="px-3 h-7 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm inline-flex items-center justify-center"
+          >
+            Import PP No.
           </button>
           </>
           )}
