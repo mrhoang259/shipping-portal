@@ -668,8 +668,8 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
         imported.push({
           fpo,
           po_number: po || (ssMatch ? getSSPo(ssMatch) : ''),
-          color: col || (ssMatch ? getSSColor(ssMatch) : ''),
-          buyer_item: bi || (ssMatch ? getSSBuyerItem(ssMatch) : ''),
+          color: (ssMatch ? getSSColor(ssMatch) : '') || col,
+          buyer_item: (() => { const _v = (ssMatch ? getSSBuyerItem(ssMatch) : '') || bi; if (_v) buyerItems.add(_v); return _v; })(),
           sizes,
           total_qty: total,
           ctns: ssMatch && getSSQty(ssMatch) > 0 && total < getSSQty(ssMatch) ? 0 : (ctnsByFpo.get(fpo.toLowerCase()) || 0),
@@ -965,18 +965,59 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     setSeal2(dn.seal_2 || '');
     setNote(dn.note || '');
     setMatchedInvoiceChoices([]);
-    setItems(
-      (dn.items || []).map((x) => ({
+    const mismatches: { fpo: string; field: string; ssVal: string; fileVal: string }[] = [];
+    const mappedItems = (dn.items || []).map((x) => {
+      const fpoKey = String(x.fpo || '').trim().toUpperCase();
+      const ssMatch = (ssRows || []).find(
+        (r: any) => String(r.factory_po_number || r.fpo || '').trim().toUpperCase() === fpoKey
+      );
+      const ssColor = ssMatch ? getSSColor(ssMatch) : '';
+      const ssBi = ssMatch ? getSSBuyerItem(ssMatch) : '';
+      if (ssColor && x.color && x.color.trim().toLowerCase() !== ssColor.trim().toLowerCase()) {
+        mismatches.push({
+          fpo: x.fpo,
+          field: 'Color',
+          ssVal: ssColor,
+          fileVal: x.color,
+        });
+      }
+      return {
         fpo: x.fpo,
         po_number: x.po_number || '',
-        color: x.color || '',
+        color: ssColor || x.color || '',
+        buyer_item: ssBi || undefined,
         sizes: x.sizes_json || {},
         total_qty: Number(x.total_qty) || 0,
         ctns: Number(x.ctns) || 0,
-      }))
+      };
+    });
+    const ssBuyerItems = Array.from(
+      new Set(mappedItems.map((it) => it.buyer_item).filter(Boolean))
     );
+    if (ssBuyerItems.length > 0) {
+      setBuyerItem(ssBuyerItems.join(', '));
+    }
+    setItems(mappedItems);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    showToast('success', `Đang mở phiếu ${dn.dn_number} để chỉnh sửa.`);
+    if (mismatches.length > 0) {
+      const lines = mismatches.map(
+        (m, i) =>
+          `${i + 1}. ${m.fpo} — Trường: ${m.field}\n` +
+          `   • Orders Summary : ${m.ssVal}\n` +
+          `   • File thực nhập : ${m.fileVal}`
+      );
+      alert(
+        `⚠️ CẢNH BÁO LỆCH THÔNG TIN ĐƠN HÀNG\n` +
+        `========================================\n` +
+        `Phát hiện ${mismatches.length} mục khác biệt giữa Orders Summary và File thực nhập:\n\n` +
+        lines.join('\n\n') +
+        `\n\n========================================\n` +
+        `Hệ thống đã tự động cập nhật thông tin theo Orders Summary (số lượng giữ nguyên theo file thực xuất).`
+      );
+      showToast('error', `Phát hiện ${mismatches.length} mục lệch so với Orders Summary — đã tự động đồng bộ!`);
+    } else {
+      showToast('success', `Đang mở phiếu ${dn.dn_number} để chỉnh sửa.`);
+    }
   };
 
   // Bấm nút Edit trên hàng DN cũ (có kiểm tra hỏi lưu nháp nếu đang có DN trên khung thao tác)
