@@ -2013,40 +2013,102 @@ export default function EquipmentReportPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50">
-              <div className="text-xs text-slate-500">{isVi ? 'Tổng số lô hàng' : 'Total Shipments'}</div>
-              <div className="text-2xl font-bold text-slate-900 mt-1">{kpi.total}</div>
-              <div className="text-[11px] text-slate-500 mt-1">AIR, LCL & FCL</div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            <div className="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2 bg-slate-50/60">
+              <div className="min-w-0">
+                <div className="text-[11px] text-slate-500 truncate">{isVi ? 'Tổng số lô hàng' : 'Total Shipments'}</div>
+                <div className="text-[10px] text-slate-400 truncate">{isVi ? 'AIR, LCL & FCL' : 'AIR, LCL & FCL'}</div>
+              </div>
+              <div className="text-xl font-bold text-slate-900 ml-2 shrink-0">{kpi.total}</div>
             </div>
-            <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50">
-              <div className="text-xs text-slate-500">{isVi ? 'Đã hoàn thành' : 'Completed'}</div>
-              <div className="text-2xl font-bold text-emerald-600 mt-1">{kpi.completed}</div>
-              <div className="text-[11px] text-slate-500 mt-1">{isVi ? 'Báo cáo trạng thái hoàn tất' : 'Status: Completed'}</div>
+            <div className="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2 bg-slate-50/60">
+              <div className="min-w-0">
+                <div className="text-[11px] text-slate-500 truncate">{isVi ? 'Đã hoàn thành' : 'Completed'}</div>
+                <div className="text-[10px] text-slate-400 truncate">{isVi ? 'Báo cáo hoàn tất' : 'Status: Completed'}</div>
+              </div>
+              <div className="text-xl font-bold text-emerald-600 ml-2 shrink-0">{kpi.completed}</div>
             </div>
-            <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50">
-              <div className="text-xs text-slate-500">{isVi ? 'Chưa hoàn thành' : 'Pending'}</div>
-              <div className="text-2xl font-bold text-amber-600 mt-1">{kpi.pending}</div>
-              <div className="text-[11px] text-slate-500 mt-1">{isVi ? `${kpi.draft} Nháp · ${kpi.notStarted} Chưa tạo` : `${kpi.draft} Draft · ${kpi.notStarted} Not Started`}</div>
+            <div className="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2 bg-slate-50/60">
+              <div className="min-w-0">
+                <div className="text-[11px] text-slate-500 truncate">{isVi ? 'Chưa hoàn thành' : 'Pending'}</div>
+                <div className="text-[10px] text-slate-400 truncate">{isVi ? `${kpi.draft} Nháp · ${kpi.notStarted} Chưa tạo` : `${kpi.draft} Draft · ${kpi.notStarted} Not Started`}</div>
+              </div>
+              <div className="text-xl font-bold text-amber-500 ml-2 shrink-0">{kpi.draft + kpi.notStarted}</div>
             </div>
-            <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/50">
-              <div className="text-xs text-slate-500">{isVi ? 'Nhắc nhở hạn xuất hàng' : 'Deadline Alerts'}</div>
-              <div className="text-2xl font-bold text-red-600 mt-1">{kpi.deadlines.length}</div>
-              <div className="text-[11px] text-slate-500 mt-1">{isVi ? 'Lô sắp xuất trong ≤ 3 ngày' : 'Exiting within ≤ 3 days'}</div>
+            <div className="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2 bg-slate-50/60">
+              <div className="min-w-0">
+                <div className="text-[11px] text-slate-500 truncate">{isVi ? 'Cảnh báo hạn EIR' : 'EIR Alerts'}</div>
+                <div className="text-[10px] text-slate-400 truncate">{isVi ? 'Quá hạn & sắp xuất ≤ 3 ngày' : 'Overdue & due ≤ 3 days'}</div>
+              </div>
+              <div className="text-xl font-bold text-red-600 ml-2 shrink-0">{kpi.deadlines.length}</div>
             </div>
           </div>
 
-          {kpi.deadlines.length > 0 && (
-            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 flex flex-wrap items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-              <span className="font-semibold">{isVi ? 'Hạn xuất hàng cần chú ý:' : 'Upcoming Deadlines:'}</span>
-              {kpi.deadlines.slice(0, 5).map((d) => (
-                <span key={d.invoice} className="px-2 py-0.5 rounded bg-white border border-amber-300 font-medium">
-                  {d.invoice} ({d.method} · {d.date} · {d.status})
-                </span>
-              ))}
-            </div>
-          )}
+          {kpi.deadlines.length > 0 && (() => {
+            const todayMs = new Date(new Date().toISOString().slice(0, 10)).getTime();
+            const withDays = kpi.deadlines.map((d) => {
+              const dMs = d.date ? new Date(String(d.date).slice(0, 10)).getTime() : NaN;
+              const diffDays = Number.isFinite(dMs) ? Math.floor((todayMs - dMs) / 86400000) : 0;
+              return { ...d, diffDays };
+            });
+            const overdueList = withDays.filter((d) => d.diffDays > 0).sort((a, b) => b.diffDays - a.diffDays);
+            const upcomingList = withDays.filter((d) => d.diffDays <= 0).sort((a, b) => b.diffDays - a.diffDays);
+            return (
+              <details className="group border border-slate-200 rounded-lg bg-slate-50/80 text-xs overflow-hidden">
+                <summary className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 cursor-pointer select-none hover:bg-slate-100/80 transition-colors list-none">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+                    <span className="font-semibold text-slate-800">{isVi ? 'Cảnh báo EIR:' : 'EIR Alerts:'}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-semibold">
+                      {isVi ? `${overdueList.length} Quá hạn` : `${overdueList.length} Overdue`}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
+                      {isVi ? `${upcomingList.length} Sắp đến hạn` : `${upcomingList.length} Upcoming`}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-medium text-blue-600">
+                    <span className="group-open:hidden">{isVi ? 'Xem chi tiết ▾' : 'Show details ▾'}</span>
+                    <span className="hidden group-open:inline">{isVi ? 'Thu gọn ▴' : 'Hide ▴'}</span>
+                  </span>
+                </summary>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 p-2.5 border-t border-slate-200 bg-white">
+                  <div className="bg-red-50/70 border border-red-200 rounded-lg p-2.5 text-red-900">
+                    <div className="font-semibold mb-1.5">
+                      {isVi ? `Quá hạn / Chưa làm EIR (${overdueList.length})` : `Overdue / Shipped without EIR (${overdueList.length})`}
+                    </div>
+                    {overdueList.length === 0 ? (
+                      <div className="text-red-700/70 italic">{isVi ? 'Không có đơn quá hạn.' : 'No overdue invoices.'}</div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1">
+                        {overdueList.map((d) => (
+                          <span key={d.invoice} className="px-2 py-0.5 rounded bg-white border border-red-300 font-medium text-[11px]">
+                            {d.invoice} · <strong className="text-red-700">{isVi ? `${d.diffDays}n` : `${d.diffDays}d`}</strong> · {d.method} · {d.status}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-2.5 text-amber-900">
+                    <div className="font-semibold mb-1.5">
+                      {isVi ? `Sắp đến hạn (${upcomingList.length})` : `Upcoming Deadlines (${upcomingList.length})`}
+                    </div>
+                    {upcomingList.length === 0 ? (
+                      <div className="text-amber-700/70 italic">{isVi ? 'Không có đơn sắp đến hạn.' : 'No upcoming deadlines.'}</div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1">
+                        {upcomingList.map((d) => (
+                          <span key={d.invoice} className="px-2 py-0.5 rounded bg-white border border-amber-300 font-medium text-[11px]">
+                            {d.invoice} · {d.date} · {d.method} · {d.status}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </details>
+            );
+          })()}
         </div>
 
         {/* All Reports List (NO THUMBNAILS) */}
