@@ -1412,7 +1412,15 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     const startR = ws.rowCount + 1;
     let totalQ = 0;
 
-    for (const item of items) {
+    const sortedItems = [...items].sort((a, b) => {
+      const diff = toSortTime(a.exFtDate) - toSortTime(b.exFtDate);
+      if (diff !== 0) return diff;
+      const invCmp = String(a.invNo ?? '').localeCompare(String(b.invNo ?? ''));
+      if (invCmp !== 0) return invCmp;
+      return String(a.fpo ?? '').localeCompare(String(b.fpo ?? ''));
+    });
+
+    for (const item of sortedItems) {
       totalQ += item.qty;
       const dRow = ws.addRow([
         toExcelDate(item.exFtDate),
