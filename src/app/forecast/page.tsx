@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import * as XLSX from 'xlsx';
 import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/components/AuthProvider';
 
 type ForecastRecord = {
   id?: string;
@@ -68,6 +69,11 @@ function sortRows(list: MatrixRow[]): MatrixRow[] {
 }
 
 export default function ForecastPage() {
+  const { loading: authLoading, isAdmin, hasPermission } = useAuth();
+  const canView = isAdmin || hasPermission('forecast', 'view');
+  const canCreate = isAdmin || hasPermission('forecast', 'create');
+  const canEdit = isAdmin || hasPermission('forecast', 'edit');
+  const canDelete = isAdmin || hasPermission('forecast', 'delete');
   const AVAILABLE_YEARS = ['2026', '2027', '2028'];
   const [selectedYears, setSelectedYears] = useState<string[]>(['2027']);
   const year = selectedYears[0] || '2027';
@@ -237,6 +243,7 @@ export default function ForecastPage() {
 
   // Doc file Excel ho tro nhieu bang/nam trong cung 1 sheet (vd: 2026 dung BRAND + COLOR | Exgo, 2027 dung BUYER + COLOR)
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!canCreate) { setMsg({ type: 'err', text: 'Bạn không có quyền import file Orders Forecast.' }); e.target.value = ''; return; }
     const file = e.target.files?.[0];
     if (!file) return;
     setMsg(null);
@@ -494,6 +501,7 @@ export default function ForecastPage() {
   };
 
   const confirmImport = async () => {
+    if (!canCreate) { setMsg({ type: 'err', text: 'Bạn không có quyền lưu dữ liệu import Orders Forecast.' }); return; }
     if (!importPreview) return;
     setSaving(true);
     setMsg(null);
@@ -600,6 +608,7 @@ export default function ForecastPage() {
   };
 
   const saveCellOnBlur = async (row: MatrixRow, monthKey: string) => {
+    if (!canEdit) return;
     const qty = row.months[monthKey] || 0;
     setSaving(true);
     const { error } = await supabase.from('style_forecasts').upsert(
@@ -627,6 +636,7 @@ export default function ForecastPage() {
   };
 
   const saveUnitPriceOnBlur = async (row: MatrixRow, targetYear?: string) => {
+    if (!canEdit) return;
     const price = Number(row.est_unit_price) || 0;
     const keysToUpdate = targetYear ? MONTHS.map((m) => `${targetYear}-${m}`) : monthKeys;
     setSaving(true);
@@ -832,12 +842,14 @@ export default function ForecastPage() {
   };
 
   const openDeleteModal = () => {
+    if (!canDelete) { setMsg({ type: 'err', text: 'Bạn không có quyền xóa dữ liệu Orders Forecast.' }); return; }
     if (selectedKeys.size === 0) return;
     setDeleteReason('');
     setShowDeleteModal(true);
   };
 
   const confirmDeleteSelected = async () => {
+    if (!canDelete) { setMsg({ type: 'err', text: 'Bạn không có quyền xóa dữ liệu Orders Forecast.' }); return; }
     const reason = deleteReason.trim();
     if (!reason || selectedKeys.size === 0) return;
 
@@ -1628,7 +1640,27 @@ export default function ForecastPage() {
                           : d.status === 'CHANGED'
                           ? 'bg-amber-500 text-white'
                           : 'bg-slate-200 text-slate-700';
-                      return (
+                      if (authLoading) {
+    return (
+      <div className="p-8 max-w-lg mx-auto text-center text-sm text-slate-500">
+        Đang kiểm tra quyền truy cập...
+      </div>
+    );
+  }
+
+  if (!canView) {
+    return (
+      <div className="p-8 max-w-lg mx-auto text-center space-y-3">
+        <h1 className="text-lg font-bold text-red-600">Không có quyền truy cập</h1>
+        <p className="text-sm text-slate-600">Bạn chưa được cấp quyền xem trang Orders Forecast. Vui lòng liên hệ Admin.</p>
+        <Link href="/" className="inline-block px-4 py-2 text-xs font-medium rounded-lg bg-slate-800 text-white hover:bg-slate-700">
+          ← Về trang chủ
+        </Link>
+      </div>
+    );
+  }
+
+  return (
                         <tr key={d.key} className={rowBg}>
                           <td className="py-2 px-2.5">
                             <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${badgeCls}`}>

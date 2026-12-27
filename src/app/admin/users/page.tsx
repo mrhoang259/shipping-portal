@@ -42,6 +42,7 @@ export default function AdminUsersPage() {
   const [savingEirDays, setSavingEirDays] = useState(false);
 
   const canManage = isAdmin || hasPermission('admin_users', 'view');
+  const canConfigEirLockDays = isAdmin || hasPermission('admin_users', 'config_eir_lock_days');
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -83,6 +84,7 @@ export default function AdminUsersPage() {
   }, [authLoading, canManage, fetchData]);
 
   const handleSaveEirLockDays = async () => {
+    if (!canConfigEirLockDays) { setMessage({ type: 'err', text: 'Bạn không có quyền cấu hình số ngày khóa EIR.' }); return; }
     const parsed = Number(eirLockDaysInput);
     if (!Number.isFinite(parsed) || parsed < 1 || !Number.isInteger(parsed)) {
       setMessage({ type: 'err', text: 'Số ngày khóa EIR phải là số nguyên dương (tối thiểu 1 ngày).' });
@@ -873,6 +875,7 @@ export default function AdminUsersPage() {
               min={1}
               step={1}
               value={eirLockDaysInput}
+              disabled={!canConfigEirLockDays}
               onChange={(e) => setEirLockDaysInput(e.target.value)}
               className="w-20 px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg text-center"
             />
@@ -880,7 +883,7 @@ export default function AdminUsersPage() {
             <button
               type="button"
               onClick={handleSaveEirLockDays}
-              disabled={savingEirDays}
+              disabled={savingEirDays || !canConfigEirLockDays}
               className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {savingEirDays ? 'Đang lưu...' : 'Lưu'}

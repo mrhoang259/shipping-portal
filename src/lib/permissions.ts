@@ -22,7 +22,8 @@
   | 'import_asp'
   | 'export_asp_tracking'
   | 'sync_eir_truck_seal'
-  | 'manage_eir_signoff';
+  | 'manage_eir_signoff'
+  | 'config_eir_lock_days';
 
 export type ModuleKey =
   | 'dashboard'
@@ -36,6 +37,7 @@ export type ModuleKey =
   | 'delivery_note'
   | 'seal_verification'
   | 'payment_tracking'
+  | 'forecast'
   | 'admin_users'
   | 'audit_logs';
 
@@ -245,9 +247,21 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
     ],
   },
   {
+    key: 'forecast',
+    label: 'Orders Forecast (Dự báo đơn hàng)',
+    actions: ['view', 'create', 'edit', 'delete', 'export'],
+    actionItems: [
+      { key: 'view', label: 'Xem danh sách & lọc Orders Forecast' },
+      { key: 'create', label: 'Tạo / Import file Forecast' },
+      { key: 'edit', label: 'Chỉnh sửa dữ liệu Forecast' },
+      { key: 'delete', label: 'Xóa dòng / bản ghi Forecast' },
+      { key: 'export', label: 'Xuất file Excel / báo cáo' },
+    ],
+  },
+  {
     key: 'admin_users',
     label: '8. Quản lý User & Phân quyền',
-    actions: ['view', 'create', 'edit', 'lock', 'delete', 'manage_eir_signoff'],
+    actions: ['view', 'create', 'edit', 'lock', 'delete', 'manage_eir_signoff', 'config_eir_lock_days'],
     actionItems: [
       { key: 'view', label: 'Xem danh sách User & Phòng ban' },
       { key: 'create', label: 'Tạo tài khoản mới' },
@@ -255,6 +269,7 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       { key: 'lock', label: 'Khóa / Mở khóa (Disable/Enable)' },
       { key: 'delete', label: 'Xóa tài khoản' },
       { key: 'manage_eir_signoff', label: 'Quản lý danh sách ký xác nhận EIR (Sign-off Presets)' },
+      { key: 'config_eir_lock_days', label: 'Cấu hình số ngày khóa EIR' },
     ],
   },
   {
@@ -293,4 +308,5 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   export_asp_tracking: 'Xuất Tango Balance Order',
   sync_eir_truck_seal: 'Đồng bộ Cont/Truck & Seal (EIR)',
   manage_eir_signoff: 'Quản lý ký xác nhận EIR',
+  config_eir_lock_days: 'Cấu hình số ngày khóa EIR',
 };
