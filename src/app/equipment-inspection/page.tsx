@@ -1942,17 +1942,18 @@ export default function EquipmentReportPage() {
                           >
                             {imgUrl ? (
                               <>
-                                <img src={imgUrl} alt={`${g.label} ${slotIdx + 1}`} className="w-full h-24 object-cover rounded" />
+                                <img src={imgUrl} alt={`${g.label} ${slotIdx + 1}`} className="w-full aspect-[3/4] object-contain bg-slate-50 rounded" />
                                 <button
                                   type="button"
-                                  onClick={() =>
+                                  onClick={() => {
+                                    setIsDirty(true);
                                     setEditingReport((prev) => {
                                       if (!prev) return prev;
                                       const next = [...(prev.photos?.[g.id] || ['', ''])] as [string, string];
                                       next[slotIdx] = '';
                                       return { ...prev, photos: { ...prev.photos, [g.id]: next } };
-                                    })
-                                  }
+                                    });
+                                  }}
                                   className="absolute top-1 right-1 bg-red-600 text-white rounded-full p-0.5"
                                 >
                                   <X className="w-3 h-3" />
