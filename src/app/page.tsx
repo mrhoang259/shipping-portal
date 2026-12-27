@@ -757,8 +757,9 @@ export default function ShippingSummaryPage() {
   );
 
   const handleStartEdit = useCallback((fpo: string, colIdx: number) => {
+    if (!hasPermission('orders_summary', 'edit')) return;
     setEditingCell({ fpo, colIdx });
-  }, []);
+  }, [hasPermission]);
 
   const handleCancelEdit = useCallback(() => {
     setEditingCell(null);
@@ -888,6 +889,7 @@ export default function ShippingSummaryPage() {
 
   const requestFieldEdit = useCallback(
     (r: ShippingRecord, origIdx: number, rawInputVal: string) => {
+      if (!hasPermission('orders_summary', 'edit')) return;
       const meta = EDITABLE_FIELD_MAP[origIdx];
       if (!meta) return;
 
@@ -1796,7 +1798,7 @@ export default function ShippingSummaryPage() {
           <div>
             <h1 className="text-xl font-bold text-slate-900">{isVi ? 'Tổng hợp đơn hàng WSV' : 'WSV Shipping Portal'}</h1>
             <p className="text-xs text-slate-500">
-              <b>{filtered.length}/{tabRecords.length}</b> {isVi ? 'dòng' : 'rows'} · {isVi ? 'Nhấp đúp ô để sửa' : 'Double-click a cell to edit'} · <b>Shift+Click</b> {isVi ? 'để chọn nhiều dòng' : 'to select range'}
+              <b>{filtered.length}/{tabRecords.length}</b> {isVi ? 'dòng' : 'rows'} · {hasPermission('orders_summary', 'edit') && <>{isVi ? 'Nhấp đúp ô để sửa' : 'Double-click a cell to edit'} · </>}<b>Shift+Click</b> {isVi ? 'để chọn nhiều dòng' : 'to select range'}
             </p>
           </div>
 
@@ -1951,37 +1953,41 @@ export default function ShippingSummaryPage() {
             </button>
           </div>
 
-          {checkedPOs.size > 0 && (
+          {checkedPOs.size > 0 && (hasPermission('orders_summary', 'move_status') || hasPermission('orders_summary', 'bulk_edit') || hasPermission('orders_summary', 'delete')) && (
             <div className="flex flex-wrap items-center gap-2">
-              {activeTab === 'summary' ? (
+              {hasPermission('orders_summary', 'move_status') && (
+                activeTab === 'summary' ? (
+                  <button
+                    disabled={processingPOs}
+                    onClick={() => moveSelectedPOs('shipped')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    <ArrowRightCircle className="w-4 h-4" />
+                    To shipped ({checkedPOs.size})
+                  </button>
+                ) : (
+                  <button
+                    disabled={processingPOs}
+                    onClick={() => moveSelectedPOs('summary')}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    Restore ({checkedPOs.size})
+                  </button>
+                )
+              )}
+
+              {hasPermission('orders_summary', 'bulk_edit') && (
                 <button
                   disabled={processingPOs}
-                  onClick={() => moveSelectedPOs('shipped')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
+                  onClick={() => setBulkEditOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
                 >
-                  <ArrowRightCircle className="w-4 h-4" />
-                  To shipped ({checkedPOs.size})
-                </button>
-              ) : (
-                <button
-                  disabled={processingPOs}
-                  onClick={() => moveSelectedPOs('summary')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-amber-600 hover:bg-amber-700 disabled:opacity-50"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  Restore ({checkedPOs.size})
+                  Bulk Edit ({checkedPOs.size})
                 </button>
               )}
 
-              <button
-                disabled={processingPOs}
-                onClick={() => setBulkEditOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
-              >
-                Bulk Edit ({checkedPOs.size})
-              </button>
-
-              {activeTab !== 'cancelled' && (
+              {hasPermission('orders_summary', 'move_status') && activeTab !== 'cancelled' && (
                 <button
                   disabled={processingPOs}
                   onClick={() => {
@@ -1995,17 +2001,19 @@ export default function ShippingSummaryPage() {
                 </button>
               )}
 
-              <button
-                disabled={processingPOs}
-                onClick={() => {
-                  setReasonText('');
-                  setReasonModal({ action: 'delete' });
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-slate-800 hover:bg-slate-900 disabled:opacity-50"
-              >
-                <Trash2 className="w-4 h-4" />
-                Delete ({checkedPOs.size})
-              </button>
+              {hasPermission('orders_summary', 'delete') && (
+                <button
+                  disabled={processingPOs}
+                  onClick={() => {
+                    setReasonText('');
+                    setReasonModal({ action: 'delete' });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-slate-800 hover:bg-slate-900 disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  Delete ({checkedPOs.size})
+                </button>
+              )}
             </div>
           )}
         </div>
