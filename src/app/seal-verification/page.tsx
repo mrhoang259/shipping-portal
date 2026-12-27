@@ -1,17 +1,12 @@
 ﻿'use client';
+import { useAuth } from '@/components/AuthProvider';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useAuth } from '@/lib/auth-context';
 import * as XLSX from 'xlsx';
-import { useAuth } from '@/lib/auth-context';
 import { supabase } from '@/lib/supabase';
-import { useAuth } from '@/lib/auth-context';
 import SealGeneratorTab from '@/components/SealGeneratorTab';
-import { useAuth } from '@/lib/auth-context';
 import { verifyAndConsumeSeals } from '@/lib/sealVerification';
-import { useAuth } from '@/lib/auth-context';
 import { ShieldCheck, Upload, Search, CheckCircle2, Package, AlertTriangle, RefreshCw, X, Download, ScanLine, ArrowRightLeft } from 'lucide-react';
-import { useAuth } from '@/lib/auth-context';
 
 interface SealRow {
   id: string;

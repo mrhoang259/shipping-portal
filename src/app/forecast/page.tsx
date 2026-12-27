@@ -74,6 +74,7 @@ export default function ForecastPage() {
   const canCreate = isAdmin || hasPermission('forecast', 'create');
   const canEdit = isAdmin || hasPermission('forecast', 'edit');
   const canDelete = isAdmin || hasPermission('forecast', 'delete');
+  const canExport = isAdmin || hasPermission('forecast', 'export');
   const AVAILABLE_YEARS = ['2026', '2027', '2028'];
   const [selectedYears, setSelectedYears] = useState<string[]>(['2027']);
   const year = selectedYears[0] || '2027';
@@ -972,6 +973,18 @@ export default function ForecastPage() {
       text: `Đang tải file Excel theo template gốc: WSV_ORDER_FORECAST_${selectedYears.join('_')}.xlsx`,
     });
   };
+  if (authLoading) {
+    return (
+      <div className="p-8 max-w-lg mx-auto text-center text-sm text-slate-500">
+        Đang kiểm tra quyền truy cập...
+      </div>
+    );
+  }
+
+  if (!canView) {
+    if (typeof window !== 'undefined') window.location.replace('/');
+    return null;
+  }
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6">
       <div className="max-w-[1700px] mx-auto space-y-4">
@@ -1016,6 +1029,7 @@ export default function ForecastPage() {
                 </label>
               ))}
             </div>
+            {canEdit && (
 
             <button
               type="button"
@@ -1025,7 +1039,8 @@ export default function ForecastPage() {
             >
               Bulk Edit{selectedKeys.size > 0 ? ` (${selectedKeys.size})` : ''}
             </button>
-            {selectedKeys.size > 0 && (
+            )}
+            {canDelete && selectedKeys.size > 0 && (
               <button
                 type="button"
                 onClick={openDeleteModal}
@@ -1034,7 +1049,9 @@ export default function ForecastPage() {
                 Delete ({selectedKeys.size})
               </button>
             )}
-            <input
+            {canCreate && (
+              <>
+                <input
               ref={fileInputRef}
               type="file"
               accept=".xlsx,.xls,.csv"
@@ -1048,13 +1065,17 @@ export default function ForecastPage() {
             >
               Import Forecast
             </button>
-            <button
+              </>
+            )}
+            {canExport && (
+              <button
               type="button"
               onClick={handleExportForecast}
               className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700"
             >
               Export FC
             </button>
+            )}
           </div>
         </div>
 
@@ -1152,14 +1173,16 @@ export default function ForecastPage() {
             onChange={(e) => setNewColor(e.target.value)}
             className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 w-48"
           />
-          <button
-            type="button"
-            onClick={confirmAddRow}
-            disabled={!newModel.trim() || saving}
-            className="px-3 py-1.5 text-sm font-medium rounded-lg bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-40"
-          >
-            {saving ? 'Đang lưu...' : '+ Add Row'}
-          </button>
+          {canCreate && (
+            <button
+              type="button"
+              onClick={confirmAddRow}
+              disabled={!newModel.trim() || saving}
+              className="px-3 py-1.5 text-sm font-medium rounded-lg bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-40"
+            >
+              {saving ? 'Đang lưu...' : '+ Add Row'}
+            </button>
+          )}
         </div>
         {/* Matrix Tables - tach rieng tung nam xep chong tren/duoi giong file Excel */}
         {loading ? (
@@ -1721,27 +1744,7 @@ export default function ForecastPage() {
                           : d.status === 'CHANGED'
                           ? 'bg-amber-500 text-white'
                           : 'bg-slate-200 text-slate-700';
-                      if (authLoading) {
-    return (
-      <div className="p-8 max-w-lg mx-auto text-center text-sm text-slate-500">
-        Đang kiểm tra quyền truy cập...
-      </div>
-    );
-  }
-
-  if (!canView) {
-    return (
-      <div className="p-8 max-w-lg mx-auto text-center space-y-3">
-        <h1 className="text-lg font-bold text-red-600">Không có quyền truy cập</h1>
-        <p className="text-sm text-slate-600">Bạn chưa được cấp quyền xem trang Orders Forecast. Vui lòng liên hệ Admin.</p>
-        <Link href="/" className="inline-block px-4 py-2 text-xs font-medium rounded-lg bg-slate-800 text-white hover:bg-slate-700">
-          ← Về trang chủ
-        </Link>
-      </div>
-    );
-  }
-
-  return (
+                      return (
                         <tr key={d.key} className={rowBg}>
                           <td className="py-2 px-2.5">
                             <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${badgeCls}`}>

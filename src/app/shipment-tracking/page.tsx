@@ -1438,6 +1438,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     URL.revokeObjectURL(url);
   };
   const cleanupDraftsForInvoice = async (inv: string) => {
+    if (!canDelete) return;
     const cleanInv = String(inv || '').trim().toUpperCase();
     if (!cleanInv) return;
     const draftsToDelete = savedDNs.filter(
@@ -1458,6 +1459,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
   };
 
   const handleSaveAndExport = async () => {
+    if (!canCreate && !canEdit) return;
     const dnNo = await handleSaveDN();
     if (dnNo) {
       await handleExportExcel();
@@ -1466,6 +1468,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
   };
 
   const handleDeleteDN = async (dn: DeliveryNoteRecord) => {
+    if (!canDelete) { showToast('error', isVi ? 'Bạn không có quyền xóa Delivery Note.' : 'Permission denied.'); return; }
     const isOfficial = dn.status === 'Issued' && !dn.dn_number?.startsWith('DRAFT-');
     if (isOfficial) {
       const reason = prompt(
