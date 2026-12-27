@@ -1257,7 +1257,7 @@ export default function EquipmentReportPage() {
   const isAdmin =
     String(profile?.role || user?.role || '').toLowerCase() === 'admin' ||
     hasPermission('admin', 'all');
-  const canUnlockEir = isAdmin || hasPermission('equipment_inspection', 'unlock');
+  const canUnlockEir = isAdmin || hasPermission('eir', 'lock');
 
   const getEirLockState = (rep: Partial<EquipmentReport> | null | undefined) => {
     if (!rep) return { isOver7Days: false, isOver24h: false, lockedForUser: false, reason: '' };
@@ -1282,8 +1282,8 @@ export default function EquipmentReportPage() {
       return {
         isOver7Days: true,
         isOver24h,
-        lockedForUser: true,
-        reason: 'Đã quá 7 ngày kể từ Ex-Factory Date — chỉ Admin mới có thể tạo/sửa hoặc mở khóa.',
+        lockedForUser: !canUnlockEir,
+        reason: 'Đã quá 7 ngày kể từ Ex-Factory Date — cần Admin hoặc người được cấp quyền Lock / Unlock báo cáo.',
       };
     }
     if (isOver24h) {
@@ -1543,7 +1543,7 @@ export default function EquipmentReportPage() {
               <button onClick={() => setPreviewReport(editingReport)} className="px-3 h-7 rounded-lg border border-slate-300 bg-white text-sm font-medium inline-flex items-center gap-1.5 hover:bg-slate-50">
                 <Eye className="w-4 h-4" /> {isVi ? 'Xem trước' : 'Preview'}
               </button>
-              {((canUnlockEir && !getEirLockState(editingReport).isOver7Days) || isAdmin) && (editingReport.is_locked || getEirLockState(editingReport).isOver24h || getEirLockState(editingReport).isOver7Days) && (
+              {(canUnlockEir || isAdmin) && (editingReport.is_locked || getEirLockState(editingReport).isOver24h || getEirLockState(editingReport).isOver7Days) && (
             <button onClick={handleToggleUnlock} className="px-3 h-7 rounded-lg border border-amber-400 bg-amber-50 text-amber-800 text-sm font-normal not-italic inline-flex items-center gap-1.5 hover:bg-amber-100">
               {editingReport.is_locked ? 'Unlock Edit' : 'Lock Edit'}
             </button>
