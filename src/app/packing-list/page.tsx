@@ -811,6 +811,7 @@ export default function PackingListPage() {
   };
 
   const handleConfirmOverwriteAll = async () => {
+    if (!hasPermission('packing_list', 'create') && !hasPermission('packing_list', 'edit')) return;
     if (conflicts.length === 0) return;
     setApplyingConflicts(true);
     let okCount = 0;
@@ -875,6 +876,7 @@ export default function PackingListPage() {
   };
 
   const handleBackfillSizes = async () => {
+    if (!hasPermission('packing_list', 'edit')) return;
     const targets = rows.filter(
       (r) => !r.size_breakdown || Object.keys(r.size_breakdown).length === 0
     );
@@ -914,6 +916,7 @@ export default function PackingListPage() {
     }
   };
   const handleBulkDownload = async () => {
+    if (!hasPermission('packing_list', 'export')) return;
     if (selectedRows.length === 0) return;
     setBusyAction(true);
     let okCount = 0;
@@ -945,6 +948,7 @@ export default function PackingListPage() {
   };
 
   const handleBulkToggleStatus = async () => {
+    if (!hasPermission('packing_list', 'archive')) return;
     if (selectedRows.length === 0) return;
     const nextStatus = activeTab === 'active' ? 'archived' : 'active';
     setBusyAction(true);
@@ -972,6 +976,7 @@ export default function PackingListPage() {
   };
 
   const handleBulkDelete = async () => {
+    if (!hasPermission('packing_list', 'delete')) return;
     if (selectedRows.length === 0) return;
     const ok = window.confirm(`Xóa vĩnh viễn ${selectedRows.length} file Packing List đã chọn?`);
     if (!ok) return;
@@ -1008,6 +1013,8 @@ export default function PackingListPage() {
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!hasPermission('packing_list', 'edit')) return;
     e.preventDefault();
     if (!editingRow) return;
     setSavingEdit(true);
