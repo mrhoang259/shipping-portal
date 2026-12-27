@@ -995,6 +995,7 @@ export default function EquipmentReportPage() {
     })();
   }, []);
   const [templateFileName, setTemplateFileName] = useState('');
+  const [eirLockDays, setEirLockDays] = useState<number>(15);
 
   useEffect(() => {
     try {
@@ -1039,14 +1040,19 @@ export default function EquipmentReportPage() {
 
   const loadData = async () => {
     setLoading(true);
-    const [lpRes, repRes] = await Promise.all([
+    const [lpRes, settingRes, repRes] = await Promise.all([
       supabase.from('load_plan_state').select('rows').eq('id', 'main').maybeSingle(),
+      supabase.from('app_settings').select('value').eq('key', 'eir_lock_days').maybeSingle(),
       supabase.from('equipment_reports').select('id,invoice_no,tp_number,vendor_booking_no,country,final_destination,manufacturer_name,driver_name_tel,trailer_no,equipment_no_seal,equipment_type,shipment_method,ex_factory_date,cutoff_time,report_date,carton_qty,total_qty,remark,status,is_locked,updated_by,checklist_ii,checklist_iii,po_items,updated_at').order('updated_at', { ascending: false }),
     ]);
     if (!lpRes.error && lpRes.data && Array.isArray(lpRes.data.rows)) {
       setLpRows(lpRes.data.rows as LoadPlanRow[]);
     }
     if (!repRes.error && repRes.data) setReports(repRes.data as EquipmentReport[]);
+    if (!settingRes?.error && settingRes?.data?.value) {
+      const parsed = Number(settingRes.data.value);
+      if (Number.isFinite(parsed) && parsed > 0) setEirLockDays(Math.floor(parsed));
+    }
     setLoading(false);
   };
 
@@ -1264,7 +1270,7 @@ export default function EquipmentReportPage() {
     const now = Date.now();
     const exDateStr = getDateOnly(rep.ex_factory_date || '');
     const exDateMs = exDateStr ? new Date(exDateStr + 'T00:00:00').getTime() : NaN;
-    const isOver7Days = !isNaN(exDateMs) && now - exDateMs > 7 * 24 * 60 * 60 * 1000;
+    const isOver7Days = !isNaN(exDateMs) && now - exDateMs > eirLockDays * 24 * 60 * 60 * 1000;
 
     const updatedMs = rep.updated_at ? new Date(rep.updated_at).getTime() : NaN;
     const isOver24h =
@@ -1283,7 +1289,7 @@ export default function EquipmentReportPage() {
         isOver7Days: true,
         isOver24h,
         lockedForUser: !canUnlockEir,
-        reason: 'Đã quá 7 ngày kể từ Ex-Factory Date — cần Admin hoặc người được cấp quyền Lock / Unlock báo cáo.',
+        reason: `Đã quá  ngày kể từ Ex-Factory Date — cần Admin hoặc người được cấp quyền Lock / Unlock báo cáo.`,
       };
     }
     if (isOver24h) {

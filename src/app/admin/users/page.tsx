@@ -38,6 +38,8 @@ export default function AdminUsersPage() {
   const [deptNameInput, setDeptNameInput] = useState('');
   const [deptDescInput, setDeptDescInput] = useState('');
   const [creatingDept, setCreatingDept] = useState(false);
+  const [eirLockDaysInput, setEirLockDaysInput] = useState<string>('15');
+  const [savingEirDays, setSavingEirDays] = useState(false);
 
   const canManage = isAdmin || hasPermission('admin_users', 'view');
 
@@ -67,10 +69,40 @@ export default function AdminUsersPage() {
     if (authLoading) return;
     if (canManage) {
       fetchData();
+      supabase
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'eir_lock_days')
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data?.value) setEirLockDaysInput(String(data.value));
+        });
     } else {
       setLoading(false);
     }
   }, [authLoading, canManage, fetchData]);
+
+  const handleSaveEirLockDays = async () => {
+    const parsed = Number(eirLockDaysInput);
+    if (!Number.isFinite(parsed) || parsed < 1 || !Number.isInteger(parsed)) {
+      setMessage({ type: 'err', text: 'Số ngày khóa EIR phải là số nguyên dương (tối thiểu 1 ngày).' });
+      return;
+    }
+    setSavingEirDays(true);
+    setMessage(null);
+    const { error } = await supabase
+      .from('app_settings')
+      .upsert(
+        { key: 'eir_lock_days', value: String(parsed), updated_at: new Date().toISOString() },
+        { onConflict: 'key' }
+      );
+    if (error) {
+      setMessage({ type: 'err', text: `Lỗi lưu cấu hình số ngày khóa EIR: ${error.message}` });
+    } else {
+      setMessage({ type: 'ok', text: `Đã cập nhật số ngày khóa EIR thành ${parsed} ngày.` });
+    }
+    setSavingEirDays(false);
+  };
 
   const togglePermission = (
     current: PermissionsMap,
@@ -503,6 +535,32 @@ export default function AdminUsersPage() {
         )}
 
         <div className="flex gap-2">
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold text-slate-800">Cấu hình số ngày khóa EIR</div>
+            <div className="text-xs text-slate-500">Số ngày tính từ Ex-Factory Date trước khi khóa tạo/sửa (trừ Admin & user có quyền Lock/Unlock).</div>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              min={1}
+              step={1}
+              value={eirLockDaysInput}
+              onChange={(e) => setEirLockDaysInput(e.target.value)}
+              className="w-20 px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg text-center"
+            />
+            <span className="text-xs text-slate-600">ngày</span>
+            <button
+              type="button"
+              onClick={handleSaveEirLockDays}
+              disabled={savingEirDays}
+              className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {savingEirDays ? 'Đang lưu...' : 'Lưu'}
+            </button>
+          </div>
+        </div>
+
           <button
             onClick={() => setTab('departments')}
             className={`px-4 py-2 text-xs font-medium rounded-lg ${tab === 'departments' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
