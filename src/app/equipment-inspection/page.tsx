@@ -2331,7 +2331,7 @@ export default function EquipmentReportPage() {
                     <span>Carton Qty <b className="text-slate-900">{rep.carton_qty} Ctns</b></span>
                     <span>{isVi ? 'Ngày BC' : 'Report Date'} <b className="text-slate-900">{rep.report_date || '—'}</b></span>
                     <span className={`px-2 py-0.5 rounded-full font-semibold ${rep.status === 'Completed' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>
-                      {rep.status}
+                      {isVi ? (rep.status === 'Completed' ? 'Hoàn thành' : rep.status === 'Draft' ? 'Bản nháp' : rep.status) : rep.status}
                     </span>
                     {rep.is_locked && <span className="text-amber-600 font-semibold inline-flex items-center gap-0.5"><Lock className="w-3 h-3" /> {isVi ? 'Đã khóa' : 'Locked'}</span>}
                   </div>
