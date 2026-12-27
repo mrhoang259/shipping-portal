@@ -1318,6 +1318,50 @@ export default function EquipmentReportPage() {
   };
 
   const handleSaveReport = async (targetStatus: 'Draft' | 'Completed') => {
+    if (editingReport && targetStatus === 'Completed') {
+      const photosObj = (editingReport.photos || {}) as Record<string, unknown>;
+      const hasAnyPhoto = Object.values(photosObj).some((val) => {
+        if (Array.isArray(val)) return val.some((u) => typeof u === 'string' && u.trim().length > 0);
+        return typeof val === 'string' && val.trim().length > 0;
+      });
+
+      const rAny = editingReport as unknown as Record<string, any>;
+      const getSignerName = (k: 'inspector' | 'warehouse' | 'security') =>
+        String(
+          rAny.sign_off?.[k]?.name ??
+          rAny.signoff?.[k]?.name ??
+          rAny[k]?.name ??
+          rAny[`${k}_name`] ??
+          ''
+        ).trim();
+
+      const missing: string[] = [];
+      if (!hasAnyPhoto) {
+        missing.push(isVi ? '- Chưa có hình ảnh nào ở mục IV & V' : '- No photos uploaded in Section IV & V');
+      }
+      if (!getSignerName('inspector')) {
+        missing.push(isVi ? '- Chưa chọn Checker Name (Inspector)' : '- Missing Checker Name (Inspector)');
+      }
+      if (!getSignerName('warehouse')) {
+        missing.push(isVi ? '- Chưa chọn Confirmed by (Warehouse)' : '- Missing Confirmed by (Warehouse)');
+      }
+      if (!getSignerName('security')) {
+        missing.push(isVi ? '- Chưa chọn Confirmed by (Security)' : '- Missing Confirmed by (Security)');
+      }
+
+      if (missing.length > 0) {
+        alert(
+          (isVi
+            ? 'Không thể Hoàn thành (Complete) EIR vì còn thiếu thông tin:\n\n'
+            : 'Cannot Complete EIR because the following items are missing:\n\n') +
+          missing.join('\n') +
+          (isVi
+            ? '\n\nVui lòng bổ sung đầy đủ hoặc chọn "Lưu nháp" (Save Draft).'
+            : '\n\nPlease complete them or click "Save Draft".')
+        );
+        return;
+      }
+    }
     if (editingReport) {
       const ls = getEirLockState(editingReport);
       if (ls.lockedForUser) {
