@@ -963,6 +963,8 @@ export default function EquipmentReportPage() {
   const [lookupMatch, setLookupMatch] = useState<{ invoice: string; rows: LoadPlanRow[] } | null>(null);
   const [lookupError, setLookupError] = useState('');
 
+  const [showChecklistII, setShowChecklistII] = useState(false);
+  const [showChecklistIII, setShowChecklistIII] = useState(false);
   const [editingReport, setEditingReport] = useState<EquipmentReport | null>(null);
   const [previewReport, setPreviewReport] = useState<EquipmentReport | null>(null);
   const [saving, setSaving] = useState(false);
@@ -1669,7 +1671,17 @@ export default function EquipmentReportPage() {
 
           {/* II. Checklist II */}
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <h2 className="text-sm font-bold text-slate-800 mb-3 border-b pb-2">II. EQUIPMENT INSPECTION CHECKLIST</h2>
+            <div className={`flex items-center justify-between gap-2 ${showChecklistII ? 'mb-3 border-b pb-2' : ''}`}>
+              <h2 className="text-sm font-bold text-slate-800">II. EQUIPMENT INSPECTION CHECKLIST</h2>
+              <button
+                type="button"
+                onClick={() => setShowChecklistII((v) => !v)}
+                className="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+              >
+                {showChecklistII ? 'Hide details' : 'Show details'}
+              </button>
+            </div>
+            {showChecklistII && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {CHECKLIST_II.map((item) => {
                 const st = editingReport.checklist_ii?.[item.id] || { status: 'PASS', remark: '' };
@@ -1714,11 +1726,22 @@ export default function EquipmentReportPage() {
                 );
               })}
             </div>
+            )}
           </div>
 
           {/* III. Post-loading checklist */}
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-            <h2 className="text-sm font-bold text-slate-800 mb-3 border-b pb-2">III. POST-LOADING CHECKLIST</h2>
+            <div className={`flex items-center justify-between gap-2 ${showChecklistIII ? 'mb-3 border-b pb-2' : ''}`}>
+              <h2 className="text-sm font-bold text-slate-800">III. POST-LOADING CHECKLIST</h2>
+              <button
+                type="button"
+                onClick={() => setShowChecklistIII((v) => !v)}
+                className="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+              >
+                {showChecklistIII ? 'Hide details' : 'Show details'}
+              </button>
+            </div>
+            {showChecklistIII && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {CHECKLIST_III.map((item) => {
                 const st = editingReport.checklist_iii?.[item.id] || { status: 'PASS', remark: '' };
@@ -1763,6 +1786,7 @@ export default function EquipmentReportPage() {
                 );
               })}
             </div>
+            )}
           </div>
 
           {/* IV & V. Hình ảnh (Mỗi mục 2 ô: Upload / Camera / Ctrl+V) */}
@@ -2086,7 +2110,7 @@ export default function EquipmentReportPage() {
                       {isVi ? `${overdueList.length} Quá hạn` : `${overdueList.length} Overdue`}
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
-                      {isVi ? `${upcomingList.length} Sắp đến hạn` : `${upcomingList.length} Upcoming`}
+                      {isVi ? `${upcomingList.length} Sắp xuất hàng` : `${upcomingList.length} Upcoming`}
                     </span>
                   </div>
                   <span className="text-[11px] font-medium text-blue-600">
@@ -2114,7 +2138,7 @@ export default function EquipmentReportPage() {
 
                   <div className="bg-amber-50/70 border border-amber-200 rounded-lg p-2.5 text-amber-900">
                     <div className="font-semibold mb-1.5">
-                      {isVi ? `Sắp đến hạn (${upcomingList.length})` : `Upcoming Deadlines (${upcomingList.length})`}
+                      {isVi ? `Sắp xuất hàng (${upcomingList.length})` : `Upcoming Deadlines (${upcomingList.length})`}
                     </div>
                     {upcomingList.length === 0 ? (
                       <div className="text-amber-700/70 italic">{isVi ? 'Không có đơn sắp đến hạn.' : 'No upcoming deadlines.'}</div>
