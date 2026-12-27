@@ -237,13 +237,10 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
   {
     key: 'payment_tracking',
     label: '7. Payment Tracking',
-    actions: ['view', 'create', 'edit', 'delete', 'export'],
+    actions: ['view', 'export'],
     actionItems: [
-      { key: 'view', label: 'Xem theo dõi thanh toán' },
-      { key: 'create', label: 'Tạo mới' },
-      { key: 'edit', label: 'Sửa thông tin' },
-      { key: 'delete', label: 'Xóa dòng' },
-      { key: 'export', label: 'Xuất báo cáo' },
+      { key: 'view', label: 'Xem bảng theo dõi thanh toán & bộ lọc' },
+      { key: 'export', label: 'Export Excel báo cáo thanh toán' },
     ],
   },
   {

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import ExcelJS from 'exceljs';
 import { supabase, calcTotalFob } from '@/lib/supabase';
 import { useLanguage } from '@/components/LanguageProvider';
+import { useAuth } from '@/components/AuthProvider';
 
 interface SummaryRow {
   id?: string | number;
@@ -132,6 +133,9 @@ function getTodayYYYYMMDD(): string {
 }
 
 export default function PaymentTrackingPage() {
+  const { loading: authLoading, isAdmin, hasPermission } = useAuth();
+  const canView = isAdmin || hasPermission('payment_tracking', 'view');
+  const canExport = isAdmin || hasPermission('payment_tracking', 'export');
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
   const [rows, setRows] = useState<SummaryRow[]>([]);
@@ -433,6 +437,7 @@ export default function PaymentTrackingPage() {
   }, [activeRows, selectedYears, currentWeekInfo.key]);
 
   const handleExportExcel = async () => {
+    if (!canExport) { alert('Bạn không có quyền Export Excel báo cáo thanh toán.'); return; }
     const wb = new ExcelJS.Workbook();
     const ws1 = wb.addWorksheet('Weekly Shipment & Revenue');
     ws1.columns = [
@@ -883,7 +888,27 @@ export default function PaymentTrackingPage() {
                     {report.weeklyRows.map((w) => {
                       const wkKey = w.key;
                       const checked = draftWeeks === null ? true : draftWeeks.includes(wkKey);
-                      return (
+                      if (authLoading) {
+    return (
+      <div className="p-8 max-w-lg mx-auto text-center text-sm text-slate-500">
+        Đang kiểm tra quyền truy cập...
+      </div>
+    );
+  }
+
+  if (!canView) {
+    return (
+      <div className="p-8 max-w-lg mx-auto text-center space-y-3">
+        <h1 className="text-lg font-bold text-red-600">Không có quyền truy cập</h1>
+        <p className="text-sm text-slate-600">Bạn chưa được cấp quyền xem trang Payment Tracking. Vui lòng liên hệ Admin.</p>
+        <Link href="/" className="inline-block px-4 py-2 text-xs font-medium rounded-lg bg-slate-800 text-white hover:bg-slate-700">
+          ← Về trang chủ
+        </Link>
+      </div>
+    );
+  }
+
+  return (
                         <label
                           key={wkKey}
                           className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-xs text-slate-700"
