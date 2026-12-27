@@ -268,6 +268,7 @@ export default function ForecastPage() {
   }, [selectedYears]);
 
   const upsertRowsToDb = async (targetRows: MatrixRow[], targetMonthKeys: string[] = monthKeys) => {
+    if (!canCreate && !canEdit) return { message: 'Không có quyền ghi dữ liệu Orders Forecast.' } as any;
     const payload: ForecastRecord[] = [];
     for (const r of targetRows) {
       for (const mk of targetMonthKeys) {
@@ -627,6 +628,7 @@ export default function ForecastPage() {
   };
 
   const confirmAddRow = async () => {
+    if (!canCreate) { setMsg({ type: 'err', text: 'Bạn không có quyền thêm dòng mới Orders Forecast.' }); return; }
     const b = newBuyer.trim().toUpperCase();
     const m = newModel.trim();
     const it = newItem.trim();
