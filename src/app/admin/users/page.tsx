@@ -116,6 +116,21 @@ export default function AdminUsersPage() {
     return { ...current, [mod]: nextMod };
   };
 
+  const buildAllNonAdminPermissions = (current: PermissionsMap = {}): PermissionsMap => {
+    const next: PermissionsMap = { ...current };
+    PERMISSION_MODULES.forEach((m) => {
+      if (m.key === 'admin_users') return; // Tuyệt đối không tick Quản lý User & Phân quyền
+      const modPerms: Partial<Record<PermissionAction, boolean>> = {};
+      m.actions.forEach((act) => {
+        modPerms[act] = true;
+      });
+      next[m.key] = modPerms;
+    });
+    return next;
+  };
+
+  const clearAllPermissions = (): PermissionsMap => ({});
+
   const handleCreateDepartment = async () => {
     const code = deptCodeInput.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_');
     const name = deptNameInput.trim();
@@ -428,6 +443,7 @@ export default function AdminUsersPage() {
     return { ...current, [mod]: nextMod };
   };
 
+
   const renderMatrix = (
     perms: PermissionsMap,
     onToggle: (mod: ModuleKey, act: PermissionAction) => void,
@@ -704,6 +720,32 @@ export default function AdminUsersPage() {
                       <p className="text-[11px] text-slate-500">
                         Chỉnh tên, mô tả và bộ quyền mặc định. Khi gán phòng ban này cho User mới, các ô dưới đây sẽ tự động được tick sẵn.
                       </p>
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedDept({
+                              ...selectedDept,
+                              default_permissions: buildAllNonAdminPermissions(selectedDept.default_permissions || {}),
+                            })
+                          }
+                          className="px-3 py-1.5 text-[11px] font-semibold rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100"
+                        >
+                          ✓ Chọn tất cả (trừ Quản lý User &amp; Phân quyền)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedDept({
+                              ...selectedDept,
+                              default_permissions: clearAllPermissions(),
+                            })
+                          }
+                          className="px-3 py-1.5 text-[11px] font-medium rounded-lg bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100"
+                        >
+                          Bỏ chọn tất cả
+                        </button>
+                      </div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
