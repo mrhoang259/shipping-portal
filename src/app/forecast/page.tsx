@@ -810,17 +810,20 @@ export default function ForecastPage() {
   const totals = useMemo(() => {
     const byMonth: Record<string, number> = {};
     let grandQty = 0;
-    for (const mk of monthKeys) byMonth[mk] = 0;
+    const allSelectedMonthKeys = selectedYears.flatMap((yr) =>
+      Array.from({ length: 12 }, (_, i) => `${yr}-${String(i + 1).padStart(2, '0')}`)
+    );
+    for (const mk of allSelectedMonthKeys) byMonth[mk] = 0;
 
     for (const r of filteredRows) {
-      for (const mk of monthKeys) {
+      for (const mk of allSelectedMonthKeys) {
         const q = r.months[mk] || 0;
         byMonth[mk] += q;
         grandQty += q;
       }
     }
     return { byMonth, grandQty };
-  }, [filteredRows, monthKeys]);
+  }, [filteredRows, selectedYears]);
 
   const allVisibleKeys = useMemo(() => filteredRows.map((r) => r.key), [filteredRows]);
   const allVisibleSelected =
