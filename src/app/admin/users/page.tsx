@@ -862,7 +862,7 @@ export default function AdminUsersPage() {
           </div>
         </div>
       )}
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+              <div className="max-w-6xl mx-auto mt-5 bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-sm font-semibold text-slate-800">Cấu hình số ngày khóa EIR</div>
             <div className="text-xs text-slate-500">Số ngày tính từ Ex-Factory Date trước khi khóa tạo/sửa (trừ Admin & user có quyền Lock/Unlock).</div>
