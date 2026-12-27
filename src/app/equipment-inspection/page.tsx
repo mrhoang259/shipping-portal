@@ -2446,9 +2446,65 @@ export default function EquipmentReportPage() {
                     </tbody>
                   </table>
                 </div>
-                <button onClick={handleCreateOrOpenFromLookup} className="px-4 h-7 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-normal not-italic inline-flex items-center justify-center">
-                  {isVi ? 'Mở / Tạo bản nháp kiểm tra' : 'Open / Create Inspection Draft'}
-                </button>
+                {(() => {
+                  const inv = getInvNo(lookupMatch.rows[0] || {});
+                  const existing = reports.find((r) => r.invoice_no === inv);
+                  if (existing && existing.status === 'Completed') {
+                    const ls = getEirLockState(existing);
+                    const isOverdue = ls.lockedForUser || ls.isOver24h || ls.isOver7Days;
+                    if (isOverdue) {
+                      return (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            onClick={() => {
+                              setLookupOpen(false);
+                              setPreviewReport(existing);
+                            }}
+                            className="px-4 h-8 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-sm font-medium inline-flex items-center justify-center gap-1.5"
+                          >
+                            <Eye className="w-4 h-4" />
+                            {isVi ? 'Mở xem báo cáo' : 'Open Report Preview'}
+                          </button>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2.5">
+                        <div className="flex items-center gap-2 text-xs font-medium text-amber-800">
+                          <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+                          <span>
+                            {isVi
+                              ? 'Báo cáo đã hoàn thành, bạn có muốn chỉnh sửa báo cáo không?'
+                              : 'This report is completed. Do you want to edit it?'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            onClick={handleCreateOrOpenFromLookup}
+                            className="px-4 h-8 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-medium inline-flex items-center justify-center"
+                          >
+                            {isVi ? 'Chỉnh sửa báo cáo' : 'Edit Report'}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setLookupOpen(false);
+                              setPreviewReport(existing);
+                            }}
+                            className="px-4 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium inline-flex items-center justify-center gap-1.5"
+                          >
+                            <Eye className="w-4 h-4" />
+                            {isVi ? 'Mở xem báo cáo' : 'View Report'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <button onClick={handleCreateOrOpenFromLookup} className="px-4 h-8 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-medium inline-flex items-center justify-center">
+                      {isVi ? 'Mở / Tạo bản nháp kiểm tra' : 'Open / Create Inspection Draft'}
+                    </button>
+                  );
+                })()}
               </div>
             )}
           </div>
