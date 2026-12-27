@@ -1402,6 +1402,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
   };
 
   const handleIssueDraftDirect = async (dn: DeliveryNoteRecord) => {
+    if (!canEdit) { showToast('error', isVi ? 'Bạn không có quyền phát hành Delivery Note.' : 'Permission denied.'); return; }
     if (!dn.delivery_date || !String(dn.delivery_date).trim()) {
       showToast('error', isVi ? 'Phiếu nháp chưa có Ngày giao hàng. Vui lòng bấm Sửa (biểu tượng bút chì) để chọn ngày rồi mới phát hành.' : 'Draft is missing Delivery Date. Please edit to select a date before issuing.');
       return;
@@ -1434,6 +1435,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
   };
 
   const handleDeleteDN = async (dn: DeliveryNoteRecord) => {
+    if (!canDelete) { showToast('error', isVi ? 'Bạn không có quyền xóa Delivery Note.' : 'Permission denied.'); return; }
     const isOfficial = dn.status === 'Issued' && !dn.dn_number?.startsWith('DRAFT-');
     if (isOfficial) {
       const reason = prompt(
