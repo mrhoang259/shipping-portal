@@ -2390,10 +2390,10 @@ export default function EquipmentReportPage() {
                 onChange={(e) => setLookupQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
                 placeholder={isVi ? 'Nhập đầy đủ (ON-WSV260001) hoặc 4 số cuối (0001)' : 'Enter full Invoice No. (ON-WSV260001) or last 4 digits (0001)'}
-                className="flex-1 rounded-lg border-2 border-blue-500 px-3 h-7 text-base font-semibold focus:outline-none"
+                className="flex-1 rounded-lg border-2 border-blue-500 px-4 h-11 text-base font-semibold focus:outline-none"
                 autoFocus
               />
-              <button onClick={handleLookup} className="px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-normal not-italic">
+              <button onClick={handleLookup} className="px-6 h-11 inline-flex items-center justify-center rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold whitespace-nowrap">
                 {isVi ? 'Tìm kiếm' : 'Search'}
               </button>
             </div>
