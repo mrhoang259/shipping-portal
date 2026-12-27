@@ -1,11 +1,17 @@
 ﻿'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useAuth } from '@/lib/auth-context';
 import * as XLSX from 'xlsx';
+import { useAuth } from '@/lib/auth-context';
 import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth-context';
 import SealGeneratorTab from '@/components/SealGeneratorTab';
+import { useAuth } from '@/lib/auth-context';
 import { verifyAndConsumeSeals } from '@/lib/sealVerification';
+import { useAuth } from '@/lib/auth-context';
 import { ShieldCheck, Upload, Search, CheckCircle2, Package, AlertTriangle, RefreshCw, X, Download, ScanLine, ArrowRightLeft } from 'lucide-react';
+import { useAuth } from '@/lib/auth-context';
 
 interface SealRow {
   id: string;
@@ -38,6 +44,7 @@ function parseExcelDate(val: any): string | null {
 }
 
 export default function SealVerificationPage() {
+  const { hasPermission } = useAuth();
   const [rows, setRows] = useState<SealRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -123,6 +130,7 @@ export default function SealVerificationPage() {
   }, [auditInput, showAuditModal]);
 
   const handleExportAuditExcel = () => {
+    if (!hasPermission('seal_verification', 'export')) return;
     const out: any[] = [];
     auditMatched.forEach((code) => {
       const r = rows.find((x) => x.seal_number.toUpperCase() === code);
@@ -151,6 +159,7 @@ export default function SealVerificationPage() {
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const handleExportExcel = () => {
+    if (!hasPermission('seal_verification', 'export')) return;
     if (filtered.length === 0) {
       setToast({ type: 'err', text: 'Không có dữ liệu để xuất Excel.' });
       return;
@@ -209,6 +218,7 @@ const toggleSelectAllSeals = () => {
   };
 
   const handleConfirmTransfer = async () => {
+    if (!hasPermission('seal_verification', 'edit')) return;
     const targets = getTransferTargets().map((r) => r.seal_number);
     const reason = transferReason.trim();
     if (!reason) {
@@ -242,6 +252,7 @@ const toggleSelectAllSeals = () => {
   };
 
   const handleSyncExistingData = async () => {
+    if (!hasPermission('seal_verification', 'edit')) return;
     setSyncing(true);
     setToast(null);
     setSyncWarnings([]);
@@ -382,6 +393,7 @@ const toggleSelectAllSeals = () => {
   }, []);
 
   const handleUploadExcel = async (file: File) => {
+    if (!hasPermission('seal_verification', 'create')) return;
     setUploading(true);
     setToast(null);
     try {
