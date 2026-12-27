@@ -143,6 +143,59 @@ export default function PaymentTrackingPage() {
   const [selectedWeeks, setSelectedWeeks] = useState<string[] | null>(null);
   const [showWeekFilter, setShowWeekFilter] = useState(false);
   const [draftWeeks, setDraftWeeks] = useState<string[] | null>(null);
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
+
+  // Tải các tuần đã tick của đúng người dùng từ Supabase khi mở trang
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || cancelled) {
+          if (!cancelled) setPrefsLoaded(true);
+          return;
+        }
+        const { data } = await supabase
+          .from('user_preferences')
+          .select('pref_value')
+          .eq('user_id', user.id)
+          .eq('pref_key', 'payment_tracking_selected_weeks')
+          .maybeSingle();
+        if (!cancelled && data && Array.isArray(data.pref_value)) {
+          setSelectedWeeks(data.pref_value as string[]);
+        }
+      } catch {
+        // Bỏ qua lỗi mạng/chưa tạo bảng để trang vẫn chạy bình thường
+      } finally {
+        if (!cancelled) setPrefsLoaded(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Tự động lưu lên Supabase mỗi khi người dùng thay đổi selectedWeeks
+  useEffect(() => {
+    if (!prefsLoaded) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || cancelled) return;
+        await supabase.from('user_preferences').upsert(
+          {
+            user_id: user.id,
+            pref_key: 'payment_tracking_selected_weeks',
+            pref_value: selectedWeeks ?? [],
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id,pref_key' }
+        );
+      } catch {
+        // Ignore transient save errors
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [selectedWeeks, prefsLoaded]);
   const [forecastRows, setForecastRows] = useState<Array<{ buyer_name?: string; style_name?: string; month_key?: string; forecast_qty?: number; est_unit_price?: number }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
