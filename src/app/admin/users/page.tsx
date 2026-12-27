@@ -535,7 +535,23 @@ export default function AdminUsersPage() {
         )}
 
         <div className="flex gap-2">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <button
+            onClick={() => setTab('departments')}
+            className={`px-4 py-2 text-xs font-medium rounded-lg ${tab === 'departments' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
+          >
+            Quản lý phòng ban ({departments.length})
+          </button>
+          <button
+            onClick={() => setTab('users')}
+            className={`px-4 py-2 text-xs font-medium rounded-lg ${tab === 'users' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
+          >
+            Quản lý User ({users.length})
+          </button>
+          <button type="button" onClick={() => { setMessage(null); setDeptCodeInput(''); setDeptNameInput(''); setDeptDescInput(''); setShowDeptModal(true); }} className="ml-auto px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900">+ Tạo phòng ban</button>
+          <button type="button" onClick={() => { setMessage(null); if (!newDeptCode && departments.length > 0) setNewDeptCode(departments[0].code); setShowCreateModal(true); }} className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">+ Tạo User mới</button>
+        </div>
+
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-sm font-semibold text-slate-800">Cấu hình số ngày khóa EIR</div>
             <div className="text-xs text-slate-500">Số ngày tính từ Ex-Factory Date trước khi khóa tạo/sửa (trừ Admin & user có quyền Lock/Unlock).</div>
@@ -559,22 +575,6 @@ export default function AdminUsersPage() {
               {savingEirDays ? 'Đang lưu...' : 'Lưu'}
             </button>
           </div>
-        </div>
-
-          <button
-            onClick={() => setTab('departments')}
-            className={`px-4 py-2 text-xs font-medium rounded-lg ${tab === 'departments' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
-          >
-            Quản lý phòng ban ({departments.length})
-          </button>
-          <button
-            onClick={() => setTab('users')}
-            className={`px-4 py-2 text-xs font-medium rounded-lg ${tab === 'users' ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-700'}`}
-          >
-            Quản lý User ({users.length})
-          </button>
-          <button type="button" onClick={() => { setMessage(null); setDeptCodeInput(''); setDeptNameInput(''); setDeptDescInput(''); setShowDeptModal(true); }} className="ml-auto px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900">+ Tạo phòng ban</button>
-          <button type="button" onClick={() => { setMessage(null); if (!newDeptCode && departments.length > 0) setNewDeptCode(departments[0].code); setShowCreateModal(true); }} className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">+ Tạo User mới</button>
         </div>
 
         {tab === 'users' ? (
