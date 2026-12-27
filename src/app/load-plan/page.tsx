@@ -790,6 +790,10 @@ export default function LoadPlanPage() {
       const effectiveLen = maxDataLen > 0 ? maxDataLen : Math.min(c.label.length, 12);
       if (c.key === 'nexus_docs_upload') {
         map[c.key] = 140;
+      } else if (c.key === 'pts_status') {
+        map[c.key] = 148;
+      } else if (c.key === 'shipment_method') {
+        map[c.key] = 162;
       } else {
         map[c.key] = Math.round(effectiveLen * CHAR_PX + EXTRA_PX + 24);
       }
