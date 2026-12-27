@@ -955,6 +955,7 @@ export default function EquipmentReportPage() {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Completed' | 'Draft' | 'URGENT'>('ALL');
+  const [completedEditPrompt, setCompletedEditPrompt] = useState<{ report: EquipmentReport; locked: boolean } | null>(null);
 
   // Modals
   const [lookupOpen, setLookupOpen] = useState(false);
@@ -2363,7 +2364,19 @@ export default function EquipmentReportPage() {
                         <Link2 className="w-3.5 h-3.5" /> {isVi ? 'Sao chép link' : 'Copy Link'}
                       </button>
                     )}
-                    <button onClick={() => { setIsDirty(false); setEditingReport(rep); }} className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50">
+                    <button
+                      onClick={() => {
+                        if (rep.status === 'Completed') {
+                          const ls = getEirLockState(rep);
+                          const locked = Boolean(ls.lockedForUser || ls.isOver24h || ls.isOver7Days);
+                          setCompletedEditPrompt({ report: rep, locked });
+                          return;
+                        }
+                        setIsDirty(false);
+                        setEditingReport(rep);
+                      }}
+                      className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50"
+                    >
                       {isVi ? 'Xem / Sửa' : 'Edit / View'}
                     </button>
                     <button onClick={() => setPreviewReport(rep)} className="px-3 py-1 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50 inline-flex items-center gap-1">
@@ -2565,6 +2578,65 @@ export default function EquipmentReportPage() {
           </div>
         </div>
       )}
-    </div>
+    
+      {completedEditPrompt && (
+        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-xl border border-amber-200 max-w-md w-full p-5 space-y-4">
+            <div className="flex items-start gap-2.5 text-amber-800">
+              <AlertTriangle className="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
+              <div className="space-y-1">
+                <div className="text-sm font-bold">
+                  {isVi ? 'Báo cáo đã hoàn thành' : 'Report Completed'} — {completedEditPrompt.report.invoice_no}
+                </div>
+                <p className="text-xs leading-relaxed text-amber-900">
+                  {completedEditPrompt.locked
+                    ? (isVi
+                        ? 'Báo cáo đã hoàn thành và đã bị khóa chỉnh sửa theo quy định (quá hạn/đã khóa). Bạn chỉ có thể mở xem báo cáo.'
+                        : 'This report is completed and locked for editing. You can only view the report.')
+                    : (isVi
+                        ? 'Báo cáo đã hoàn thành, bạn có muốn chỉnh sửa báo cáo không?'
+                        : 'This report is completed. Do you want to edit it?')}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setCompletedEditPrompt(null)}
+                className="px-3.5 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium"
+              >
+                {isVi ? 'Đóng' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = completedEditPrompt.report;
+                  setCompletedEditPrompt(null);
+                  setPreviewReport(target);
+                }}
+                className="px-3.5 h-8 rounded-lg border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium inline-flex items-center gap-1.5"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                {isVi ? 'Mở xem báo cáo' : 'View Report'}
+              </button>
+              {!completedEditPrompt.locked && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = completedEditPrompt.report;
+                    setCompletedEditPrompt(null);
+                    setIsDirty(false);
+                    setEditingReport(target);
+                  }}
+                  className="px-3.5 h-8 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium"
+                >
+                  {isVi ? 'Chỉnh sửa báo cáo' : 'Edit Report'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+</div>
   );
 }
