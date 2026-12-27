@@ -965,6 +965,8 @@ export default function EquipmentReportPage() {
 
   const [showChecklistII, setShowChecklistII] = useState(false);
   const [showChecklistIII, setShowChecklistIII] = useState(false);
+  const [validationModal, setValidationModal] = useState<{ title: string; items: string[]; note: string } | null>(null);
+  const [autoSaveState, setAutoSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [editingReport, setEditingReport] = useState<EquipmentReport | null>(null);
   const [previewReport, setPreviewReport] = useState<EquipmentReport | null>(null);
   const [saving, setSaving] = useState(false);
@@ -1328,6 +1330,7 @@ export default function EquipmentReportPage() {
       const rAny = editingReport as unknown as Record<string, any>;
       const getSignerName = (k: 'inspector' | 'warehouse' | 'security') =>
         String(
+          (editingReport.checklist_iii as any)?.['__sig_' + k]?.name ??
           rAny.sign_off?.[k]?.name ??
           rAny.signoff?.[k]?.name ??
           rAny[k]?.name ??
@@ -1350,15 +1353,15 @@ export default function EquipmentReportPage() {
       }
 
       if (missing.length > 0) {
-        alert(
-          (isVi
-            ? 'Không thể Hoàn thành (Complete) EIR vì còn thiếu thông tin:\n\n'
-            : 'Cannot Complete EIR because the following items are missing:\n\n') +
-          missing.join('\n') +
-          (isVi
-            ? '\n\nVui lòng bổ sung đầy đủ hoặc chọn "Lưu nháp" (Save Draft).'
-            : '\n\nPlease complete them or click "Save Draft".')
-        );
+        setValidationModal({
+          title: isVi
+            ? 'Không thể Hoàn thành (Complete) EIR'
+            : 'Cannot Complete EIR',
+          items: missing.map((m) => m.replace(/^- /, '')),
+          note: isVi
+            ? 'Vui lòng bổ sung đầy đủ thông tin trên hoặc bấm "Lưu nháp" (Save Draft).'
+            : 'Please complete the items above or click "Save Draft".',
+        });
         return;
       }
     }
@@ -1508,6 +1511,42 @@ export default function EquipmentReportPage() {
     navigator.clipboard?.writeText(url);
     showToast('ok', isVi ? `Đã sao chép đường dẫn báo cáo ${rep.invoice_no}` : `Copied link for report ${rep.invoice_no}`);
   };
+
+  // Tự động lưu ngầm mỗi khi có thao tác thay đổi (tránh mất dữ liệu khi rớt mạng / đóng trang)
+  useEffect(() => {
+    if (!editingReport || !isDirty || saving) return;
+    if (getEirLockState(editingReport).lockedForUser) return;
+    const timer = setTimeout(async () => {
+      try {
+        setAutoSaveState('saving');
+        const payload = {
+          ...editingReport,
+          status: editingReport.status || 'Draft',
+          updated_at: new Date().toISOString(),
+        };
+        const { data, error } = await supabase
+          .from('equipment_reports')
+          .upsert(payload, { onConflict: 'invoice_no' })
+          .select()
+          .single();
+        if (error) {
+          setAutoSaveState('error');
+          return;
+        }
+        const saved = data as EquipmentReport;
+        setReports((prev) => {
+          const idx = prev.findIndex((r) => r.invoice_no === saved.invoice_no);
+          if (idx >= 0) return prev.map((r) => (r.invoice_no === saved.invoice_no ? saved : r));
+          return [saved, ...prev];
+        });
+        setIsDirty(false);
+        setAutoSaveState('saved');
+      } catch {
+        setAutoSaveState('error');
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [editingReport, isDirty, saving]);
 
   const updatePhotoSlot = async (groupId: string, slotIdx: 0 | 1, file: File) => {
     if (!editingReport) return;
@@ -1738,11 +1777,10 @@ export default function EquipmentReportPage() {
                         <button
                           key={v}
                           type="button"
-                          onClick={() =>
-                            setEditingReport({
+                          onClick={() => { setIsDirty(true); setEditingReport({
                               ...editingReport,
                               checklist_ii: { ...editingReport.checklist_ii, [item.id]: { ...st, status: v } },
-                            })
+                            }); }
                           }
                           className={`px-3 py-1 rounded-md text-xs font-bold border ${
                             st.status === v
@@ -1798,11 +1836,10 @@ export default function EquipmentReportPage() {
                         <button
                           key={v}
                           type="button"
-                          onClick={() =>
-                            setEditingReport({
+                          onClick={() => { setIsDirty(true); setEditingReport({
                               ...editingReport,
                               checklist_iii: { ...editingReport.checklist_iii, [item.id]: { ...st, status: v } },
-                            })
+                            }); }
                           }
                           className={`px-3 py-1 rounded-md text-xs font-bold border ${
                             st.status === v
@@ -2373,6 +2410,36 @@ export default function EquipmentReportPage() {
       {/* Preview Modal from List */}
       <EirPrintStyles />
       {previewReport && !editingReport && <EirTemplatePreview report={{ ...previewReport, po_items: (previewReport.po_items || []).map((p) => { if (p.buyer_item) return p; const match = lpRows.find((r) => (p.factory_po && String(r.factory_po_number ?? r.factory_po ?? '').trim() === p.factory_po.trim()) || (p.nexus_po && String(r.po_number ?? r.nexus_po ?? '').trim() === p.nexus_po.trim())); return { ...p, buyer_item: String(match?.buyer_item_number ?? (match as any)?.buyer_item ?? '') }; }) }} templateTitle={templateTitle} autoDownloadPdf={autoPdf} onClose={() => { setAutoPdf(false); setPreviewReport(null); }} />}
+      {validationModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="flex items-center gap-2.5 bg-amber-50 border-b border-amber-200 px-4 py-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+              <h3 className="text-sm font-bold text-amber-900">{validationModal.title}</h3>
+            </div>
+            <div className="p-4 text-sm text-slate-700 space-y-3">
+              <p className="font-medium text-slate-800">
+                {isVi ? 'Các mục còn thiếu:' : 'Missing required items:'}
+              </p>
+              <ul className="list-disc pl-5 space-y-1 text-red-700">
+                {validationModal.items.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+              <p className="text-xs text-slate-500 pt-1">{validationModal.note}</p>
+            </div>
+            <div className="flex justify-end bg-slate-50 border-t border-slate-200 px-4 py-2.5">
+              <button
+                type="button"
+                onClick={() => setValidationModal(null)}
+                className="px-4 h-8 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+              >
+                {isVi ? 'Đã hiểu' : 'OK'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
