@@ -77,15 +77,91 @@ export default function ForecastPage() {
   const AVAILABLE_YEARS = ['2026', '2027', '2028'];
   const [selectedYears, setSelectedYears] = useState<string[]>(['2027']);
   const year = selectedYears[0] || '2027';
-  const setYear = (y: string) => setSelectedYears([y]);
-  const toggleYear = (y: string) => {
-    setSelectedYears((prev) => {
-      if (prev.includes(y)) {
-        if (prev.length === 1) return prev; // luon giu it nhat 1 nam
-        return prev.filter((item) => item !== y);
+  const saveSelectedYearsPref = (next: string[]) => {
+    const PREF_KEY = 'order_forecast_selected_years';
+    try {
+      localStorage.setItem(PREF_KEY, JSON.stringify(next));
+    } catch {
+      // ignore localStorage error
+    }
+    (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        const { error } = await supabase.from('user_preferences').upsert(
+          {
+            user_id: user.id,
+            pref_key: PREF_KEY,
+            pref_value: next,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id,pref_key' }
+        );
+        if (error) {
+          console.error('[Forecast] Save years pref error:', error.message);
+        }
+      } catch (e) {
+        console.error('[Forecast] Save years pref failed:', e);
       }
-      return [...prev, y].sort();
-    });
+    })();
+  };
+
+  // Tải các năm đã tick từ localStorage (tức thì) và Supabase (đồng bộ đa thiết bị)
+  useEffect(() => {
+    let cancelled = false;
+    const PREF_KEY = 'order_forecast_selected_years';
+    try {
+      const cached = localStorage.getItem(PREF_KEY);
+      if (cached !== null) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setSelectedYears(parsed as string[]);
+        }
+      }
+    } catch {
+      // ignore localStorage error
+    }
+    (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || cancelled) return;
+        const { data, error } = await supabase
+          .from('user_preferences')
+          .select('pref_value')
+          .eq('user_id', user.id)
+          .eq('pref_key', PREF_KEY)
+          .maybeSingle();
+        if (error) {
+          console.error('[Forecast] Load years pref error:', error.message);
+          return;
+        }
+        if (!cancelled && data && Array.isArray(data.pref_value) && data.pref_value.length > 0) {
+          const next = data.pref_value as string[];
+          setSelectedYears(next);
+          try {
+            localStorage.setItem(PREF_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+        }
+      } catch (e) {
+        console.error('[Forecast] Load years pref failed:', e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const setYear = (y: string) => {
+    const next = [y];
+    setSelectedYears(next);
+    saveSelectedYearsPref(next);
+  };
+  const toggleYear = (y: string) => {
+    const next = selectedYears.includes(y)
+      ? (selectedYears.length === 1 ? selectedYears : selectedYears.filter((item) => item !== y))
+      : [...selectedYears, y].sort();
+    setSelectedYears(next);
+    saveSelectedYearsPref(next);
   };
   const [buyerFilter, setBuyerFilter] = useState<string>('ALL');
   const [rows, setRows] = useState<MatrixRow[]>([]);
