@@ -424,7 +424,7 @@ export default function PaymentTrackingPage() {
 
     activeRows.forEach((r) => {
       const qty = getRowQty(r);
-      const rev = getRowRevenue(r);
+      let rev = getRowRevenue(r);
       const cust = getCustomer(r);
       const cb = ensureCust(cust);
 
