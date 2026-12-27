@@ -433,6 +433,17 @@ export default function PaymentTrackingPage() {
       cb.totalQty += qty;
       cb.projectedRev += rev;
 
+      if (rev <= 0 && qty > 0) {
+        const recAll = r as Record<string, unknown>;
+        const fbPrice = estPriceMap(
+          getCustomer(r),
+          String(recAll.style_description || recAll.style_name || recAll.model || ''),
+          String(recAll.buyer_item_number || recAll.item || recAll.sku || ''),
+          String(recAll.color_description || recAll.color || '')
+        );
+        if (fbPrice > 0) rev = qty * fbPrice;
+      }
+
       const createdDate = parseDate(r.order_receive_date || r.created_at);
       if (createdDate) {
         const cInfo = getISOWeekInfo(createdDate);
