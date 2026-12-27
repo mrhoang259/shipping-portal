@@ -674,11 +674,13 @@ export function EirTemplatePreview({
                           <img key={idx} src={u} onClick={() => { setLightboxImg(u); setLightboxZoom(1); }} title={isVi ? "Bấm để phóng to / tải ảnh" : "Click to zoom / download"} className="w-full h-24 object-cover rounded border border-slate-200 cursor-zoom-in hover:opacity-90 transition" />
                         ))}
                       </div>
-                    ) : (
-                      <div className="text-center text-[9px] italic text-slate-400">
-                        <div>[Insert Photo]</div>
-                        <div>(chèn hình ảnh)</div>
+                    ) : report.equipment_type === 'Truck' && g.id === 'ph4' ? (
+                      <div className="text-center text-[9px] italic text-slate-500 leading-tight">
+                        <div>Not applicable</div>
+                        <div>Không áp dụng</div>
                       </div>
+                    ) : (
+                      <div />
                     )}
                   </div>
                 </div>
@@ -713,10 +715,7 @@ export function EirTemplatePreview({
                         ))}
                       </div>
                     ) : (
-                      <div className="text-center text-[9px] italic text-slate-400">
-                        <div>[Insert Photo]</div>
-                        <div>(chèn hình ảnh)</div>
-                      </div>
+                      <div />
                     )}
                   </div>
                 </div>
@@ -787,7 +786,7 @@ export function EirTemplatePreview({
                   <div className="text-[8.5px] font-normal italic text-blue-100">{col.sub}</div>
                 </div>
                 <div className="divide-y divide-slate-400">
-                  <div className="grid grid-cols-5"><span className="col-span-2 bg-[#D9E1F2] p-1 font-semibold border-r border-slate-400">Inspection Date:</span><span className="col-span-3 p-1">{sig.date || ''}</span></div>
+                  <div className="grid grid-cols-5"><span className="col-span-2 bg-[#D9E1F2] p-1 font-semibold border-r border-slate-400">Inspection Date:</span><span className="col-span-3 p-1">{sig.date || report.ex_factory_date || ''}</span></div>
                   <div className="grid grid-cols-5"><span className="col-span-2 bg-[#D9E1F2] p-1 font-semibold border-r border-slate-400">{col.nameLabel.split(' / ')[0]}:</span><span className="col-span-3 p-1">{sig.name || ''}</span></div>
                   <div className="grid grid-cols-5"><span className="col-span-2 bg-[#D9E1F2] p-1 font-semibold border-r border-slate-400">Position:</span><span className="col-span-3 p-1">{sig.position || ''}</span></div>
                   <div className="grid grid-cols-5 min-h-[38px]"><span className="col-span-2 bg-[#D9E1F2] p-1 font-semibold border-r border-slate-400">Signature:</span><span className="col-span-3 p-1">{sig.signature || ''}</span></div>
@@ -1685,7 +1684,7 @@ export default function EquipmentReportPage() {
               </button>
               {(canUnlockEir || isAdmin) && (editingReport.is_locked || getEirLockState(editingReport).isOver24h || getEirLockState(editingReport).isOver7Days) && (
             <button onClick={handleToggleUnlock} className="px-3 h-7 rounded-lg border border-amber-400 bg-amber-50 text-amber-800 text-sm font-normal not-italic inline-flex items-center gap-1.5 hover:bg-amber-100">
-              {editingReport.is_locked ? 'Unlock Edit' : 'Lock Edit'}
+              {editingReport.is_locked ? (isVi ? 'Mở khóa sửa' : 'Unlock Edit') : (isVi ? 'Khóa sửa' : 'Lock Edit')}
             </button>
           )}
           <button disabled={saving || getEirLockState(editingReport).lockedForUser} onClick={() => handleSaveReport('Draft')} className="px-3 h-7 rounded-lg border border-slate-300 bg-slate-100 text-sm font-medium inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
