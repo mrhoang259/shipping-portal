@@ -475,7 +475,7 @@ export default function ShippingSummaryPage() {
   const plInputRef = useRef<HTMLInputElement>(null);
 
   const handleSavePoModal = async () => {
-    if (!selectedPoModal) return;
+    if (!selectedPoModal || !hasPermission('orders_summary', 'edit')) return;
     setPoModalSaving(true);
     const { id, factory_po_number, ...editableFields } = selectedPoModal as any;    const balanceOrder = (diffItems || []).map((d: any) => d.factory_po_number).filter(Boolean);
     if (balanceOrder.length > 0 && typeof window !== 'undefined') {
@@ -2771,7 +2771,7 @@ export default function ShippingSummaryPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 bg-white p-4 rounded-lg border border-slate-200">
                   {Object.entries(selectedPoModal).map(([key, val]) => {
                     if (key === 'id') return null;
-                    const isLocked = key === 'factory_po_number';
+                    const isLocked = key === 'factory_po_number' || !hasPermission('orders_summary', 'edit');
                     return (
                       <label key={key} className="flex flex-col gap-1 text-xs">
                         <span className="font-semibold text-slate-600 uppercase tracking-wide text-[10px]">
@@ -2805,16 +2805,18 @@ export default function ShippingSummaryPage() {
                 onClick={() => setSelectedPoModal(null)}
                 className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
               >
-                Hủy
+                {hasPermission('orders_summary', 'edit') ? 'Hủy' : 'Đóng'}
               </button>
-              <button
-                type="button"
-                disabled={poModalSaving}
-                onClick={handleSavePoModal}
-                className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
-              >
-                {poModalSaving ? 'Đang lưu...' : 'Lưu thay đổi'}
-              </button>
+              {hasPermission('orders_summary', 'edit') && (
+                <button
+                  type="button"
+                  disabled={poModalSaving}
+                  onClick={handleSavePoModal}
+                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {poModalSaving ? 'Đang lưu...' : 'Lưu thay đổi'}
+                </button>
+              )}
             </div>
           </div>
         </div>
