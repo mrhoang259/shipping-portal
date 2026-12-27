@@ -193,6 +193,51 @@ export default function PaymentTrackingPage() {
   const [selectedYears, setSelectedYears] = useState<string[]>([String(new Date().getFullYear())]);
   const yearLabel = selectedYears.length > 0 ? [...selectedYears].sort().join(', ') : '';
 
+  // Tải các năm đã tick từ localStorage (tức thì) và Supabase (đồng bộ đa thiết bị)
+  useEffect(() => {
+    let cancelled = false;
+    const PREF_KEY = 'payment_tracking_selected_years';
+    try {
+      const cached = localStorage.getItem(PREF_KEY);
+      if (cached !== null) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setSelectedYears(parsed as string[]);
+        }
+      }
+    } catch {
+      // ignore localStorage error
+    }
+    (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || cancelled) return;
+        const { data, error } = await supabase
+          .from('user_preferences')
+          .select('pref_value')
+          .eq('user_id', user.id)
+          .eq('pref_key', PREF_KEY)
+          .maybeSingle();
+        if (error) {
+          console.error('[PaymentTracking] Load years pref error:', error.message);
+          return;
+        }
+        if (!cancelled && data && Array.isArray(data.pref_value) && data.pref_value.length > 0) {
+          const next = data.pref_value as string[];
+          setSelectedYears(next);
+          try {
+            localStorage.setItem(PREF_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+        }
+      } catch (e) {
+        console.error('[PaymentTracking] Load years pref failed:', e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
   const loadData = async () => {
     setLoading(true);
     setError(null);
@@ -744,7 +789,38 @@ export default function PaymentTrackingPage() {
                       <input
                         type="checkbox"
                         checked={checked}
-                        onChange={() => setSelectedYears((prev) => prev.includes(y) ? (prev.length > 1 ? prev.filter((item) => item !== y) : prev) : [...prev, y].sort())}
+                        onChange={() => {
+                          const next = selectedYears.includes(y)
+                            ? (selectedYears.length > 1 ? selectedYears.filter((item) => item !== y) : selectedYears)
+                            : [...selectedYears, y].sort();
+                          setSelectedYears(next);
+                          const PREF_KEY = 'payment_tracking_selected_years';
+                          try {
+                            localStorage.setItem(PREF_KEY, JSON.stringify(next));
+                          } catch {
+                            // ignore
+                          }
+                          (async () => {
+                            try {
+                              const { data: { user } } = await supabase.auth.getUser();
+                              if (!user) return;
+                              const { error } = await supabase.from('user_preferences').upsert(
+                                {
+                                  user_id: user.id,
+                                  pref_key: PREF_KEY,
+                                  pref_value: next,
+                                  updated_at: new Date().toISOString(),
+                                },
+                                { onConflict: 'user_id,pref_key' }
+                              );
+                              if (error) {
+                                console.error('[PaymentTracking] Save years pref error:', error.message);
+                              }
+                            } catch (e) {
+                              console.error('[PaymentTracking] Save years pref failed:', e);
+                            }
+                          })();
+                        }}
                         className="h-3.5 w-3.5 rounded accent-white cursor-pointer"
                       />
                       <span>{y}</span>
