@@ -63,7 +63,7 @@ const COL_WIDTH_PX: Record<number, number> = {
   0: 84,
   1: 115,
   2: 110,
-  3: 115,
+  3: 140,
   4: 115,
   5: 115,
   6: 140,
