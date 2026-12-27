@@ -143,59 +143,49 @@ export default function PaymentTrackingPage() {
   const [selectedWeeks, setSelectedWeeks] = useState<string[] | null>(null);
   const [showWeekFilter, setShowWeekFilter] = useState(false);
   const [draftWeeks, setDraftWeeks] = useState<string[] | null>(null);
-  const [prefsLoaded, setPrefsLoaded] = useState(false);
-
-  // Tải các tuần đã tick của đúng người dùng từ Supabase khi mở trang
+  // Tải các tuần đã tick từ localStorage (tức thì) và Supabase (đồng bộ đa thiết bị)
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user || cancelled) {
-          if (!cancelled) setPrefsLoaded(true);
-          return;
-        }
-        const { data } = await supabase
-          .from('user_preferences')
-          .select('pref_value')
-          .eq('user_id', user.id)
-          .eq('pref_key', 'payment_tracking_selected_weeks')
-          .maybeSingle();
-        if (!cancelled && data && Array.isArray(data.pref_value)) {
-          setSelectedWeeks(data.pref_value as string[]);
-        }
-      } catch {
-        // Bỏ qua lỗi mạng/chưa tạo bảng để trang vẫn chạy bình thường
-      } finally {
-        if (!cancelled) setPrefsLoaded(true);
+    const PREF_KEY = 'payment_tracking_selected_weeks';
+    try {
+      const cached = localStorage.getItem(PREF_KEY);
+      if (cached !== null) {
+        const parsed = JSON.parse(cached);
+        setSelectedWeeks(Array.isArray(parsed) ? (parsed as string[]) : null);
       }
-    })();
-    return () => { cancelled = true; };
-  }, []);
-
-  // Tự động lưu lên Supabase mỗi khi người dùng thay đổi selectedWeeks
-  useEffect(() => {
-    if (!prefsLoaded) return;
-    let cancelled = false;
+    } catch {
+      // ignore localStorage error
+    }
     (async () => {
       try {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user || cancelled) return;
-        await supabase.from('user_preferences').upsert(
-          {
-            user_id: user.id,
-            pref_key: 'payment_tracking_selected_weeks',
-            pref_value: selectedWeeks ?? [],
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,pref_key' }
-        );
-      } catch {
-        // Ignore transient save errors
+        const { data, error } = await supabase
+          .from('user_preferences')
+          .select('pref_value')
+          .eq('user_id', user.id)
+          .eq('pref_key', PREF_KEY)
+          .maybeSingle();
+        if (error) {
+          console.error('[PaymentTracking] Load weeks pref error:', error.message);
+          return;
+        }
+        if (!cancelled && data) {
+          const val = data.pref_value;
+          const next = Array.isArray(val) ? (val as string[]) : null;
+          setSelectedWeeks(next);
+          try {
+            localStorage.setItem(PREF_KEY, JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+        }
+      } catch (e) {
+        console.error('[PaymentTracking] Load weeks pref failed:', e);
       }
     })();
     return () => { cancelled = true; };
-  }, [selectedWeeks, prefsLoaded]);
+  }, []);
   const [forecastRows, setForecastRows] = useState<Array<{ buyer_name?: string; style_name?: string; month_key?: string; forecast_qty?: number; est_unit_price?: number }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -568,12 +558,36 @@ export default function PaymentTrackingPage() {
   };
 
   const applyWeekFilter = () => {
-    if (draftWeeks === null || draftWeeks.length === allWeekKeys.length) {
-      setSelectedWeeks(null);
-    } else {
-      setSelectedWeeks(draftWeeks);
-    }
+    const PREF_KEY = 'payment_tracking_selected_weeks';
+    const nextValue: string[] | null =
+      draftWeeks === null || draftWeeks.length === allWeekKeys.length ? null : draftWeeks;
+    setSelectedWeeks(nextValue);
     setShowWeekFilter(false);
+    try {
+      localStorage.setItem(PREF_KEY, JSON.stringify(nextValue));
+    } catch {
+      // ignore localStorage error
+    }
+    (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        const { error } = await supabase.from('user_preferences').upsert(
+          {
+            user_id: user.id,
+            pref_key: PREF_KEY,
+            pref_value: nextValue,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id,pref_key' }
+        );
+        if (error) {
+          console.error('[PaymentTracking] Save weeks pref error:', error.message);
+        }
+      } catch (e) {
+        console.error('[PaymentTracking] Save weeks pref failed:', e);
+      }
+    })();
   };
   const forecastYearPlan = useMemo(() => {
     const fcYears = selectedYears.filter((y) => Number(y) > 2026).sort();
