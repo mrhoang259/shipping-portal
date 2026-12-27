@@ -551,32 +551,6 @@ export default function AdminUsersPage() {
           <button type="button" onClick={() => { setMessage(null); if (!newDeptCode && departments.length > 0) setNewDeptCode(departments[0].code); setShowCreateModal(true); }} className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">+ Tạo User mới</button>
         </div>
 
-                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="text-sm font-semibold text-slate-800">Cấu hình số ngày khóa EIR</div>
-            <div className="text-xs text-slate-500">Số ngày tính từ Ex-Factory Date trước khi khóa tạo/sửa (trừ Admin & user có quyền Lock/Unlock).</div>
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="number"
-              min={1}
-              step={1}
-              value={eirLockDaysInput}
-              onChange={(e) => setEirLockDaysInput(e.target.value)}
-              className="w-20 px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg text-center"
-            />
-            <span className="text-xs text-slate-600">ngày</span>
-            <button
-              type="button"
-              onClick={handleSaveEirLockDays}
-              disabled={savingEirDays}
-              className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {savingEirDays ? 'Đang lưu...' : 'Lưu'}
-            </button>
-          </div>
-        </div>
-
         {tab === 'users' ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-4 space-y-2">
@@ -888,7 +862,33 @@ export default function AdminUsersPage() {
           </div>
         </div>
       )}
-      <EirSignoffPresetsManager />
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold text-slate-800">Cấu hình số ngày khóa EIR</div>
+            <div className="text-xs text-slate-500">Số ngày tính từ Ex-Factory Date trước khi khóa tạo/sửa (trừ Admin & user có quyền Lock/Unlock).</div>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              min={1}
+              step={1}
+              value={eirLockDaysInput}
+              onChange={(e) => setEirLockDaysInput(e.target.value)}
+              className="w-20 px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg text-center"
+            />
+            <span className="text-xs text-slate-600">ngày</span>
+            <button
+              type="button"
+              onClick={handleSaveEirLockDays}
+              disabled={savingEirDays}
+              className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              {savingEirDays ? 'Đang lưu...' : 'Lưu'}
+            </button>
+          </div>
+        </div>
+
+        <EirSignoffPresetsManager />
     </div>
   );
 }
