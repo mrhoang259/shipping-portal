@@ -1599,10 +1599,31 @@ export default function EquipmentReportPage() {
     if (!editingReport) return;
     try {
       const dataUrl = await compressImageToDataUrl(file);
+      let finalPhotoValue = dataUrl;
+      try {
+        const blob = await (await fetch(dataUrl)).blob();
+        const reportKey = editingReport?.id || 'draft';
+        const filePath = `${reportKey}/${groupId}_${slotIdx}_${Date.now()}.jpg`;
+        const { error: uploadErr } = await supabase.storage
+          .from('eir-photos')
+          .upload(filePath, blob, {
+            contentType: 'image/jpeg',
+            cacheControl: '31536000',
+            upsert: true,
+          });
+        if (!uploadErr) {
+          const { data: pubData } = supabase.storage.from('eir-photos').getPublicUrl(filePath);
+          if (pubData?.publicUrl) {
+            finalPhotoValue = pubData.publicUrl;
+          }
+        }
+      } catch {
+        // Fallback giữ dataUrl nếu upload Storage lỗi tạm thời
+      }
       setEditingReport((prev) => {
         if (!prev) return prev;
         const curr: [string, string] = prev.photos?.[groupId] ? [prev.photos[groupId][0] || '', prev.photos[groupId][1] || ''] : ['', ''];
-        curr[slotIdx] = dataUrl;
+        curr[slotIdx] = finalPhotoValue;
         return { ...prev, photos: { ...prev.photos, [groupId]: curr } };
       });
       setIsDirty(true);
