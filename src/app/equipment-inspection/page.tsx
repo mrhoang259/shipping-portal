@@ -2129,7 +2129,7 @@ export default function EquipmentReportPage() {
                       <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1">
                         {overdueList.map((d) => (
                           <span key={d.invoice} className="px-2 py-0.5 rounded bg-white border border-red-300 font-medium text-[11px]">
-                            {d.invoice} · <strong className="text-red-700">{isVi ? `${d.diffDays}n` : `${d.diffDays}d`}</strong> · {d.method} · {d.status}
+                            {d.invoice} · <strong className="text-red-700">{isVi ? `${d.diffDays}n` : `${d.diffDays}d`}</strong> · {d.method} · {d.status === 'Chưa tạo' ? (isVi ? 'Chưa tạo' : 'Not Created') : d.status}
                           </span>
                         ))}
                       </div>
@@ -2146,7 +2146,7 @@ export default function EquipmentReportPage() {
                       <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1">
                         {upcomingList.map((d) => (
                           <span key={d.invoice} className="px-2 py-0.5 rounded bg-white border border-amber-300 font-medium text-[11px]">
-                            {d.invoice} · {d.date} · {d.method} · {d.status}
+                            {d.invoice} · {d.date} · {d.method} · {d.status === 'Chưa tạo' ? (isVi ? 'Chưa tạo' : 'Not Created') : d.status}
                           </span>
                         ))}
                       </div>
