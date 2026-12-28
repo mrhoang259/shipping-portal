@@ -39,7 +39,8 @@ export type ModuleKey =
   | 'payment_tracking'
   | 'forecast'
   | 'admin_users'
-  | 'audit_logs';
+  | 'audit_logs'
+  | 'system_usage';
 
 export type PermissionsMap = Partial<
   Record<ModuleKey, Partial<Record<PermissionAction, boolean>>>
@@ -170,11 +171,11 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
     label: '4. Shipping Documents',
     actions: ['view', 'create', 'edit', 'delete', 'export'],
     actionItems: [
-      { key: 'view', label: 'Xem chứng từ' },
-      { key: 'create', label: 'Tạo / Upload chứng từ' },
-      { key: 'edit', label: 'Sửa chứng từ' },
-      { key: 'delete', label: 'Xóa chứng từ' },
-      { key: 'export', label: 'Xuất / Tải về' },
+      { key: 'view', label: 'Xem chứng từ & lọc Shipped / ẩn Invoice đã tạo' },
+      { key: 'create', label: 'Tạo chứng từ (multi-PO, merge mix-size) / Upload' },
+      { key: 'edit', label: 'Sửa chứng từ & đồng bộ trường từ Load Plan' },
+      { key: 'delete', label: 'Xóa chứng từ (bắt buộc nhập lý do)' },
+      { key: 'export', label: 'Xuất Excel (print area động) / Tải về' },
     ],
   },
   {
@@ -276,6 +277,14 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
     actionItems: [
       { key: 'view', label: 'Xem lịch sử thao tác hệ thống' },
       { key: 'export', label: 'Xuất file log' },
+    ],
+  },
+  {
+    key: 'system_usage',
+    label: '10. Thống kê sử dụng (System Usage)',
+    actions: ['view'],
+    actionItems: [
+      { key: 'view', label: 'Xem thống kê lưu lượng & sử dụng hệ thống' },
     ],
   },
 ];
