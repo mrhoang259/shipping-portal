@@ -858,13 +858,8 @@ export default function LoadPlanPage() {
         if (!ok) return false;
       }
       if (searchText.trim()) {
-        const tokens = searchText
-          .split(/[\s,;]+/)
-          .map((t) => t.trim().toLowerCase())
-          .filter(Boolean);
-        const vals = COLUMNS.map((col) => String((r as any)[col.key] ?? '').toLowerCase());
-        const hit = tokens.some((q) => vals.some((v) => v.includes(q)));
-        if (!hit) return false;
+        const vals = COLUMNS.map((col) => String((r as any)[col.key] ?? ''));
+        if (!matchesExactPhrase(searchText, vals)) return false;
       }
       for (const [k, allowed] of Object.entries(columnFilters)) {
         if (k === targetKey) continue;
@@ -930,6 +925,54 @@ export default function LoadPlanPage() {
     if (openFilterCol === colKey) setOpenFilterCol(null);
   };
 
+function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
+  const norm = (s: string) =>
+    s.replace(/\s*\|\s*/g, ' | ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const q = norm(rawInput);
+  if (!q) return true;
+
+  const cleanedCandidates = candidates.map((c) => norm(c)).filter(Boolean);
+  if (cleanedCandidates.length === 0) return false;
+
+  if (q.includes('|') || /\s+/.test(q)) {
+    const phrases = q
+      .split(/[,;]+/)
+      .map((p) => norm(p))
+      .filter(Boolean);
+    return phrases.some((phrase) => cleanedCandidates.some((v) => v.includes(phrase)));
+  }
+
+  const tokens = q.split(/[,;]+/).map((t) => t.trim()).filter(Boolean);
+  return tokens.some((tok) => cleanedCandidates.some((v) => v.includes(tok)));
+}
+
+function matchesExactPhrase(rawInput: string, candidates: string[]): boolean {
+  const norm = (s: string) =>
+    s.replace(/\s*\|\s*/g, ' | ').replace(/\s+/g, ' ').trim().toLowerCase();
+
+  const phrases = rawInput
+    .split(/\r?\n/)
+    .map((line) => norm(line))
+    .filter(Boolean);
+
+  if (phrases.length === 0) return true;
+
+  const vals = candidates.map((c) => norm(c)).filter(Boolean);
+  if (vals.length === 0) return false;
+
+  const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  return phrases.some((phrase) => {
+    // Neu la tu don (khong co khoang trang va khong co '|'): khop tron tu / token, tranh "men" dinh vao "women"
+    if (!phrase.includes('|') && !/\s/.test(phrase)) {
+      const wordRe = new RegExp(`(^|[^a-z0-9_])(${escapeRegExp(phrase)})([^a-z0-9_]|$)`, 'i');
+      return vals.some((v) => wordRe.test(v));
+    }
+    // Neu la cum tu hoac co '|': khop nguyen cum
+    return vals.some((v) => v.includes(phrase));
+  });
+}
+
   const filteredRows = useMemo(() => {
     return rows.filter((r) => {
       const isArch = Boolean((r as any).isArchived);
@@ -945,13 +988,8 @@ export default function LoadPlanPage() {
         if (!ok) return false;
       }
       if (searchText.trim()) {
-        const tokens = searchText
-          .split(/[\s,;]+/)
-          .map((t) => t.trim().toLowerCase())
-          .filter(Boolean);
-        const vals = COLUMNS.map((col) => String((r as any)[col.key] ?? '').toLowerCase());
-        const hit = tokens.some((q) => vals.some((v) => v.includes(q)));
-        if (!hit) return false;
+        const vals = COLUMNS.map((col) => String((r as any)[col.key] ?? ''));
+        if (!matchesExactPhrase(searchText, vals)) return false;
       }
       for (const [k, allowed] of Object.entries(columnFilters)) {
         if (!allowed || allowed.length === 0) continue;

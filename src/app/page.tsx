@@ -676,6 +676,54 @@ export default function ShippingSummaryPage() {
     setFilterPopup(null);
   };
 
+function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
+  const norm = (s: string) =>
+    s.replace(/\s*\|\s*/g, ' | ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const q = norm(rawInput);
+  if (!q) return true;
+
+  const cleanedCandidates = candidates.map((c) => norm(c)).filter(Boolean);
+  if (cleanedCandidates.length === 0) return false;
+
+  if (q.includes('|') || /\s+/.test(q)) {
+    const phrases = q
+      .split(/[,;]+/)
+      .map((p) => norm(p))
+      .filter(Boolean);
+    return phrases.some((phrase) => cleanedCandidates.some((v) => v.includes(phrase)));
+  }
+
+  const tokens = q.split(/[,;]+/).map((t) => t.trim()).filter(Boolean);
+  return tokens.some((tok) => cleanedCandidates.some((v) => v.includes(tok)));
+}
+
+function matchesExactPhrase(rawInput: string, candidates: string[]): boolean {
+  const norm = (s: string) =>
+    s.replace(/\s*\|\s*/g, ' | ').replace(/\s+/g, ' ').trim().toLowerCase();
+
+  const phrases = rawInput
+    .split(/\r?\n/)
+    .map((line) => norm(line))
+    .filter(Boolean);
+
+  if (phrases.length === 0) return true;
+
+  const vals = candidates.map((c) => norm(c)).filter(Boolean);
+  if (vals.length === 0) return false;
+
+  const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  return phrases.some((phrase) => {
+    // Neu la tu don (khong co khoang trang va khong co '|'): khop tron tu / token, tranh "men" dinh vao "women"
+    if (!phrase.includes('|') && !/\s/.test(phrase)) {
+      const wordRe = new RegExp(`(^|[^a-z0-9_])(${escapeRegExp(phrase)})([^a-z0-9_]|$)`, 'i');
+      return vals.some((v) => wordRe.test(v));
+    }
+    // Neu la cum tu hoac co '|': khop nguyen cum
+    return vals.some((v) => v.includes(phrase));
+  });
+}
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const activeEntries = Object.entries(colFilters);
@@ -691,18 +739,14 @@ export default function ShippingSummaryPage() {
       }
 
       if (q) {
-        const tokens = q.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean);
         const rowValues = Object.values(r).flatMap((val) => {
           if (val === null || val === undefined) return [];
           if (typeof val === 'object') {
-            return Object.values(val as Record<string, unknown>).map((sub) =>
-              String(sub ?? '').toLowerCase()
-            );
+            return Object.values(val as Record<string, unknown>).map((sub) => String(sub ?? ''));
           }
-          return [String(val).toLowerCase()];
+          return [String(val)];
         });
-        const hit = tokens.some((tok) => rowValues.some((v) => v.includes(tok)));
-        if (!hit) return false;
+        if (!matchesExactPhrase(search, rowValues)) return false;
       }
       for (const [colIdxStr, allowedArr] of activeEntries) {
         const colIdx = Number(colIdxStr);
