@@ -47,7 +47,6 @@ interface LoadPlanItem {
   nexus_docs_upload?: string | null;
   factory_po_number?: string;
   po_number?: string;  quantity_prs?: number | string;
-  quantity_prs?: number | string;
   ctns?: number | string;
   shipment_status?: string;
   status?: string;

@@ -853,7 +853,7 @@ export default function ShippingDocumentsPage() {
             shipment_method: group.shipment_method,
             vessel_flight_no: group.vessel_flight_no || pickStrFlexible(group.rows[0] || {}, 'vessel_flight_no', 'vessel_or_flight_no', 'Vessel or Flight no.', 'vessel_no', 'vessel'),
             vessel_flight_etd: (group.vessel_flight_etd || pickStrFlexible(group.rows[0] || {}, 'vessel_flight_etd', 'vessel_or_flight_etd', 'Vessel or Flight ETD', 'etd') || '').slice(0, 10) || null,
-            place_of_delivery: group.place_of_delivery || pickStrFlexible(lpInfoMap.get(group.invoice_no.toUpperCase()) || {}, 'place_of_delivery', 'Place of Delivery'),
+            place_of_delivery: group.place_of_delivery || pickStrFlexible(group.rows[0] || {}, 'place_of_delivery', 'Place of Delivery'),
             consignee_text: matchedCustomer?.consignee_name || '',
             ship_to_text: matchedCustomer?.ship_to || '',
             quantity_prs: group.quantity_prs,
@@ -869,28 +869,11 @@ export default function ShippingDocumentsPage() {
       );
 
       const invNos = payloads.map((p: any) => String(p.invoice_no || '').trim()).filter(Boolean);
-      const { data: existingRows, error: checkErr } = await supabase
+      const { data: existingRows, error: dupCheckErr } = await supabase
         .from('shipping_documents')
         .select('invoice_no')
         .in('invoice_no', invNos);
-      if (checkErr) throw checkErr;
-
-      if (existingRows && existingRows.length > 0) {
-        const dupList = Array.from(new Set(existingRows.map((r: any) => r.invoice_no))).join(', ');
-        alert(
-          isVi
-            ? `Invoice đã tồn tại, không thể tạo trùng: ${dupList}\nVui lòng xóa bản cũ trước khi tạo lại.`
-            : `Duplicate invoice(s) already exist: ${dupList}\nPlease delete the existing record before recreating.`
-        );
-        return;
-      }
-
-      const invNos = payloads.map((p: any) => String(p.invoice_no || '').trim()).filter(Boolean);
-      const { data: existingRows, error: checkErr } = await supabase
-        .from('shipping_documents')
-        .select('invoice_no')
-        .in('invoice_no', invNos);
-      if (checkErr) throw checkErr;
+      if (dupCheckErr) throw dupCheckErr;
 
       if (existingRows && existingRows.length > 0) {
         const dupList = Array.from(new Set(existingRows.map((r: any) => r.invoice_no))).join(', ');
