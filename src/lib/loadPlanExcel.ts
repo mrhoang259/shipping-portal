@@ -1161,7 +1161,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   const headers = [
     'Ex/Ft date', 'Onboard date', 'Invoice Number', 'PO Number', 'WSV PO Number',
     'Buyer Item Number', 'Color Description', 'Destination Country', 'Warehouse Code', 'Shipment Method',
-    'Style Description', 'Gender', 'Order type', 'Quantity (prs)', 'Shipment status',
+    'Style Description', 'Gender', 'Order type', 'PO Category', 'Quantity (prs)', 'Shipment status',
   ];
   ws.addRow(headers); // dòng 8
 
@@ -1226,7 +1226,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     style: string;
     gender: string;
     orderType: string;
-    qty: number;
+    poCategory: string; qty: number;
     status: string;
   }> = [];
 
@@ -1264,6 +1264,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
           style: r.style_description ?? '',
           gender: r.gender ?? '',
           orderType: (batch as any).customer || r.order_type || 'ASP',
+          poCategory: String(r.po_category ?? (ssByPo.get(String(r.factory_po_number || '').trim().toLowerCase()) as any)?.po_category ?? (ssByPo.get(String(r.factory_po_number || '').trim().toLowerCase()) as any)?.['PO Category'] ?? '').trim(),
           qty: batch.qty,
           status: isPartial ? 'PARTIAL' : 'SHIPPED',
         });
@@ -1305,6 +1306,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
         style: String(ss.style_description ?? ''),
         gender: String(ss.gender ?? ''),
         orderType: (batch as any).customer || 'ASP',
+        poCategory: String(ss.po_category ?? ss['PO Category'] ?? '').trim(),
         qty: batch.qty,
         status: isPartial ? 'PARTIAL' : 'SHIPPED',
       });
@@ -1313,7 +1315,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
 
   // Helper tô màu dòng Total (chuẩn mẫu anh gửi)
   const styleSummaryRow = (row: ExcelJS.Row, bgArgb: string, fontArgb = 'FF0F172A') => {
-    for (let col = 1; col <= 15; col++) {
+    for (let col = 1; col <= 16; col++) {
       const cell = row.getCell(col);
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bgArgb } };
       cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: fontArgb } };
@@ -1388,19 +1390,38 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       r.style_description ?? '',
       r.gender ?? '',
       r.order_type ?? '',
+      r.po_category ?? '',
       r.quantity_prs,
       r.shipment_status ?? '',
     ]);
     dRow.getCell(1).numFmt = 'dd-mmm-yyyy';
     dRow.getCell(2).numFmt = 'dd-mmm-yyyy';
-    dRow.getCell(14).numFmt = '#,##0';
+    dRow.getCell(15).numFmt = '#,##0';
+    dRow.getCell(14).alignment = { vertical: 'middle', horizontal: 'center' };
+    const onStCell = dRow.getCell(16);
+    onStCell.alignment = { vertical: 'middle', horizontal: 'center' };
+    const onStVal = String(dRow.getCell(16).value ?? '').toUpperCase();
+    if (onStVal === 'SHIPPED') {
+      onStCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+      onStCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF166534' } };
+    } else if (onStVal === 'PARTIAL') {
+      onStCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+      onStCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
+    }
   }
   const onEndRow = ws.rowCount;
+  for (let rr = onStartRow; rr <= onEndRow; rr++) {
+    const rObj = ws.getRow(rr);
+    rObj.getCell(14).alignment = { vertical: 'middle', horizontal: 'center' };
+    rObj.getCell(15).alignment = { vertical: 'middle', horizontal: 'right' };
+    rObj.getCell(15).numFmt = '#,##0';
+    rObj.getCell(16).alignment = { vertical: 'middle', horizontal: 'center' };
+  }
 
   const onTotRow = ws.addRow([
-    '', '', '', '', '', '', '', '', '', '', 'TOTAL ON', '', '',
+    '', '', '', '', '', '', '', '', '', '', 'TOTAL ON', '', '', '',
     onRows.length > 0
-      ? { formula: `SUM(N${onStartRow}:N${onEndRow})`, result: onTotalQty }
+      ? { formula: `SUM(O${onStartRow}:O${onEndRow})`, result: onTotalQty }
       : 0,
     '',
   ]);
@@ -1436,11 +1457,12 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
         item.style,
         item.gender,
         item.orderType,
+        item.poCategory ?? '',
         item.qty,
         item.status,
       ]);
       dRow.height = 19;
-      for (let col = 1; col <= 15; col++) {
+      for (let col = 1; col <= 16; col++) {
         const cell = dRow.getCell(col);
         cell.font = { name: 'Arial', size: 9.5, color: { argb: 'FF1F2937' } };
         cell.fill = {
@@ -1457,17 +1479,28 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
         cell.alignment = {
           vertical: 'middle',
           horizontal:
-            col === 1 || col === 2 || col === 12 || col === 13 || col === 15
+            col === 1 || col === 2 || col === 12 || col === 13 || col === 14 || col === 16
               ? 'center'
-              : col === 14
+              : col === 15
               ? 'right'
               : 'left',
         };
       }
       dRow.getCell(1).numFmt = 'dd-mmm-yyyy';
     dRow.getCell(2).numFmt = 'dd-mmm-yyyy';
-    dRow.getCell(14).numFmt = '#,##0';
-      const stCell = dRow.getCell(15);
+    dRow.getCell(15).numFmt = '#,##0';
+    dRow.getCell(14).alignment = { vertical: 'middle', horizontal: 'center' };
+    const onStCell = dRow.getCell(16);
+    onStCell.alignment = { vertical: 'middle', horizontal: 'center' };
+    const onStVal = String(dRow.getCell(16).value ?? '').toUpperCase();
+    if (onStVal === 'SHIPPED') {
+      onStCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+      onStCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF166534' } };
+    } else if (onStVal === 'PARTIAL') {
+      onStCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+      onStCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
+    }
+      const stCell = dRow.getCell(16);
       const stVal = String(item.status || '').toUpperCase();
       if (stVal === 'SHIPPED') {
         stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
@@ -1479,9 +1512,9 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     }
     const endR = ws.rowCount;
     const sumRow = ws.addRow([
-      '', '', '', '', '', '', '', '', '', '', `TOTAL ${groupLabel}`, '', '',
+      '', '', '', '', '', '', '', '', '', '', `TOTAL ${groupLabel}`, '', '', '',
       items.length > 0
-        ? { formula: `SUM(N${startR}:N${endR})`, result: totalQ }
+        ? { formula: `SUM(O${startR}:O${endR})`, result: totalQ }
         : 0,
       '',
     ]);
@@ -1519,9 +1552,9 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   ws.addRow([]);
 
   // ── DÒNG GRAND TOTAL (nền xanh dương đậm nổi bật) ──
-  const grandFormula = totalRowNums.map((n) => `N${n}`).join('+');
+  const grandFormula = totalRowNums.map((n) => `O${n}`).join('+');
   const totRow = ws.addRow([
-    '', '', '', '', '', '', '', '', '', '', 'GRAND TOTAL', '', '',
+    '', '', '', '', '', '', '', '', '', '', 'GRAND TOTAL', '', '', '',
     { formula: grandFormula, result: grandTotalQty },
     '',
   ]);
@@ -1544,7 +1577,39 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     dateColIndexes: [1, 2, 12, 13],
   });
 
-  applyCustomColumnWidths(ws, 8, startDataRow, 8 + rows.length, 15);
+  applyCustomColumnWidths(ws, 8, startDataRow, 8 + rows.length, 16);
+
+  // Chinh lai chieu rong PO Category (N) va Quantity (O) + bat wrapText header
+  ws.getColumn(14).width = 10;
+  ws.getColumn(15).width = 11;
+  ws.getColumn(16).width = 15;
+  const hdrRow = ws.getRow(8);
+  const srcHdrCell = hdrRow.getCell(15);
+  const stHdrCell = hdrRow.getCell(16);
+  if (srcHdrCell.fill) stHdrCell.fill = srcHdrCell.fill;
+  if (srcHdrCell.font) stHdrCell.font = srcHdrCell.font;
+  if (srcHdrCell.border) stHdrCell.border = srcHdrCell.border;
+  stHdrCell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+  hdrRow.getCell(14).alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+  hdrRow.getCell(15).alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+
+  // Ep width & can giua toan bo cot PO Category (N = 14) va Quantity (O = 15) tu header den cuoi bang
+  ws.getColumn(14).width = 10;
+  ws.getColumn(15).width = 11;
+  for (let rr = 8; rr <= ws.rowCount; rr++) {
+    const rowObj = ws.getRow(rr);
+    rowObj.height = rr === 8 ? 28 : 19;
+    rowObj.getCell(14).alignment = { vertical: 'middle', horizontal: 'center', wrapText: rr === 8 };
+    rowObj.getCell(15).alignment = { vertical: 'middle', horizontal: 'center', wrapText: rr === 8 };
+
+    // Can giua tat ca cac o cua dong TOTAL va GRAND TOTAL
+    const labelVal = String(rowObj.getCell(11).value ?? '').toUpperCase();
+    if (labelVal.includes('TOTAL')) {
+      for (let cc = 1; cc <= 16; cc++) {
+        rowObj.getCell(cc).alignment = { vertical: 'middle', horizontal: 'center' };
+      }
+    }
+  }
 
   // Bật bộ lọc (AutoFilter) trên dòng header số 8 (A8 -> O...)
   ws.autoFilter = {
