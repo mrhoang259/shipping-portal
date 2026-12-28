@@ -885,6 +885,23 @@ export default function ShippingDocumentsPage() {
         return;
       }
 
+      const invNos = payloads.map((p: any) => String(p.invoice_no || '').trim()).filter(Boolean);
+      const { data: existingRows, error: checkErr } = await supabase
+        .from('shipping_documents')
+        .select('invoice_no')
+        .in('invoice_no', invNos);
+      if (checkErr) throw checkErr;
+
+      if (existingRows && existingRows.length > 0) {
+        const dupList = Array.from(new Set(existingRows.map((r: any) => r.invoice_no))).join(', ');
+        alert(
+          isVi
+            ? `Invoice đã tồn tại, không thể tạo trùng: ${dupList}\nVui lòng xóa bản cũ trước khi tạo lại.`
+            : `Duplicate invoice(s) already exist: ${dupList}\nPlease delete the existing record before recreating.`
+        );
+        return;
+      }
+
       const { error } = await supabase.from('shipping_documents').insert(payloads);
       if (error) throw error;
 
