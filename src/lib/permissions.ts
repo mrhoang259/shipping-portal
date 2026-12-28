@@ -14,6 +14,8 @@
   | 'move_status'
   | 'export_excel'
   | 'export_csv'
+  | 'export_pdf'
+  | 'export_pdf_signed'
   | 'export_final'
   | 'export_shipment_report'
   | 'export_shipment_schedule'
@@ -169,13 +171,15 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
   {
     key: 'shipping_documents',
     label: '4. Shipping Documents',
-    actions: ['view', 'create', 'edit', 'delete', 'export'],
+    actions: ['view', 'create', 'edit', 'delete', 'export', 'export_pdf', 'export_pdf_signed'],
     actionItems: [
       { key: 'view', label: 'Xem chứng từ & lọc Shipped / ẩn Invoice đã tạo' },
       { key: 'create', label: 'Tạo chứng từ (multi-PO, merge mix-size) / Upload' },
       { key: 'edit', label: 'Sửa chứng từ & đồng bộ trường từ Load Plan' },
       { key: 'delete', label: 'Xóa chứng từ (bắt buộc nhập lý do)' },
       { key: 'export', label: 'Xuất Excel (print area động) / Tải về' },
+      { key: 'export_pdf', label: 'Xuất PDF (không chữ ký)' },
+      { key: 'export_pdf_signed', label: 'Xuất PDF (kèm chữ ký / mộc)' },
     ],
   },
   {
@@ -305,6 +309,8 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   move_status: 'Chuyển trạng thái',
   export_excel: 'Export Excel',
   export_csv: 'Export CSV',
+  export_pdf: 'Xuất PDF (không chữ ký)',
+  export_pdf_signed: 'Xuất PDF (kèm chữ ký / mộc)',
   export_final: 'Xuất Final Load Plan',
   export_shipment_report: 'Xuất 01. Shipment report',
   export_shipment_schedule: 'Xuất 02. Shipment schedule',

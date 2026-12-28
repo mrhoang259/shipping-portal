@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useAuth } from '@/components/AuthProvider';
 
 import { normalizeLoadPlanRow } from '@/lib/rowAdapters';
 import { useLanguage } from '@/components/LanguageProvider';
@@ -243,6 +244,7 @@ function pickStrFlexible(obj: Record<string, any>, ...candidates: string[]): str
   return '';
 }
 export default function ShippingDocumentsPage() {
+  const { hasPermission } = useAuth();
   const [activeTab, setActiveTab] = useState<'docs' | 'customers'>('docs');
 
   // Saved shipping docs state
@@ -285,14 +287,17 @@ export default function ShippingDocumentsPage() {
   const [deleteReason, setDeleteReason] = useState('');
   const [deletingDoc, setDeletingDoc] = useState(false);
   const [previewTab, setPreviewTab] = useState<'invoice' | 'packing'>('invoice');
+  const [docSearch, setDocSearch] = useState('');
+  const [showPdfModal, setShowPdfModal] = useState(false);
+  const [pdfIncludeSignature, setPdfIncludeSignature] = useState(false);
 
   const loadDocs = async () => {
     setLoadingDocs(true);
     const { data, error } = await supabase
       .from('shipping_documents')
       .select('*')
-      .order('created_at', { ascending: false });
-    if (!error && data) setDocs(data as SavedDocRow[]);
+      .order('invoice_no', { ascending: false });
+    if (!error && data) { const { data: lpS } = await supabase.from('load_plan_state').select('rows').eq('id', 'main').single(); const lpArr = Array.isArray(lpS?.rows) ? lpS.rows : []; const enriched = data.map((d: any) => { if (d.invoice_date) return d; const m = lpArr.find((r: any) => String(r?.invoice_no || r?.invoice_number || '').trim().toUpperCase() === String(d.invoice_no || '').trim().toUpperCase()); return m?.invoice_date ? { ...d, invoice_date: String(m.invoice_date).slice(0, 10) } : d; }); setDocs(enriched as SavedDocRow[]); }
     setLoadingDocs(false);
   };
 
@@ -531,7 +536,7 @@ export default function ShippingDocumentsPage() {
 
   const toggleSelectAll = () => {
     if (selectedIds.length === docs.length) setSelectedIds([]);
-    else setSelectedIds(docs.map((d) => d.id));
+    else setSelectedIds(filteredDocs.map((d) => d.id));
   };
 
   const handleDownloadSelected = async () => {
@@ -690,7 +695,7 @@ export default function ShippingDocumentsPage() {
       customers.find(
         (c) =>
           (c.warehouse_code || '').trim().toUpperCase() === normWh &&
-          normalizeShipmentMethod(c.shipment_method).toLowerCase() === normMethod
+          normalizeShipmentMethod(c.shipment_method).toLowerCase() === (normMethod.includes('private parcel') ? 'air' : normMethod)
       ) ||
       customers.find(
         (c) =>
@@ -779,6 +784,7 @@ export default function ShippingDocumentsPage() {
 
                 packingBlocks.push({
                   po_number: item.po_number,
+                  wsv_po_number: item.wsv_po_number,
                   buyer_item_number: item.buyer_item_number,
                   style_description: item.style_description,
                   color_description: item.color_description || pickStr(pl, 'color'),
@@ -837,6 +843,7 @@ export default function ShippingDocumentsPage() {
 
               packingBlocks.push({
                 po_number: item.po_number,
+                  wsv_po_number: item.wsv_po_number,
                 buyer_item_number: item.buyer_item_number,
                 style_description: item.style_description,
                 color_description: item.color_description || pickStr(pl, 'color'),
@@ -899,6 +906,87 @@ export default function ShippingDocumentsPage() {
 
   const bounds = getSelectionBounds();
 
+  const filteredDocs = docs.filter((d) => {
+    const q = docSearch.trim().toLowerCase();
+    if (!q) return true;
+    const items: ShippingDocInvoiceItem[] = Array.isArray(d.items_json) ? d.items_json : [];
+    const haystack = [
+      d.invoice_no,
+      d.warehouse_code,
+      d.shipment_method,
+      d.place_of_delivery,
+      d.vessel_flight_no,
+      d.vessel_flight_etd,
+      d.quantity_prs,
+      d.ctns,
+      d.nw_kgs,
+      d.gw_kgs,
+      d.cbm,
+      ...items.flatMap((it) => [
+        it.po_number,
+        it.wsv_po_number,
+        it.buyer_item_number,
+        it.style_description,
+        it.color_description,
+        it.hts_code,
+        it.quantity,
+      ]),
+    ]
+      .filter((v) => v !== null && v !== undefined)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+  const fmtDDMMMYYYY = (val?: string | null) => {
+    if (!val) return '';
+    const s = String(val).slice(0, 10);
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return s;
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return m[3] + '-' + (months[Number(m[2]) - 1] || m[2]) + '-' + m[1];
+  };
+
+  const handleExportPdfDoc = async (doc: any, withSignature?: boolean) => {
+    const allowed = withSignature
+      ? hasPermission('shipping_documents', 'export_pdf_signed')
+      : hasPermission('shipping_documents', 'export_pdf');
+    if (!allowed) {
+      alert(
+        withSignature
+          ? 'Bạn không có quyền Xuất PDF (kèm chữ ký / mộc).'
+          : 'Bạn không có quyền Xuất PDF (không chữ ký).'
+      );
+      return;
+    }
+    try {
+      const resExcel = await downloadSingleShippingDoc(doc, true);
+      if (!resExcel || !resExcel.blob) {
+        alert('Không tạo được file Excel tạm để chuyển sang PDF.');
+        return;
+      }
+      const fd = new FormData();
+      fd.append('file', resExcel.blob, resExcel.filename);
+      fd.append('withSignature', withSignature ? '1' : '0');
+      const res = await fetch('/api/export-pdf', { method: 'POST', body: fd });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error || 'Convert PDF thất bại');
+      }
+      const pdfBlob = await res.blob();
+      const url = URL.createObjectURL(pdfBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = resExcel.filename.replace(/\.xlsx$/i, '.pdf');
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      console.error('Export PDF error:', err);
+      alert('Lỗi xuất PDF: ' + (err?.message || 'Vui lòng kiểm tra LibreOffice trên máy.'));
+    }
+  };
+
   return (
     <div className="p-6 space-y-5">
       {/* Header */}
@@ -914,7 +1002,18 @@ export default function ShippingDocumentsPage() {
               disabled={selectedIds.length === 0}
               className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
             >
-              {isVi ? 'Tải mục đã chọn' : 'Download Selected'} ({selectedIds.length})
+              Export Excel ({selectedIds.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPdfIncludeSignature(false);
+                setShowPdfModal(true);
+              }}
+              disabled={selectedIds.length === 0}
+              className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Export PDF ({selectedIds.length})
             </button>
             <button
               onClick={openCreateModal}
@@ -982,32 +1081,56 @@ export default function ShippingDocumentsPage() {
 
       {/* Tab 1: Shipping docs */}
       {activeTab === 'docs' && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto shadow-sm">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+        <>
+        <div className="mb-3 flex items-center gap-2">
+          <div className="relative flex-1 max-w-md">
+            <input
+              type="text"
+              value={docSearch}
+              onChange={(e) => setDocSearch(e.target.value)}
+              placeholder={isVi ? 'Tìm Invoice, PO, FPO, Style, Màu, Kho, Cảng...' : 'Search Invoice, PO, FPO, Style, Color, Warehouse, Port...'}
+              className="w-full px-3 py-2 pr-8 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            {docSearch && (
+              <button
+                type="button"
+                onClick={() => setDocSearch('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold"
+              >
+                ×
+              </button>
+            )}
+          </div>
+          <span className="text-xs text-slate-500">
+            {filteredDocs.length}/{docs.length}
+          </span>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl overflow-auto max-h-[calc(100vh-250px)] shadow-sm">
+                    <table className="w-auto min-w-full text-xs text-left">
+            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 sticky top-0 z-10 shadow-sm">
               <tr>
-                <th className="p-3 w-10">
+                <th className="px-2 py-2.5 w-8 text-center align-middle">
                   <input
                     type="checkbox"
                     checked={docs.length > 0 && selectedIds.length === docs.length}
                     onChange={toggleSelectAll}
                   />
                 </th>
-                <th className="p-3 whitespace-nowrap">Invoice No.</th>
-                <th className="p-3 whitespace-nowrap">PO Number</th>
-                <th className="p-3 whitespace-nowrap">Factory PO Number</th>
-                <th className="p-3 whitespace-nowrap">Buyer Item Number</th>
-                <th className="p-3 whitespace-nowrap">Color Description</th>
-                <th className="p-3 whitespace-nowrap">Destination Country</th>
-                <th className="p-3 whitespace-nowrap">Warehouse Code</th>
-                <th className="p-3 whitespace-nowrap">Style Description</th>
-                <th className="p-3 whitespace-nowrap">Shipment method</th>
-                <th className="p-3 text-right whitespace-nowrap">Quantity (prs)</th>
-                <th className="p-3 text-right whitespace-nowrap">CTNS</th>
-                <th className="p-3 text-right whitespace-nowrap">N.W (kgs)</th>
-                <th className="p-3 text-right whitespace-nowrap">G.W (kgs)</th>
-                <th className="p-3 text-right whitespace-nowrap">CBM</th>
-                <th className="p-3 text-center whitespace-nowrap">{isVi ? 'Thao tác' : 'Actions'}</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">Invoice No.</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">PO Number</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">Factory PO Number</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">Buyer Item Number</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">Color Description</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">Destination Country</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">Warehouse Code</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">Style Description</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">Shipment method</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">Quantity (prs)</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">CTNS</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">N.W (kgs)</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">G.W (kgs)</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">CBM</th>
+                <th className="px-2 py-2.5 text-center align-middle whitespace-normal break-words leading-tight">{isVi ? 'Thao tác' : 'Actions'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -1024,14 +1147,18 @@ export default function ShippingDocumentsPage() {
                   </td>
                 </tr>
               ) : (
-                docs.map((d) => {
+                filteredDocs.map((d) => {
                   const items = Array.isArray(d.items_json) ? d.items_json : [];
                   const uniqJoin = (vals: string[]) => {
                     const u = Array.from(new Set(vals.map((v) => (v || '').trim()).filter(Boolean)));
                     return u.length > 0 ? u.join('\n') : '-';
                   };
-                  const poList = uniqJoin(items.map((it) => it.po_number));
-                  const ftyPoList = uniqJoin(items.map((it) => it.wsv_po_number));
+                  const uniqArr = (vals: string[]) =>
+                    Array.from(new Set(vals.map((v) => (v || '').trim()).filter(Boolean)));
+                  const poArr = uniqArr(items.map((it) => it.po_number));
+                  const ftyPoArr = uniqArr(items.map((it) => it.wsv_po_number));
+                  const poList = poArr.join('\n') || '-';
+                  const ftyPoList = ftyPoArr.join('\n') || '-';
                   const buyerItemList = uniqJoin(items.map((it) => it.buyer_item_number));
                   const colorList = uniqJoin(items.map((it) => it.color_description));
                   const styleList = uniqJoin(items.map((it) => it.style_description));
@@ -1040,14 +1167,14 @@ export default function ShippingDocumentsPage() {
 
                   return (
                     <tr key={d.id} className="hover:bg-slate-50 align-top">
-                      <td className="p-3">
+                      <td className="px-2 py-2.5 whitespace-nowrap align-middle">
                         <input
                           type="checkbox"
                           checked={selectedIds.includes(d.id)}
                           onChange={() => toggleSelect(d.id)}
                         />
                       </td>
-                      <td className="p-3 whitespace-nowrap">
+                      <td className="px-2 py-2.5 whitespace-nowrap align-middle">
                         <button
                           type="button"
                           onClick={() => {
@@ -1059,20 +1186,38 @@ export default function ShippingDocumentsPage() {
                           {d.invoice_no}
                         </button>
                       </td>
-                      <td className="p-3 whitespace-pre-line text-xs">{poList}</td>
-                      <td className="p-3 whitespace-pre-line text-xs">{ftyPoList}</td>
-                      <td className="p-3 whitespace-pre-line text-xs">{buyerItemList}</td>
-                      <td className="p-3 whitespace-pre-line text-xs">{colorList}</td>
-                      <td className="p-3 whitespace-nowrap text-xs">{destCountry}</td>
-                      <td className="p-3 whitespace-nowrap text-xs">{d.warehouse_code || '-'}</td>
-                      <td className="p-3 whitespace-pre-line text-xs">{styleList}</td>
-                      <td className="p-3 whitespace-nowrap text-xs">{d.shipment_method || '-'}</td>
-                      <td className="p-3 text-right whitespace-nowrap">{Number(d.quantity_prs || 0).toLocaleString()}</td>
-                      <td className="p-3 text-right whitespace-nowrap">{Number(d.ctns || 0)}</td>
-                      <td className="p-3 text-right whitespace-nowrap">{Number(d.nw_kgs || 0).toFixed(2)}</td>
-                      <td className="p-3 text-right whitespace-nowrap">{Number(d.gw_kgs || 0).toFixed(2)}</td>
-                      <td className="p-3 text-right whitespace-nowrap">{Number(d.cbm || 0).toFixed(2)}</td>
-                      <td className="p-3 text-center whitespace-nowrap">
+                      <td className="px-2 py-2.5 text-xs whitespace-nowrap align-middle" title={poArr.length > 1 ? poList : undefined}>
+                        <div className="inline-flex items-center gap-1">
+                          <span>{poArr[0] || '-'}</span>
+                          {poArr.length > 1 && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-medium bg-slate-100 text-slate-600 rounded border border-slate-200 cursor-help">
+                              +{poArr.length - 1}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-2 py-2.5 text-xs whitespace-nowrap align-middle" title={ftyPoArr.length > 1 ? ftyPoList : undefined}>
+                        <div className="inline-flex items-center gap-1">
+                          <span>{ftyPoArr[0] || '-'}</span>
+                          {ftyPoArr.length > 1 && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-medium bg-slate-100 text-slate-600 rounded border border-slate-200 cursor-help">
+                              +{ftyPoArr.length - 1}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-2 py-2.5 text-xs whitespace-nowrap align-middle">{buyerItemList}</td>
+                      <td className="px-2 py-2.5 text-xs whitespace-nowrap align-middle">{colorList}</td>
+                      <td className="px-2 py-2.5 whitespace-nowrap text-xs align-middle">{destCountry}</td>
+                      <td className="px-2 py-2.5 whitespace-nowrap text-xs align-middle">{d.warehouse_code || '-'}</td>
+                      <td className="px-2 py-2.5 text-xs whitespace-nowrap align-middle">{styleList}</td>
+                      <td className="px-2 py-2.5 whitespace-nowrap text-xs align-middle">{d.shipment_method || '-'}</td>
+                      <td className="px-2 py-2.5 text-right whitespace-nowrap align-middle">{Number(d.quantity_prs || 0).toLocaleString()}</td>
+                      <td className="px-2 py-2.5 text-right whitespace-nowrap align-middle">{Number(d.ctns || 0)}</td>
+                      <td className="px-2 py-2.5 text-right whitespace-nowrap align-middle">{Number(d.nw_kgs || 0).toFixed(2)}</td>
+                      <td className="px-2 py-2.5 text-right whitespace-nowrap align-middle">{Number(d.gw_kgs || 0).toFixed(2)}</td>
+                      <td className="px-2 py-2.5 text-right whitespace-nowrap align-middle">{Number(d.cbm || 0).toFixed(2)}</td>
+                      <td className="px-2 py-2.5 text-center whitespace-nowrap align-middle">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
@@ -1107,6 +1252,7 @@ export default function ShippingDocumentsPage() {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {/* Tab 2: Customer data */}
@@ -1634,7 +1780,7 @@ export default function ShippingDocumentsPage() {
 
             {/* A4 Sheet Area */}
             <div className="flex-1 overflow-y-auto p-6">
-              <div className="bg-white border border-slate-300 shadow-sm mx-auto max-w-[1000px] p-8 text-slate-900 text-[11px] leading-snug font-serif">
+              <div id="pdf-export-area" className="bg-white border border-slate-300 shadow-sm mx-auto max-w-[1000px] p-8 text-slate-900 text-[11px] leading-snug font-sans">
                 {previewTab === 'invoice' ? (
                   <div className="space-y-3">
                     <div className="text-center text-lg font-bold tracking-wider pb-2">
@@ -1661,7 +1807,7 @@ export default function ShippingDocumentsPage() {
                           <span>Invoice No.:</span>
                           <span className="font-bold">{previewDoc.invoice_no}</span>
                           <span>Invoice date:</span>
-                          <span>{previewDoc.invoice_date || '-'}</span>
+                          <span>{previewDoc.invoice_date ? fmtDDMMMYYYY(previewDoc.invoice_date) : ''}</span>
                         </div>
                       </div>
 
@@ -1900,6 +2046,7 @@ export default function ShippingDocumentsPage() {
                             <div key={bIdx} className="space-y-1.5">
                               <div className="grid grid-cols-[130px_1fr] gap-y-0.5 text-[11px]">
                                 <span className="font-bold">PO Number</span><span>: {blk.po_number || '-'}</span>
+                                <span className="font-bold">Factory PO Number</span><span>: {(blk as any).wsv_po_number || '-'}</span>
                                 <span className="font-bold">Buyer Item Number</span><span>: {blk.buyer_item_number || '-'}</span>
                                 <span className="font-bold">Style Description</span><span>: {blk.style_description || '-'}</span>
                                 <span className="font-bold">Color Description</span><span>: {blk.color_description || '-'}</span>
@@ -2011,6 +2158,57 @@ export default function ShippingDocumentsPage() {
                 className="px-4 py-1.5 text-sm font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {deletingDoc ? (isVi ? 'Đang xóa...' : 'Deleting...') : (isVi ? 'Xác nhận xóa' : 'Confirm Delete')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {showPdfModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-sm p-5 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Export PDF ({selectedIds.length})</h3>
+            <div className="space-y-2.5 text-sm text-slate-700">
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="radio"
+                  name="pdfSignature"
+                  checked={!pdfIncludeSignature}
+                  onChange={() => setPdfIncludeSignature(false)}
+                  className="w-4 h-4 accent-blue-600"
+                />
+                <span>Không kèm chữ ký</span>
+              </label>
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="radio"
+                  name="pdfSignature"
+                  checked={pdfIncludeSignature}
+                  onChange={() => setPdfIncludeSignature(true)}
+                  className="w-4 h-4 accent-blue-600"
+                />
+                <span>Kèm chữ ký</span>
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowPdfModal(false)}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPdfModal(false);
+                  const firstDoc = docs.find((d) => selectedIds.includes(d.id));
+                  if (firstDoc) {
+                    void handleExportPdfDoc(firstDoc, pdfIncludeSignature);
+                  }
+                }}
+                className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+              >
+                Export PDF
               </button>
             </div>
           </div>

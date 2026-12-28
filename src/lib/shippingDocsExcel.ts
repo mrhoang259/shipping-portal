@@ -30,6 +30,7 @@ export interface ShippingDocPackingRow {
 
 export interface ShippingDocPackingBlock {
   po_number: string;
+  wsv_po_number?: string;
   buyer_item_number: string;
   style_description: string;
   color_description: string;
@@ -272,6 +273,7 @@ export async function generateShippingDocWorkbook(doc: ShippingDocRecord): Promi
       );
 
       wsPkl.getCell('D29').value = firstBlk.po_number || '';
+      wsPkl.getCell('K29').value = firstBlk.wsv_po_number || '';
       wsPkl.getCell('D30').value = firstBlk.buyer_item_number || '';
       wsPkl.getCell('D31').value = firstBlk.style_description || '';
       wsPkl.getCell('D32').value = firstBlk.color_description || '';
@@ -385,6 +387,7 @@ export async function generateShippingDocWorkbook(doc: ShippingDocRecord): Promi
         }
 
         wsPkl.getCell(`D${insertCursor}`).value = blk.po_number || '';
+        wsPkl.getCell(`K${insertCursor}`).value = blk.wsv_po_number || '';
         wsPkl.getCell(`D${insertCursor + 1}`).value = blk.buyer_item_number || '';
         wsPkl.getCell(`D${insertCursor + 2}`).value = blk.style_description || '';
         wsPkl.getCell(`D${insertCursor + 3}`).value = blk.color_description || '';
@@ -417,15 +420,16 @@ export async function generateShippingDocWorkbook(doc: ShippingDocRecord): Promi
   return wb.xlsx.writeBuffer();
 }
 
-export async function downloadSingleShippingDoc(doc: ShippingDocRecord) {
+export async function downloadSingleShippingDoc(doc: ShippingDocRecord, returnBlob = false): Promise<{ blob: Blob; filename: string } | void> {
   const buffer = await generateShippingDocWorkbook(doc);
   const blob = new Blob([buffer], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
+  const outName = `${doc.invoice_no || "shipping-doc"}_Inv-pkl.xlsx`; if (returnBlob) return { blob, filename: outName };
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${doc.invoice_no}_Inv-pkl.xlsx`;
+  a.download = outName;
   a.click();
   URL.revokeObjectURL(url);
 }
