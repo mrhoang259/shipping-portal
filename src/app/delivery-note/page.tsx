@@ -760,7 +760,8 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
       }
     }
     if (saving) return null;
-    const finalStatus = overrideStatus || 'Issued';
+    const isEditingIssued = Boolean(editingDN && editingDN.status === 'Issued' && !editingDN.dn_number?.startsWith('DRAFT-'));
+    const finalStatus = isEditingIssued ? 'Issued' : (overrideStatus || 'Issued');
     if (!invoiceNo.trim()) {
       showToast('error', 'Vui lòng nhập Số Invoice trước khi lưu.');
       return null;
@@ -2093,6 +2094,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                     {isVi ? 'Quay lại' : 'Back'}
                   </button>
                 )}
+                {!(editingDN && editingDN.status === 'Issued' && !editingDN.dn_number?.startsWith('DRAFT-')) && (
                 <button
                   onClick={() => handleSaveDN('Draft')}
                   disabled={saving}
@@ -2101,6 +2103,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                   <Save className="w-3.5 h-3.5" />
                   {saving ? (isVi ? 'Đang lưu...' : 'Saving...') : (isVi ? 'Lưu nháp' : 'Save Draft')}
                 </button>
+                )}
                 <button
                   onClick={() => {
                     if (!deliveryDate) {
