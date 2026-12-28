@@ -48,12 +48,12 @@ export interface ShippingDocRecord {
   place_of_delivery?: string;
   consignee_text: string;
   ship_to_text: string;
-  total_qty?: number;
+  quantity_prs?: number;
   total_amount?: number;
-  total_cartons?: number;
-  total_nw?: number;
-  total_gw?: number;
-  total_volume?: number;
+  ctns?: number;
+  nw_kgs?: number;
+  gw_kgs?: number;
+  cbm?: number;
   items_json: ShippingDocInvoiceItem[];
   packing_blocks_json: ShippingDocPackingBlock[];
 }
@@ -167,10 +167,10 @@ export async function generateShippingDocWorkbook(doc: ShippingDocRecord): Promi
   const items = doc.items_json || [];
   const totalQty = items.reduce((s, x) => s + Number(x.quantity || 0), 0);
   const totalAmt = items.reduce((s, x) => s + Number(x.quantity || 0) * Number(x.unit_price || 0), 0);
-  const totalCtns = Number(doc.total_cartons || 0);
-  const totalNW = Number(doc.total_nw || 0);
-  const totalGW = Number(doc.total_gw || 0);
-  const totalCBM = Number(doc.total_volume || 0);
+  const totalCtns = Number(doc.ctns || 0);
+  const totalNW = Number(doc.nw_kgs || 0);
+  const totalGW = Number(doc.gw_kgs || 0);
+  const totalCBM = Number(doc.cbm || 0);
 
   // ==================== SHEET 1: INVOICE ====================
   const wsInv = wb.getWorksheet('Invoice') || wb.worksheets[0];

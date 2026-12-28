@@ -1,7 +1,7 @@
 ﻿export interface LoadPlanSyncInput {
   factory_po_number?: string | null;
   quantity_prs?: number | null;
-  invoice_number?: string | null;
+  invoice_no?: string | null;
 }
 
 export interface ShippingSummaryRowLike {
@@ -11,7 +11,7 @@ export interface ShippingSummaryRowLike {
   quantity_prs?: number | null;
   qty?: number | null;
   invoiceNumber?: string | null;
-  invoice_number?: string | null;
+  invoice_no?: string | null;
   invoice?: string | null;
   [key: string]: unknown;
 }
@@ -36,7 +36,7 @@ export function makeCompositeKey(factoryPo: unknown, qty: unknown): string {
 export function buildInvoiceLookupMap(loadPlanRows: LoadPlanSyncInput[]): Record<string, string> {
   const map: Record<string, string> = {};
   for (const r of loadPlanRows) {
-    const inv = String(r.invoice_number ?? '').trim();
+    const inv = String(r.invoice_no ?? '').trim();
     const key = makeCompositeKey(r.factory_po_number, r.quantity_prs);
     if (inv && !key.startsWith('__') && !key.endsWith('__')) {
       map[key] = inv;
@@ -71,11 +71,11 @@ export function syncInvoicesToShippingSummary<T extends ShippingSummaryRowLike>(
 
     if (matchedInv) {
       matchedCount += 1;
-      const oldInv = String(row.invoice_number ?? row.invoiceNumber ?? row.invoice ?? '').trim();
+      const oldInv = String(row.invoice_no ?? row.invoiceNumber ?? row.invoice ?? '').trim();
       if (oldInv !== matchedInv) updatedInvoicesCount += 1;
       return {
         ...row,
-        invoice_number: matchedInv,
+        invoice_no: matchedInv,
         
       };
     }

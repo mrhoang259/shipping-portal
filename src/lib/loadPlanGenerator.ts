@@ -253,7 +253,7 @@ function mapToDetailRow(r: SourceOrderRow, equipType: string, isCheck: boolean):
   return {
     kind: 'data',
     equip_type: equipType,
-    po_number: String(r.po_number ?? r.customer_po_number ?? '').trim(),
+    po_number: String(r.po_number ?? r.po_number ?? '').trim(),
     factory_po_number: String(r.factory_po_number ?? '').trim(),
     buyer_item_number: String(r.buyer_item_number ?? '').trim(),
     color_description: String(r.color_description ?? '').trim(),

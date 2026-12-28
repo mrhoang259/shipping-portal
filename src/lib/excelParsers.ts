@@ -23,7 +23,7 @@ export interface PackingListCheckResult {
   nw_kgs: number | null;
   gw_kgs: number | null;
   cbm: number | null;
-  total_qty: number | null;
+  quantity_prs: number | null;
   sizes: Record<string, number>;
 }
 
@@ -318,7 +318,7 @@ export async function parseTotalBalance(file: File): Promise<Partial<ShippingRec
       factory_po_number: fpo,
     };
 
-    if (cCustomerPo !== -1) rec.customer_po_number = String(row[cCustomerPo] ?? '').trim() || null;
+    if (cCustomerPo !== -1) rec.po_number = String(row[cCustomerPo] ?? '').trim() || null;
     if (cBuyerItem !== -1) rec.buyer_item_number = String(row[cBuyerItem] ?? '').trim() || null;
     if (cColor !== -1) rec.color_description = String(row[cColor] ?? '').trim() || null;
     if (cDest !== -1) rec.destination_country = String(row[cDest] ?? '').trim() || null;
@@ -373,7 +373,7 @@ export function diffTotalBalance(
   }
 
   const compareFields: Array<{ key: keyof ShippingRecord; label: string }> = [
-    { key: 'customer_po_number', label: 'Customer PO' },
+    { key: 'po_number', label: 'Customer PO' },
     { key: 'buyer_item_number', label: 'Buyer Item' },
     { key: 'color_description', label: 'Color' },
     { key: 'destination_country', label: 'Destination' },
@@ -445,7 +445,7 @@ export function diffTotalBalance(
       incoming: {
         ...old,
         ...inc,
-        invoice_number: old.invoice_number,
+        invoice_no: old.invoice_no,
         invoice_date: old.invoice_date,
         ctns: old.ctns,
         nw_kgs: old.nw_kgs,
@@ -655,7 +655,7 @@ export async function parsePackingListWithSizes(file: File): Promise<PackingList
       nw_kgs: roundTo(nw, 2),
       gw_kgs: roundTo(gw, 2),
       cbm: roundTo(cbm, 3),
-      total_qty: totalQty,
+      quantity_prs: totalQty,
       sizes,
     };
   } catch (err) {
@@ -679,9 +679,9 @@ export function exportShippingSummary(records: ShippingRecord[], format: 'xlsx' 
 
   const dataRows = records.map((r) => [
     formatSwedMonth(r.ship_window_end_date) ?? r.swed_month ?? '',
-    r.invoice_number ?? '',
+    r.invoice_no ?? '',
     formatDateDisplay(r.invoice_date || subtractWorkingDays(r.ship_window_end_date, 4) || ''),
-    r.customer_po_number ?? '',
+    r.po_number ?? '',
     r.factory_po_number ?? '',
     r.buyer_item_number ?? '',
     r.color_description ?? '',

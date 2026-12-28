@@ -37,20 +37,17 @@ const supabase = createClient(
 interface LoadPlanRow {
   id?: number;
   invoice_no?: string;
-  invoice_number?: string;
   factory_po_number?: string;
   factory_po?: string;
   nexus_po?: string;
   po_number?: string;
   buyer_item_number?: string | null;
-  buyer_item?: string;
   art_no?: string;
   sku?: string;
   quantity_prs?: number | string;
   qty?: number | string;
   ctns?: number | string;
-  carton_qty?: number | string;
-  country?: string;
+  destination_country?: string;
   final_destination_nxs?: string;
   final_destination?: string;
   vendor_booking_no?: string;
@@ -72,7 +69,7 @@ interface LoadPlanRow {
 interface PoItem {
   factory_po: string;
   nexus_po: string;
-  buyer_item: string;
+  buyer_item_number: string;
   quantity: number;
   ctns: number;
   customer_po?: string;
@@ -131,7 +128,7 @@ interface EquipmentReport {
   invoice_no: string;
   tp_number: string;
   vendor_booking_no: string;
-  country: string;
+  destination_country: string;
   final_destination: string;
   manufacturer_name: string;
   driver_name_tel: string;
@@ -142,8 +139,8 @@ interface EquipmentReport {
   ex_factory_date: string;
   cutoff_time: string;
   report_date: string;
-  carton_qty: number;
-  total_qty: number;
+  ctns: number;
+  quantity_prs: number;
   remark: string;
   status: 'Draft' | 'Completed';
   is_locked: boolean;
@@ -257,7 +254,7 @@ const toNum = (v: any) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const getInvNo = (r: LoadPlanRow) => String(r.invoice_no ?? r.invoice_number ?? '').trim();
+const getInvNo = (r: LoadPlanRow) => String(r.invoice_no ?? (r as any).invoice_number ?? '').trim();
 const getDateOnly = (v: any) => {
   if (!v) return '';
   const s = String(v).trim();
@@ -535,7 +532,7 @@ export function EirTemplatePreview({
                 </td>
                 <td className="p-1.5 border border-slate-400">{report.driver_name_tel || ''}</td>
                 <td className="bg-[#D9E1F2] p-1.5 border border-slate-400 font-bold">Country</td>
-                <td className="p-1.5 border border-slate-400">{report.country || ''}</td>
+                <td className="p-1.5 border border-slate-400">{report.destination_country || ''}</td>
               </tr>
               <tr>
                 <td className="bg-[#D9E1F2] p-1.5 border border-slate-400">
@@ -748,7 +745,7 @@ export function EirTemplatePreview({
                     <td className="border border-slate-400 p-1 text-center">{i + 1}</td>
                     <td className="border border-slate-400 p-1">{p?.factory_po || ''}</td>
                     <td className="border border-slate-400 p-1">{p?.nexus_po || ''}</td>
-                    <td className="border border-slate-400 p-1">{p?.buyer_item || ''}</td>
+                    <td className="border border-slate-400 p-1">{p?.buyer_item_number || ''}</td>
                     <td className="border border-slate-400 p-1 text-center">{p ? p.quantity.toLocaleString('en-US') : ''}</td>
                     <td className="border border-slate-400 p-1 text-center">{p ? p.ctns.toLocaleString('en-US') : ''}</td>
                     <td className="border border-slate-400 p-1">{(p as any)?.customer_po || ''}</td>
@@ -909,7 +906,7 @@ async function exportReportWithTemplate(rep: EquipmentReport): Promise<void> {
       ws.addRow([
         String(anyItem.factory_po_number ?? anyItem.factory_po ?? ''),
         String(anyItem.nexus_po ?? anyItem.po_number ?? ''),
-        String(anyItem.buyer_item_number ?? anyItem.buyer_item ?? ''),
+        String(anyItem.buyer_item_number ?? anyItem.buyer_item_number ?? ''),
         Number(anyItem.quantity_prs ?? 0),
         Number(anyItem.ctns ?? 0),
       ]);
@@ -1047,12 +1044,12 @@ export default function EquipmentReportPage() {
     const [lpRes, settingRes, repRes] = await Promise.all([
       supabase.from('load_plan_state').select('rows').eq('id', 'main').maybeSingle(),
       supabase.from('app_settings').select('value').eq('key', 'eir_lock_days').maybeSingle(),
-      supabase.from('equipment_reports').select('id,invoice_no,tp_number,vendor_booking_no,country,final_destination,manufacturer_name,driver_name_tel,trailer_no,equipment_no_seal,equipment_type,shipment_method,ex_factory_date,cutoff_time,report_date,carton_qty,total_qty,remark,status,is_locked,updated_by,checklist_ii,checklist_iii,po_items,updated_at').order('updated_at', { ascending: false }),
+      supabase.from('equipment_reports').select('id,invoice_no,tp_number,vendor_booking_no,destination_country,final_destination,manufacturer_name,driver_name_tel,trailer_no,equipment_no_seal,equipment_type,shipment_method,ex_factory_date,cutoff_time,report_date,ctns,quantity_prs,remark,status,is_locked,updated_by,checklist_ii,checklist_iii,po_items,updated_at').order('updated_at', { ascending: false }),
     ]);
     if (!lpRes.error && lpRes.data && Array.isArray(lpRes.data.rows)) {
       setLpRows(lpRes.data.rows as LoadPlanRow[]);
     }
-    if (!repRes.error && repRes.data) setReports(repRes.data as EquipmentReport[]);
+    if (repRes.error) console.error('EIR repRes.error:', repRes.error); else if (repRes.data) { console.log('EIR loaded reports:', repRes.data.length); setReports(repRes.data as EquipmentReport[]); }
     if (!settingRes?.error && settingRes?.data?.value) {
       const parsed = Number(settingRes.data.value);
       if (Number.isFinite(parsed) && parsed > 0) setEirLockDays(Math.floor(parsed));
@@ -1136,7 +1133,7 @@ export default function EquipmentReportPage() {
         if (diffDays > 3) return false;
       }
       if (!q) return true;
-      return [r.invoice_no, r.tp_number, r.country, r.trailer_no, r.equipment_no_seal, String(r.carton_qty)]
+      return [r.invoice_no, r.tp_number, r.destination_country, r.trailer_no, r.equipment_no_seal, String(r.ctns)]
         .join(' ')
         .toLowerCase()
         .includes(q);
@@ -1217,9 +1214,9 @@ export default function EquipmentReportPage() {
     const poItems: PoItem[] = rows.map((r) => ({
       factory_po: String(r.factory_po_number ?? r.factory_po ?? ''),
       nexus_po: String(r.nexus_po ?? r.po_number ?? ''),
-      buyer_item: String((r as any).buyer_item_number ?? (r as any)['Buyer Item Number'] ?? (r as any).buyer_item ?? (r as any).buyer_item_no ?? (r as any).art_no ?? (r as any).sku ?? (r as any).style ?? (r as any).style_no ?? (r as any).item_no ?? ''),
+      buyer_item_number: String((r as any).buyer_item_number ?? (r as any)['Buyer Item Number'] ?? (r as any).buyer_item_number ?? (r as any).buyer_item_no ?? (r as any).art_no ?? (r as any).sku ?? (r as any).style ?? (r as any).style_no ?? (r as any).item_no ?? ''),
       quantity: toNum(r.quantity_prs ?? r.qty),
-      ctns: toNum(r.carton_qty ?? r.ctns),
+      ctns: toNum(r.ctns ?? r.ctns),
       customer_po: String(r.customer_po ?? ''),
       customer_buyer_item: String(r.customer_buyer_item ?? ''),
     }));
@@ -1229,7 +1226,7 @@ export default function EquipmentReportPage() {
       invoice_no: lookupMatch.invoice,
       tp_number: String(first.nexus_booking_tp ?? '').trim(),
       vendor_booking_no: String(first.vendor_booking_no ?? '').trim(),
-      country: String((first as any).country ?? (first as any).destination_country ?? (first as any).ship_to_country ?? (first as any).market ?? '').trim(),
+      destination_country: String((first as any).destination_country ?? (first as any).destination_country ?? (first as any).ship_to_country ?? (first as any).market ?? '').trim(),
       final_destination: String(first.final_destination_nxs ?? first.final_destination ?? '').trim(),
       manufacturer_name: 'WHISTLING SCIF (VIET NAM) CO., LTD.',
       driver_name_tel: '',
@@ -1239,8 +1236,8 @@ export default function EquipmentReportPage() {
       ex_factory_date: getDateOnly((first as any).exit_factory || (first as any).exit_factory_date || (first as any).ex_factory_date || (first as any).etd || (first as any).cutoff_time),
       cutoff_time: getDateOnly(first.cutoff_time),
       report_date: new Date().toISOString().slice(0, 10),
-      carton_qty: totalCtns,
-      total_qty: totalQty,
+      ctns: totalCtns,
+      quantity_prs: totalQty,
       remark: '',
       status: 'Draft',
       is_locked: false,
@@ -1736,7 +1733,7 @@ export default function EquipmentReportPage() {
               </label>
               <label className="block">
                 <span className="text-xs text-slate-500">Country</span>
-                <input value={editingReport.country} onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, country: e.target.value }); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 h-7 inline-flex items-center justify-center" />
+                <input value={editingReport.destination_country} onChange={(e) => { setIsDirty(true); setEditingReport({ ...editingReport, destination_country: e.target.value }); }} className="mt-1 w-full rounded-lg border border-slate-300 px-3 h-7 inline-flex items-center justify-center" />
               </label>
               <label className="block">
                 <span className="text-xs text-slate-500">Trailer No. / Số xe</span>
@@ -2041,7 +2038,7 @@ export default function EquipmentReportPage() {
               <tbody>
                 {(editingReport.po_items || []).map((p, i) => {
                   const invRows = lpRows.filter(
-                    (r) => String(r.invoice_no ?? r.invoice_number ?? '').trim().toUpperCase() === String(editingReport.invoice_no || '').trim().toUpperCase()
+                    (r) => String(r.invoice_no ?? r.invoice_no ?? '').trim().toUpperCase() === String(editingReport.invoice_no || '').trim().toUpperCase()
                   );
                   const matchedRow =
                     invRows.find(
@@ -2050,11 +2047,11 @@ export default function EquipmentReportPage() {
                         (p.nexus_po && String(r.nexus_po ?? r.po_number ?? '').trim() === p.nexus_po.trim())
                     ) || invRows[0];
                   const resolvedBuyerItem =
-                    p.buyer_item ||
+                    p.buyer_item_number ||
                     String(
                       (matchedRow as any)?.buyer_item_number ??
                         (matchedRow as any)?.['Buyer Item Number'] ??
-                        (matchedRow as any)?.buyer_item ??
+                        (matchedRow as any)?.buyer_item_number ??
                         (matchedRow as any)?.buyer_item_no ??
                         (matchedRow as any)?.art_no ??
                         (matchedRow as any)?.sku ??
@@ -2168,7 +2165,7 @@ export default function EquipmentReportPage() {
 
         {/* Preview Modal */}
         <EirPrintStyles />
-        {previewReport && <EirTemplatePreview report={{ ...previewReport, po_items: (previewReport.po_items || []).map((p) => { if (p.buyer_item) return p; const match = lpRows.find((r) => (p.factory_po && String(r.factory_po_number ?? r.factory_po ?? '').trim() === p.factory_po.trim()) || (p.nexus_po && String(r.po_number ?? r.nexus_po ?? '').trim() === p.nexus_po.trim())); return { ...p, buyer_item: String(match?.buyer_item_number ?? (match as any)?.buyer_item ?? '') }; }) }} templateTitle={templateTitle} autoDownloadPdf={autoPdf} onClose={() => { setAutoPdf(false); setPreviewReport(null); }} />}
+        {previewReport && <EirTemplatePreview report={{ ...previewReport, po_items: (previewReport.po_items || []).map((p) => { if (p.buyer_item_number) return p; const match = lpRows.find((r) => (p.factory_po && String(r.factory_po_number ?? r.factory_po ?? '').trim() === p.factory_po.trim()) || (p.nexus_po && String(r.po_number ?? r.nexus_po ?? '').trim() === p.nexus_po.trim())); return { ...p, buyer_item_number: String(match?.buyer_item_number ?? (match as any)?.buyer_item_number ?? '') }; }) }} templateTitle={templateTitle} autoDownloadPdf={autoPdf} onClose={() => { setAutoPdf(false); setPreviewReport(null); }} />}
       </div>
     );
   }
@@ -2348,9 +2345,9 @@ export default function EquipmentReportPage() {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
                     <span>Invoices No. <b className="text-slate-900">{rep.invoice_no}</b></span>
                     <span>TP# <b className="text-slate-900">{rep.tp_number || '—'}</b></span>
-                    <span>Country <b className="text-slate-900">{rep.country || '—'}</b></span>
+                    <span>Country <b className="text-slate-900">{rep.destination_country || '—'}</b></span>
                     <span>{rep.equipment_type === 'Truck' ? 'Truck No.' : 'Cont/Truck no.'} <b className="text-slate-900">{rep.equipment_type === 'Truck' ? (rep.trailer_no || '—') : ((rep.equipment_no_seal || '').split(' | ')[0] || '—')}</b></span>
-                    <span>Carton Qty <b className="text-slate-900">{rep.carton_qty} Ctns</b></span>
+                    <span>Carton Qty <b className="text-slate-900">{rep.ctns} Ctns</b></span>
                     <span>{isVi ? 'Ngày BC' : 'Report Date'} <b className="text-slate-900">{rep.report_date || '—'}</b></span>
                     <span className={`px-2 py-0.5 rounded-full font-semibold ${rep.status === 'Completed' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>
                       {isVi ? (rep.status === 'Completed' ? 'Hoàn thành' : rep.status === 'Draft' ? 'Bản nháp' : rep.status) : rep.status}
@@ -2444,7 +2441,7 @@ export default function EquipmentReportPage() {
                     <div className="text-[10px] text-slate-500">Quantity (prs)</div>
                   </div>
                   <div className="border rounded-lg p-2">
-                    <div className="font-bold text-slate-900">{lookupMatch.rows.reduce((s, r) => s + toNum(r.carton_qty ?? r.ctns), 0).toLocaleString('en-US')}</div>
+                    <div className="font-bold text-slate-900">{lookupMatch.rows.reduce((s, r) => s + toNum(r.ctns ?? r.ctns), 0).toLocaleString('en-US')}</div>
                     <div className="text-[10px] text-slate-500">Carton Quantity</div>
                   </div>
                   <div className="border rounded-lg p-2">
@@ -2452,7 +2449,7 @@ export default function EquipmentReportPage() {
                     <div className="text-[10px] text-slate-500">Detail rows</div>
                   </div>
                   <div className="border rounded-lg p-2">
-                    <div className="font-bold text-slate-900 truncate">{(lookupMatch.rows[0] as any).country || (lookupMatch.rows[0] as any).destination_country || (lookupMatch.rows[0] as any).ship_to_country || (lookupMatch.rows[0] as any).market || '—'}</div>
+                    <div className="font-bold text-slate-900 truncate">{(lookupMatch.rows[0] as any).destination_country || (lookupMatch.rows[0] as any).destination_country || (lookupMatch.rows[0] as any).ship_to_country || (lookupMatch.rows[0] as any).market || '—'}</div>
                     <div className="text-[10px] text-slate-500">Country</div>
                   </div>
                 </div>
@@ -2472,9 +2469,9 @@ export default function EquipmentReportPage() {
                         <tr key={idx} className="border-t">
                           <td className="p-2">{r.factory_po_number || r.factory_po}</td>
                           <td className="p-2">{r.nexus_po || r.po_number}</td>
-                          <td className="p-2">{(r as any).buyer_item_number || (r as any)['Buyer Item Number'] || (r as any).buyer_item || (r as any).buyer_item_no || (r as any).art_no || (r as any).sku || (r as any).style || (r as any).style_no || '—'}</td>
+                          <td className="p-2">{(r as any).buyer_item_number || (r as any)['Buyer Item Number'] || (r as any).buyer_item_number || (r as any).buyer_item_no || (r as any).art_no || (r as any).sku || (r as any).style || (r as any).style_no || '—'}</td>
                           <td className="p-2 text-right">{toNum(r.quantity_prs ?? r.qty)}</td>
-                          <td className="p-2 text-right">{toNum(r.carton_qty ?? r.ctns)}</td>
+                          <td className="p-2 text-right">{toNum(r.ctns ?? r.ctns)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -2547,7 +2544,7 @@ export default function EquipmentReportPage() {
 
       {/* Preview Modal from List */}
       <EirPrintStyles />
-      {previewReport && !editingReport && <EirTemplatePreview report={{ ...previewReport, po_items: (previewReport.po_items || []).map((p) => { if (p.buyer_item) return p; const match = lpRows.find((r) => (p.factory_po && String(r.factory_po_number ?? r.factory_po ?? '').trim() === p.factory_po.trim()) || (p.nexus_po && String(r.po_number ?? r.nexus_po ?? '').trim() === p.nexus_po.trim())); return { ...p, buyer_item: String(match?.buyer_item_number ?? (match as any)?.buyer_item ?? '') }; }) }} templateTitle={templateTitle} autoDownloadPdf={autoPdf} onClose={() => { setAutoPdf(false); setPreviewReport(null); }} />}
+      {previewReport && !editingReport && <EirTemplatePreview report={{ ...previewReport, po_items: (previewReport.po_items || []).map((p) => { if (p.buyer_item_number) return p; const match = lpRows.find((r) => (p.factory_po && String(r.factory_po_number ?? r.factory_po ?? '').trim() === p.factory_po.trim()) || (p.nexus_po && String(r.po_number ?? r.nexus_po ?? '').trim() === p.nexus_po.trim())); return { ...p, buyer_item_number: String(match?.buyer_item_number ?? (match as any)?.buyer_item_number ?? '') }; }) }} templateTitle={templateTitle} autoDownloadPdf={autoPdf} onClose={() => { setAutoPdf(false); setPreviewReport(null); }} />}
       {validationModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-xl bg-white border border-slate-200 shadow-2xl overflow-hidden">

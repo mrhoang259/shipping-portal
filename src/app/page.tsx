@@ -103,9 +103,9 @@ function getColWidthPx(origIdx: number): number {
 }
 
 const EDITABLE_FIELD_MAP: Record<number, { field: keyof ShippingRecord; type: 'text' | 'number' | 'date'; label: string }> = {
-  1: { field: 'invoice_number', type: 'text', label: 'Invoice number' },
+  1: { field: 'invoice_no', type: 'text', label: 'Invoice number' },
   2: { field: 'invoice_date', type: 'date', label: 'Invoice date' },
-  3: { field: 'customer_po_number', type: 'text', label: 'Customer PO Number' },
+  3: { field: 'po_number', type: 'text', label: 'Customer PO Number' },
   5: { field: 'buyer_item_number', type: 'text', label: 'Buyer Item Number' },
   6: { field: 'color_description', type: 'text', label: 'Color Description' },
   7: { field: 'destination_country', type: 'text', label: 'Destination Country' },
@@ -146,9 +146,9 @@ function getCellText(r: ShippingRecord, colIdx: number): string {
   }
   const map: Record<number, string> = {
     0: formatSwedMonth(r.ship_window_end_date) ?? r.swed_month ?? '',
-    1: r.invoice_number ?? '',
+    1: r.invoice_no ?? '',
     2: formatDateDisplay(getEffectiveInvoiceDate(r)),
-    3: r.customer_po_number ?? '',
+    3: r.po_number ?? '',
     4: r.factory_po_number ?? '',
     5: r.buyer_item_number ?? '',
     6: r.color_description ?? '',
@@ -432,7 +432,7 @@ export default function ShippingSummaryPage() {
   const [shippedSelected, setShippedSelected] = useState<Set<string>>(new Set());
   const [shippedPreviewRows, setShippedPreviewRows] = useState<Array<{
     factory_po_number: string;
-    invoice_number: string;
+    invoice_no: string;
     ssQty: number;
     lpQty: number;
     lpStatus: string;
@@ -683,7 +683,7 @@ export default function ShippingSummaryPage() {
     return tabRecords.filter((r) => {
       if (pastedPoList.length > 0) {
         const fpo = r.factory_po_number.toLowerCase();
-        const cpo = (r.customer_po_number || '').toLowerCase();
+        const cpo = (r.po_number || '').toLowerCase();
         const matchList = pastedPoList.some(
           (tok) => fpo === tok || cpo === tok || fpo.includes(tok) || cpo.includes(tok)
         );
@@ -960,14 +960,14 @@ export default function ShippingSummaryPage() {
       // Tìm các dòng có thay đổi số Invoice để lưu đồng bộ lên Supabase
       const updates: PromiseLike<unknown>[] = [];
       for (let i = 0; i < records.length; i++) {
-        const oldInv = String(records[i].invoice_number ?? '').trim();
-        const newInv = String(result.updatedRows[i]?.invoice_number ?? '').trim();
+        const oldInv = String(records[i].invoice_no ?? '').trim();
+        const newInv = String(result.updatedRows[i]?.invoice_no ?? '').trim();
         if (newInv && newInv !== oldInv) {
           updates.push(
             supabase
               .from('shipping_summary')
               .update({
-                invoice_number: newInv,
+                invoice_no: newInv,
                 updated_at: new Date().toISOString(),
               })
               .eq('factory_po_number', records[i].factory_po_number)
@@ -1564,7 +1564,7 @@ export default function ShippingSummaryPage() {
         if (!dnInfo) continue;
         const fpo = String(item.factory_po_number || item.factory_po || item.fpo || '').trim().toLowerCase();
         if (!fpo) continue;
-        const q = Number(item.quantity_prs ?? item.qty ?? item.total_qty ?? item.pairs ?? 0);
+        const q = Number(item.quantity_prs ?? item.qty ?? item.quantity_prs ?? item.pairs ?? 0);
         if (q <= 0) continue;
         const prev = aspShippedMap.get(fpo) || { qty: 0, lastDate: '' };
         const nextDate = dnInfo.dnDate > prev.lastDate ? dnInfo.dnDate : prev.lastDate;
@@ -1596,7 +1596,7 @@ export default function ShippingSummaryPage() {
           const isMatch = ssQty === lpQty;
           preview.push({
             factory_po_number: fpo,
-            invoice_number: String(ss.invoice_number ?? ''),
+            invoice_no: String(ss.invoice_no ?? ''),
             ssQty,
             lpQty,
             lpStatus: lp.lpStatus,
@@ -1615,7 +1615,7 @@ export default function ShippingSummaryPage() {
           const isMatch = ssQty === asp.qty;
           preview.push({
             factory_po_number: fpo,
-            invoice_number: String(ss.invoice_number ?? ''),
+            invoice_no: String(ss.invoice_no ?? ''),
             ssQty,
             lpQty: asp.qty,
             lpStatus: 'Completed (ASP)',
@@ -2047,7 +2047,7 @@ export default function ShippingSummaryPage() {
                     <option value="swed_month">SWED month</option>
                     <option value="cargo_ready_date">Cargo ready date (CRD)</option>
                     <option value="invoice_date">Invoice date</option>
-                    <option value="invoice_number">Invoice number</option>
+                    <option value="invoice_no">Invoice number</option>
                     <option value="actual_ship_date">Actual Ship Date</option>
                     <option value="shipment_method">Shipment method</option>
                     <option value="warehouse_code">Warehouse Code</option>
@@ -2659,7 +2659,7 @@ export default function ShippingSummaryPage() {
                       return false;
                     });
                     const infoParts: string[] = [];
-                    const poVal = inc.customer_po_number ?? existing.customer_po_number;
+                    const poVal = inc.po_number ?? existing.po_number;
                     const itemVal = inc.buyer_item_number ?? existing.buyer_item_number;
                     const whVal = inc.warehouse_code ?? existing.warehouse_code;
                     const modeVal = inc.shipment_method ?? existing.shipment_method;
@@ -2976,7 +2976,7 @@ export default function ShippingSummaryPage() {
                           />
                         </td>
                         <td className="p-2.5 font-semibold text-slate-900">{r.factory_po_number}</td>
-                        <td className="p-2.5 text-slate-600">{r.invoice_number || '-'}</td>
+                        <td className="p-2.5 text-slate-600">{r.invoice_no || '-'}</td>
                         <td className="p-2.5 text-right">{r.ssQty}</td>
                         <td className="p-2.5 text-right">{r.lpQty}</td>
                         <td className="p-2.5 text-center text-slate-600">{r.sourceSheet}</td>

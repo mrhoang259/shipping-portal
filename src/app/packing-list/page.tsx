@@ -14,7 +14,7 @@ type PackingListRow = {
   warehouse_code?: string | null;
   order_type?: string | null;
   id: string;
-  invoice_number: string;
+  invoice_no: string;
   po_number: string;
   factory_po_number: string;
   color: string;
@@ -766,7 +766,7 @@ export default function PackingListPage() {
           if (upErr) throw upErr;
 
           const { error: dbErr } = await supabase.from('packing_lists').insert({
-            invoice_number: '',
+            invoice_no: '',
             po_number: parsed.po_number,
             factory_po_number: parsed.factory_po_number,
             color: parsed.color,

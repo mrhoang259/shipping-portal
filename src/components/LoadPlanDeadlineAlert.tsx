@@ -128,7 +128,7 @@ export default function LoadPlanDeadlineAlert({ mode, liveLoadPlanRows }: Props)
       const lpRowByPo = new Map<string, Record<string, unknown>>();
       for (const r of lpRows) {
         const fpo = String(r.factory_po_number ?? '').trim().toUpperCase();
-        const po = String(r.po_number ?? r.customer_po_number ?? '').trim().toUpperCase();
+        const po = String(r.po_number ?? r.po_number ?? '').trim().toUpperCase();
         if (fpo) {
           existingPos.add(fpo);
           lpRowByPo.set(fpo, r);
@@ -157,7 +157,7 @@ export default function LoadPlanDeadlineAlert({ mode, liveLoadPlanRows }: Props)
         if (orderType !== 'DIST' && orderType !== 'ON') continue;
 
         const fpo = String(raw.factory_po_number ?? '').trim();
-        const cpo = String(raw.customer_po_number ?? '').trim();
+        const cpo = String(raw.po_number ?? '').trim();
         const fpoU = fpo.toUpperCase();
         const cpoU = cpo.toUpperCase();
 

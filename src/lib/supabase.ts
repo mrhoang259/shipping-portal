@@ -13,9 +13,9 @@ export const SIZE_COLUMNS = [
 export interface ShippingRecord {
   id?: number;
   factory_po_number: string;
-  customer_po_number: string | null;
+  po_number: string | null;
   swed_month: string | null;
-  invoice_number: string | null;
+  invoice_no: string | null;
   invoice_date: string | null;
   buyer_item_number: string | null;
   color_description: string | null;

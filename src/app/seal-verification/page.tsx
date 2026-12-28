@@ -284,7 +284,7 @@ const toggleSelectAllSeals = () => {
         }
       }
 
-      // 2. Quet Load Plan (dung dung key invoice_number, container_no, exit_factory_datetime)
+      // 2. Quet Load Plan (dung dung key invoice_no, container_no, exit_factory_datetime)
       const { data: lp } = await supabase
         .from('load_plan_state')
         .select('rows')
@@ -296,8 +296,8 @@ const toggleSelectAllSeals = () => {
           const rawSeal = String(r?.seal_no || '').trim();
           if (!rawSeal) continue;
           const truck = String(r?.container_no || '').trim() || null;
-          const relDate = toDate10(r?.exit_factory_datetime || r?.actual_ship_date || r?.vessel_etd);
-          const inv = String(r?.invoice_number || '').trim() || null;
+          const relDate = toDate10(r?.exit_factory_datetime || r?.actual_ship_date || r?.vessel_flight_etd);
+          const inv = String(r?.invoice_no || '').trim() || null;
 
           // Neu seal da Used nhung dang trong truck_number thi cap nhat bu so xe
           const matches = rawSeal.toUpperCase().match(/WSV-[A-Z0-9]{5}/g) || [];
@@ -318,7 +318,7 @@ const toggleSelectAllSeals = () => {
             consume: true,
           });
           if (res.ok && res.foundSeals.length > 0) updatedCount += res.foundSeals.length;
-          else if (!res.ok) { warnCount += 1; warnings.push(`[Load Plan] INV: ${r?.invoice_number || "-"} | Seal: ${rawSeal} => ${res.message}`); }
+          else if (!res.ok) { warnCount += 1; warnings.push(`[Load Plan] INV: ${r?.invoice_no || "-"} | Seal: ${rawSeal} => ${res.message}`); }
         }
       }
 
@@ -338,7 +338,7 @@ const toggleSelectAllSeals = () => {
 
           const truck = String(dn?.cont_truck_no || dn?.container_truck_no || dn?.truck_no || dn?.container_no || '').trim() || null;
           const relDate = toDate10(dn?.delivery_date || dn?.created_at);
-          const inv = String(dn?.invoice_no || dn?.invoice_number || dn?.invoice || dn?.dn_number || dn?.dn_no || '').trim() || null;
+          const inv = String(dn?.invoice_no || dn?.invoice_no || dn?.invoice || dn?.dn_number || dn?.dn_no || '').trim() || null;
 
           const res = await verifyAndConsumeSeals({
             rawSealInput: rawSeal,

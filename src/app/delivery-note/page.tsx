@@ -66,9 +66,9 @@ interface DNLineItem {
   fpo: string;
   po_number: string;
   color: string;
-  buyer_item?: string;
+  buyer_item_number?: string;
   sizes: Record<string, number>; // key = uk size string ('3', '3.5', ..., '13.5')
-  total_qty: number;
+  quantity_prs: number;
   ctns: number;
   ss_qty?: number;
 }
@@ -82,14 +82,14 @@ interface DeliveryNoteRecord {
   address: string | null;
   country: string | null;
   style: string | null;
-  buyer_item: string | null;
+  buyer_item_number: string | null;
   delivery_date: string;
   delivered_by?: string | null;
   cont_truck_no: string | null;
   seal_1: string | null;
   seal_2: string | null;
-  total_qty: number;
-  total_ctns: number;
+  quantity_prs: number;
+  ctns: number;
   note: string | null;
   status: string;
   created_by: string | null;
@@ -101,7 +101,7 @@ interface DeliveryNoteRecord {
     po_number: string | null;
     color: string | null;
     sizes_json: Record<string, number>;
-    total_qty: number;
+    quantity_prs: number;
     ctns: number;
   }>;
 }
@@ -129,13 +129,13 @@ function getSSFpo(r: any): string {
   return pickField(r, ['factory_po_number', 'fpo', 'Factory PO Number', "WSV'S PO", 'factory_po', 'wsv_po']);
 }
 function getSSPo(r: any): string {
-  return pickField(r, ['Customer PO Number', 'customer_po_number', 'po_number', 'customer_po_no', 'Customer PO No.', 'po_no', 'po']);
+  return pickField(r, ['Customer PO Number', 'po_number', 'po_number', 'customer_po_no', 'Customer PO No.', 'po_no', 'po']);
 }
 function getSSColor(r: any): string {
   return pickField(r, ['Color Description', 'color_description', 'color', 'color_way', 'COLOR WAY', 'colour']);
 }
 function getSSBuyerItem(r: any): string {
-  return pickField(r, ['buyer_item_number', 'buyer_item', 'BUYER ITEM', 'item_no']);
+  return pickField(r, ['buyer_item_number', 'buyer_item_number', 'BUYER ITEM', 'item_no']);
 }
 function getSSStyle(r: any): string {
   return pickField(r, ['Style Description', 'style_description', 'style', 'model', 'MODEL', 'style_name']);
@@ -147,13 +147,13 @@ function getSSFinalDest(r: any): string {
   return pickField(r, ['final_destination_nxs', 'Final destination_Nxs', 'final_destination', 'consignee']);
 }
 function getSSInvoice(r: any): string {
-  return pickField(r, ['invoice_no', 'invoice_number', 'Invoice No', 'Invoice No.', 'inv_no', 'invoice', 'commercial_invoice']);
+  return pickField(r, ['invoice_no', 'invoice_no', 'Invoice No', 'Invoice No.', 'inv_no', 'invoice', 'commercial_invoice']);
 }
 function getSSBuyer(r: any): string {
   return pickField(r, ['buyer', 'customer', 'brand', 'account']);
 }
 function getSSQty(r: any): number {
-  const raw = pickField(r, ['total_qty', 'qty', 'order_qty', 'quantity', 'total', 'TOTAL', 'ORDER']);
+  const raw = pickField(r, ['quantity_prs', 'qty', 'order_qty', 'quantity', 'total', 'TOTAL', 'ORDER']);
   const n = Number(String(raw).replace(/,/g, ''));
   if (!Number.isNaN(n) && n > 0) return n;
   // Fallback cộng từ sizes nếu có
@@ -416,7 +416,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
 
     const invLower = inv.toLowerCase();
     const getLpInv = (r: any) =>
-      pickField(r, ['invoice_no', 'invoice_number', 'Invoice No', 'invoice']);
+      pickField(r, ['invoice_no', 'invoice_no', 'Invoice No', 'invoice']);
 
     // Ưu tiên khớp chính xác full số invoice
     let matchedInvs = availableInvoices.filter((x) => x.toLowerCase() === invLower);
@@ -508,9 +508,9 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
       const c =
         Number(
           pl.ctns ??
-            pl.total_ctns ??
+            pl.ctns ??
             pl.cartons ??
-            pl.total_cartons ??
+            pl.ctns ??
             pl.number_of_carton ??
             pl.ctn ??
             0
@@ -524,9 +524,9 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
       const c =
         Number(
           (lp as any).ctns ??
-            (lp as any).total_ctns ??
+            (lp as any).ctns ??
             (lp as any).cartons ??
-            (lp as any).total_cartons ??
+            (lp as any).ctns ??
             (lp as any).ctn ??
             0
         ) || 0;
@@ -545,9 +545,9 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
         fpo,
         po_number: getSSPo(r),
         color: getSSColor(r),
-        buyer_item: getSSBuyerItem(r),
+        buyer_item_number: getSSBuyerItem(r),
         sizes,
-        total_qty: total,
+        quantity_prs: total,
         ctns,
         ss_qty: ssQty,
       };
@@ -669,9 +669,9 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
           fpo,
           po_number: po || (ssMatch ? getSSPo(ssMatch) : ''),
           color: (ssMatch ? getSSColor(ssMatch) : '') || col,
-          buyer_item: (() => { const _v = (ssMatch ? getSSBuyerItem(ssMatch) : '') || bi; if (_v) buyerItems.add(_v); return _v; })(),
+          buyer_item_number: (() => { const _v = (ssMatch ? getSSBuyerItem(ssMatch) : '') || bi; if (_v) buyerItems.add(_v); return _v; })(),
           sizes,
-          total_qty: total,
+          quantity_prs: total,
           ctns: ssMatch && getSSQty(ssMatch) > 0 && total < getSSQty(ssMatch) ? 0 : (ctnsByFpo.get(fpo.toLowerCase()) || 0),
           ss_qty: ssMatch ? getSSQty(ssMatch) : undefined,
         });
@@ -703,7 +703,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
         const nextSizes = { ...it.sizes };
         if (num === 0) delete nextSizes[ukKey];
         else nextSizes[ukKey] = num;
-        const nextTotal = sumSizes(nextSizes); return { ...it, sizes: nextSizes, total_qty: nextTotal, ctns: it.ss_qty && it.ss_qty > 0 && nextTotal < it.ss_qty ? 0 : it.ctns };
+        const nextTotal = sumSizes(nextSizes); return { ...it, sizes: nextSizes, quantity_prs: nextTotal, ctns: it.ss_qty && it.ss_qty > 0 && nextTotal < it.ss_qty ? 0 : it.ctns };
       })
     );
   };
@@ -715,7 +715,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
   const addEmptyRow = () => {
     setItems((prev) => [
       ...prev,
-      { fpo: '', po_number: '', color: '', sizes: {}, total_qty: 0, ctns: 0 },
+      { fpo: '', po_number: '', color: '', sizes: {}, quantity_prs: 0, ctns: 0 },
     ]);
   };
 
@@ -723,7 +723,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     setItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const grandTotalQty = useMemo(() => items.reduce((a, b) => a + (Number(b.total_qty) || 0), 0), [items]);
+  const grandTotalQty = useMemo(() => items.reduce((a, b) => a + (Number(b.quantity_prs) || 0), 0), [items]);
   const grandTotalCtns = useMemo(() => items.reduce((a, b) => a + (Number(b.ctns) || 0), 0), [items]);
 
   // Sinh mã DN tự động DN-YYYYMM-XXX
@@ -780,14 +780,14 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
         address: address.trim() || null,
         country: country.trim() || null,
         style: style.trim() || null,
-        buyer_item: buyerItem.trim() || null,
+        buyer_item_number: buyerItem.trim() || null,
         delivery_date: deliveryDate && deliveryDate.trim() ? deliveryDate.trim() : null,
         delivered_by: deliveredBy.trim() || null,
         cont_truck_no: contTruckNo.trim() || null,
         seal_1: seal1.trim() || null,
         seal_2: seal2.trim() || null,
-        total_qty: grandTotalQty,
-        total_ctns: grandTotalCtns,
+        quantity_prs: grandTotalQty,
+        ctns: grandTotalCtns,
         note: note.trim() || null,
         status: finalStatus,
       };
@@ -896,7 +896,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
           po_number: it.po_number.trim() || null,
           color: it.color.trim() || null,
           sizes_json: it.sizes,
-          total_qty: Number(it.total_qty) || 0,
+          quantity_prs: Number(it.quantity_prs) || 0,
           ctns: Number(it.ctns) || 0,
         }));
 
@@ -958,7 +958,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     setAddress(dn.address || '');
     setCountry(dn.country || '');
     setStyle(dn.style || '');
-    setBuyerItem(dn.buyer_item || '');
+    setBuyerItem(dn.buyer_item_number || '');
     setDeliveryDate(dn.delivery_date || '');
     setDeliveredBy(dn.delivered_by || '');
     setContTruckNo(dn.cont_truck_no || '');
@@ -986,14 +986,14 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
         fpo: x.fpo,
         po_number: x.po_number || '',
         color: ssColor || x.color || '',
-        buyer_item: ssBi || undefined,
+        buyer_item_number: ssBi || undefined,
         sizes: x.sizes_json || {},
-        total_qty: Number(x.total_qty) || 0,
+        quantity_prs: Number(x.quantity_prs) || 0,
         ctns: Number(x.ctns) || 0,
       };
     });
     const ssBuyerItems = Array.from(
-      new Set(mappedItems.map((it) => it.buyer_item).filter(Boolean))
+      new Set(mappedItems.map((it) => it.buyer_item_number).filter(Boolean))
     );
     if (ssBuyerItems.length > 0) {
       setBuyerItem(ssBuyerItems.join(', '));
@@ -1495,7 +1495,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
           dn_number: dn.dn_number,
           delivery_date: dn.delivery_date,
           invoice_no: dn.invoice_no,
-          qty: Number(it.total_qty) || 0,
+          qty: Number(it.quantity_prs) || 0,
           ctns: Number(it.ctns) || 0,
         });
         shippedByFpo.set(key, arr);
@@ -1509,7 +1509,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
         fpo: string;
         po_number: string;
         po_category: string;
-        buyer_item: string;
+        buyer_item_number: string;
         color_desc: string;
         style_desc: string;
         gender: string;
@@ -1523,7 +1523,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
       if (!fpo) continue;
       const buyer = getSSBuyer(r).toUpperCase();
       const poUpper = getSSPo(r).toUpperCase();
-      const invUpper = String((r as any).invoice_no || (r as any).invoice_number || '').toUpperCase();
+      const invUpper = String((r as any).invoice_no || (r as any).invoice_no || '').toUpperCase();
       const rawBuyer = String((r as any).buyer_name ?? (r as any).buyer ?? (r as any).customer ?? '').toUpperCase();
       const isAsp =
         buyer.includes('ASP') ||
@@ -1546,7 +1546,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
           fpo,
           po_number: getSSPo(r),
           po_category: String(raw.po_category ?? raw['PO Category'] ?? '').trim(),
-          buyer_item: getSSBuyerItem(r),
+          buyer_item_number: getSSBuyerItem(r),
           color_desc: String(raw.color_description ?? raw.color_desc ?? raw['Color Description'] ?? '').trim(),
           style_desc: String(raw.style_description ?? raw.style_desc ?? raw['Style Description'] ?? '').trim(),
           gender: String(raw.gender ?? raw['Gender'] ?? '').trim(),
@@ -1559,7 +1559,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     // Đảm bảo FPO có trong DN ASP nhưng chưa khớp SS vẫn hiện (ss_qty = 0)
     for (const fpo of shippedByFpo.keys()) {
       if (!fpoMap.has(fpo)) {
-        fpoMap.set(fpo, { fpo, po_number: '—', po_category: '—', buyer_item: '—', color_desc: '—', style_desc: '—', gender: '—', ship_date: '', ss_qty: 0 });
+        fpoMap.set(fpo, { fpo, po_number: '—', po_category: '—', buyer_item_number: '—', color_desc: '—', style_desc: '—', gender: '—', ship_date: '', ss_qty: 0 });
       }
     }
 
@@ -1610,7 +1610,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
         r.fpo,
         r.po_number,
         r.po_category,
-        r.buyer_item,
+        r.buyer_item_number,
         r.color_desc,
         r.style_desc,
         r.gender,
@@ -1794,7 +1794,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
       ws.getCell(`A${rOrder}`).value = pickField(ssMeta, ['PO Category', 'po_category', 'category']) || 'Bulk';
       ws.getCell(`B${rOrder}`).value = row.fpo;
       ws.getCell(`C${rOrder}`).value = row.po_number || getSSPo(ssMeta);
-      ws.getCell(`D${rOrder}`).value = row.buyer_item || getSSBuyerItem(ssMeta);
+      ws.getCell(`D${rOrder}`).value = row.buyer_item_number || getSSBuyerItem(ssMeta);
       ws.getCell(`E${rOrder}`).value = getSSColor(ssMeta);
       ws.getCell(`F${rOrder}`).value = getSSCountry(ssMeta) || 'VIETNAM';
       ws.getCell(`G${rOrder}`).value = pickField(ssMeta, ['Warehouse', 'warehouse']) || 'WSV';
@@ -2353,7 +2353,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                           </td>
                         ))}
                         <td className="border border-slate-200 px-2 py-1 text-right font-bold text-slate-900 bg-slate-50">
-                          {it.total_qty.toLocaleString()}
+                          {it.quantity_prs.toLocaleString()}
                         </td>
                         <td className="border border-slate-200 p-0.5">
                           <input
@@ -2393,7 +2393,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                         );
                       })}
                       <td className="border border-slate-200 px-2 py-2 text-right text-xs">
-                        {items.reduce((acc, it) => acc + (Number(it.total_qty) || 0), 0).toLocaleString()}
+                        {items.reduce((acc, it) => acc + (Number(it.quantity_prs) || 0), 0).toLocaleString()}
                       </td>
                       <td className="border border-slate-200 px-2 py-2 text-right text-xs">
                         {items.reduce((acc, it) => acc + (Number(it.ctns) || 0), 0).toLocaleString()}
@@ -2460,8 +2460,8 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                           <td className="px-3 py-2.5">{formatDateDisplay(dn.delivery_date)}</td>
                           <td className="px-3 py-2.5 max-w-[220px] truncate">{dn.consignee || '—'}</td>
                           <td className="px-3 py-2.5 text-right">{(dn.items || []).length}</td>
-                          <td className="px-3 py-2.5 text-right font-semibold">{(dn.total_qty || 0).toLocaleString()}</td>
-                          <td className="px-3 py-2.5 text-right">{(dn.total_ctns || 0).toLocaleString()}</td>
+                          <td className="px-3 py-2.5 text-right font-semibold">{(dn.quantity_prs || 0).toLocaleString()}</td>
+                          <td className="px-3 py-2.5 text-right">{(dn.ctns || 0).toLocaleString()}</td>
                           <td className="px-3 py-2.5 text-center">
                             <div className="inline-flex items-center gap-1.5">
                               <button
@@ -2493,7 +2493,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                                   address: dn.address || '',
                                   country: dn.country || '',
                                   style: dn.style || '',
-                                  buyerItem: dn.buyer_item || '',
+                                  buyerItem: dn.buyer_item_number || '',
                                   deliveryDate: dn.delivery_date || '',
                                   deliveredBy: dn.delivered_by || '',
                                   contTruckNo: dn.cont_truck_no || '',
@@ -2505,7 +2505,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                                     po_number: x.po_number || '',
                                     color: x.color || '',
                                     sizes: x.sizes_json || {},
-                                    total_qty: Number(x.total_qty) || 0,
+                                    quantity_prs: Number(x.quantity_prs) || 0,
                                     ctns: Number(x.ctns) || 0,
                                   })),
                                 })}
@@ -2579,9 +2579,9 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                         <td className="px-3 py-2.5 max-w-[240px] truncate">{dn.consignee || '—'}</td>
                         <td className="px-3 py-2.5 text-right">{(dn.items || []).length}</td>
                         <td className="px-3 py-2.5 text-right font-semibold">
-                          {(dn.total_qty || 0).toLocaleString()}
+                          {(dn.quantity_prs || 0).toLocaleString()}
                         </td>
-                        <td className="px-3 py-2.5 text-right">{(dn.total_ctns || 0).toLocaleString()}</td>
+                        <td className="px-3 py-2.5 text-right">{(dn.ctns || 0).toLocaleString()}</td>
                         <td className="px-3 py-2.5 text-center">
                           <div className="inline-flex items-center gap-1.5">
                             <button
@@ -2610,7 +2610,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                                   address: dn.address || '',
                                   country: dn.country || '',
                                   style: dn.style || '',
-                                  buyerItem: dn.buyer_item || '',
+                                  buyerItem: dn.buyer_item_number || '',
                                   deliveryDate: dn.delivery_date,
                                   deliveredBy: dn.delivered_by || '',
       contTruckNo: dn.cont_truck_no || '',
@@ -2621,7 +2621,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                                     po_number: x.po_number || '',
                                     color: x.color || '',
                                     sizes: x.sizes_json || {},
-                                    total_qty: x.total_qty || 0,
+                                    quantity_prs: x.quantity_prs || 0,
                                     ctns: x.ctns || 0,
                                   })),
                                 })
@@ -2881,7 +2881,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                             <td data-asp-r={rowIdx} data-asp-c={0} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 0 }); setAspSelEnd({ r: rowIdx, c: 0 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 0 }); }} className={`${isAspCellSelected(rowIdx, 0) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 font-semibold text-blue-700 whitespace-nowrap`}>{row.fpo}</td>
                             <td data-asp-r={rowIdx} data-asp-c={1} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 1 }); setAspSelEnd({ r: rowIdx, c: 1 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 1 }); }} className={`${isAspCellSelected(rowIdx, 1) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 whitespace-nowrap`}>{row.po_number || '—'}</td>
                             <td data-asp-r={rowIdx} data-asp-c={2} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 2 }); setAspSelEnd({ r: rowIdx, c: 2 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 2 }); }} className={`${isAspCellSelected(rowIdx, 2) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center whitespace-nowrap`}>{row.po_category || '—'}</td>
-                            <td data-asp-r={rowIdx} data-asp-c={3} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 3 }); setAspSelEnd({ r: rowIdx, c: 3 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 3 }); }} className={`${isAspCellSelected(rowIdx, 3) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 whitespace-nowrap`}>{row.buyer_item || '—'}</td>
+                            <td data-asp-r={rowIdx} data-asp-c={3} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 3 }); setAspSelEnd({ r: rowIdx, c: 3 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 3 }); }} className={`${isAspCellSelected(rowIdx, 3) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 whitespace-nowrap`}>{row.buyer_item_number || '—'}</td>
                             <td data-asp-r={rowIdx} data-asp-c={4} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 4 }); setAspSelEnd({ r: rowIdx, c: 4 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 4 }); }} className={`${isAspCellSelected(rowIdx, 4) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 whitespace-nowrap`}>{row.color_desc || '—'}</td>
                             <td data-asp-r={rowIdx} data-asp-c={5} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 5 }); setAspSelEnd({ r: rowIdx, c: 5 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 5 }); }} className={`${isAspCellSelected(rowIdx, 5) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 whitespace-nowrap`}>{row.style_desc || '—'}</td>
                             <td data-asp-r={rowIdx} data-asp-c={6} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 6 }); setAspSelEnd({ r: rowIdx, c: 6 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 6 }); }} className={`${isAspCellSelected(rowIdx, 6) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center whitespace-nowrap`}>{row.gender || '—'}</td>
@@ -3016,7 +3016,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
         const pvAddress = previewDN ? (previewDN.address || '') : address;
         const pvCountry = previewDN ? (previewDN.country || '') : country;
         const pvStyle = previewDN ? (previewDN.style || '') : style;
-        const pvBuyerItem = previewDN ? (previewDN.buyer_item || '') : buyerItem;
+        const pvBuyerItem = previewDN ? (previewDN.buyer_item_number || '') : buyerItem;
         const pvDate = previewDN ? previewDN.delivery_date : deliveryDate;
         const pvDeliveredBy = previewDN ? (previewDN.delivered_by || '') : deliveredBy;
   const pvCont = previewDN ? (previewDN.cont_truck_no || '') : contTruckNo;
@@ -3029,11 +3029,11 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
               po_number: x.po_number || '',
               color: x.color || '',
               sizes: x.sizes_json || {},
-              total_qty: Number(x.total_qty) || 0,
+              quantity_prs: Number(x.quantity_prs) || 0,
               ctns: Number(x.ctns) || 0,
             }))
           : items;
-        const pvTotalQty = pvItems.reduce((a, b) => a + (Number(b.total_qty) || 0), 0);
+        const pvTotalQty = pvItems.reduce((a, b) => a + (Number(b.quantity_prs) || 0), 0);
         const pvTotalCtns = pvItems.reduce((a, b) => a + (Number(b.ctns) || 0), 0);
         const isPreviewDraft = !previewDN || previewDN.status !== 'Issued' || Boolean(previewDN.dn_number?.startsWith('DRAFT-'));
         return (
@@ -3197,7 +3197,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                           </td>
                         ))}
                         <td className="border border-slate-700 px-1.5 py-1 text-center font-bold">
-                          {it.total_qty.toLocaleString()}
+                          {it.quantity_prs.toLocaleString()}
                         </td>
                         <td className="border border-slate-700 px-1.5 py-1 text-center">
                           {it.ctns.toLocaleString()}

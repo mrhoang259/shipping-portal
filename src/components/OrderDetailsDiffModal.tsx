@@ -7,7 +7,7 @@ import { supabase } from '@/lib/supabase';
 
 export interface SummaryRecordLite {
   factory_po_number: string;
-  customer_po_number?: string | null;
+  po_number?: string | null;
   buyer_item_number?: string | null;
   warehouse_code?: string | null;
   shipment_method?: string | null;
@@ -142,14 +142,14 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
       const sysGroups = new Map<string, { rows: SummaryRecordLite[]; totalQty: number }>();
 
       for (const r of records) {
-        const poNorm = normText(r.customer_po_number);
+        const poNorm = normText(r.po_number);
         if (poNorm) {
           const list = sysByPo.get(poNorm) ?? [];
           list.push(r);
           sysByPo.set(poNorm, list);
         }
         const k4 = [
-          normText(r.customer_po_number),
+          normText(r.po_number),
           normText(r.buyer_item_number),
           normText(r.warehouse_code),
           normText(r.shipment_method),
@@ -169,7 +169,7 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
           }) ?? g.rows[0];
 
         const kSum = makeKey(
-          activeRow.customer_po_number,
+          activeRow.po_number,
           activeRow.buyer_item_number,
           activeRow.warehouse_code,
           activeRow.shipment_method,
@@ -182,7 +182,7 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
         // Giữ thêm key từng dòng lẻ để tương thích trường hợp khớp 1-1
         for (const r of g.rows) {
           const kSingle = makeKey(
-            r.customer_po_number,
+            r.po_number,
             r.buyer_item_number,
             r.warehouse_code,
             r.shipment_method,

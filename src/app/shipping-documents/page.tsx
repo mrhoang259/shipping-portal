@@ -1,5 +1,7 @@
 ﻿'use client';
 
+import { normalizeLoadPlanRow } from '@/lib/rowAdapters';
+import { useLanguage } from '@/components/LanguageProvider';
 import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import ExcelJS from 'exceljs';
 import { supabase } from '@/lib/supabase';
@@ -27,12 +29,12 @@ interface CustomerRow {
 
 interface SavedDocRow extends ShippingDocRecord {
   id: string;
-  total_qty: number;
+  quantity_prs: number;
   total_amount: number;
-  total_cartons: number;
-  total_nw: number;
-  total_gw: number;
-  total_volume: number;
+  ctns: number;
+  nw_kgs: number;
+  gw_kgs: number;
+  cbm: number;
   created_at: string;
 }
 
@@ -50,7 +52,7 @@ interface LoadPlanInvoiceGroup {
   vessel_flight_no: string;
   vessel_flight_etd: string;
   place_of_delivery: string;
-  total_qty: number;
+  quantity_prs: number;
   total_amount: number;
   po_count: number;
   rows: Record<string, any>[];
@@ -221,6 +223,25 @@ async function parseGeneralSheetFromStorage(
 
   return { rows, totalCtns, totalNW, totalGW, totalCBM };
 }
+function pickStrFlexible(obj: Record<string, any>, ...candidates: string[]): string {
+  if (!obj) return '';
+  for (const k of candidates) {
+    const v = obj[k];
+    if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
+  }
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const map = new Map<string, any>();
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined && v !== null && String(v).trim() !== '') {
+      map.set(norm(k), v);
+    }
+  }
+  for (const c of candidates) {
+    const hit = map.get(norm(c));
+    if (hit !== undefined) return String(hit).trim();
+  }
+  return '';
+}
 export default function ShippingDocumentsPage() {
   const [activeTab, setActiveTab] = useState<'docs' | 'customers'>('docs');
 
@@ -257,7 +278,12 @@ export default function ShippingDocumentsPage() {
   const [savingDoc, setSavingDoc] = useState(false);
   const [showShipped, setShowShipped] = useState(false);
   const [shippedInvoiceSet, setShippedInvoiceSet] = useState<string[]>([]);
+  const { locale } = useLanguage();
+  const isVi = locale === 'vi';
   const [previewDoc, setPreviewDoc] = useState<SavedDocRow | null>(null);
+  const [deleteTargetDoc, setDeleteTargetDoc] = useState<SavedDocRow | null>(null);
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deletingDoc, setDeletingDoc] = useState(false);
   const [previewTab, setPreviewTab] = useState<'invoice' | 'packing'>('invoice');
 
   const loadDocs = async () => {
@@ -292,10 +318,15 @@ export default function ShippingDocumentsPage() {
 
       // Lay danh sach Invoice co shipment_status = SHIPPED tu load_plan_state
       const shippedInvoices = new Set<string>();
+      const lpInfoMap = new Map<string, Record<string, any>>();
       const lpRows = Array.isArray(lpData?.rows) ? lpData.rows : [];
       for (const lr of lpRows) {
-        const lpInv = String(lr?.invoice_number ?? '').trim().toUpperCase();
+        const normLr = normalizeLoadPlanRow(lr);
+        const lpInv = normLr.invoice_no.toUpperCase();
         const lpStatus = String(lr?.shipment_status ?? '').trim().toLowerCase();
+        if (lpInv && !lpInfoMap.has(lpInv)) {
+          lpInfoMap.set(lpInv, { ...lr, vessel_flight_no: normLr.vessel_flight_no, vessel_flight_etd: normLr.vessel_flight_etd, place_of_delivery: normLr.place_of_delivery });
+        }
         if (lpInv && lpStatus === 'shipped') {
           shippedInvoices.add(lpInv);
         }
@@ -303,11 +334,20 @@ export default function ShippingDocumentsPage() {
 
       setShippedInvoiceSet(Array.from(shippedInvoices));
 
+      const { data: createdDocs } = await supabase
+        .from('shipping_documents')
+        .select('invoice_no');
+      const createdInvSet = new Set(
+        (createdDocs ?? [])
+          .map((d: any) => String(d?.invoice_no || '').trim().toUpperCase())
+          .filter(Boolean)
+      );
+
       const map = new Map<string, LoadPlanInvoiceGroup>();
       for (const row of ssData ?? []) {
-        const invNo = pickStr(row, 'invoice_no', 'invoice_number', 'inv_no', 'invoice');
-        if (!invNo) continue;
-        const qty = pickNum(row, 'quantity', 'qty', 'quantity_prs', 'order_qty', 'total_qty');
+        const invNo = pickStr(row, 'invoice_no', 'invoice_no', 'inv_no', 'invoice');
+        if (!invNo || createdInvSet.has(invNo.toUpperCase())) continue;
+        const qty = pickNum(row, 'quantity', 'qty', 'quantity_prs', 'order_qty', 'quantity_prs');
         const price = pickNum(row, 'unit_price', 'price', 'fob_price', 'unit_price_usd');
         const amount = pickNum(row, 'amount', 'total_amount', 'amount_usd') || qty * price;
 
@@ -320,17 +360,17 @@ export default function ShippingDocumentsPage() {
             shipment_method: normalizeShipmentMethod(
               pickStr(row, 'shipment_method', 'mos', 'shipping_mode', 'mode', 'ship_mode')
             ),
-            vessel_flight_no: pickStr(row, 'vessel_or_flight_no', 'Vessel or Flight no.', 'vessel_flight_no', 'vessel_no', 'flight_no', 'vessel'),
-            vessel_flight_etd: pickStr(row, 'vessel_or_flight_etd', 'Vessel or Flight ETD', 'vessel_flight_etd', 'etd'),
-            place_of_delivery: pickStr(row, 'place_of_delivery', 'Place of Delivery', 'pod', 'port_of_discharge', 'final_destination', 'Final Destination'),
-            total_qty: 0,
+            vessel_flight_no: pickStrFlexible(lpInfoMap.get(invNo.toUpperCase()) || {}, 'vessel_flight_no', 'vessel_or_flight_no', 'Vessel or Flight no.', 'vessel_no', 'flight_no', 'vessel'),
+            vessel_flight_etd: pickStrFlexible(lpInfoMap.get(invNo.toUpperCase()) || {}, 'vessel_flight_etd', 'vessel_or_flight_etd', 'Vessel or Flight ETD', 'vessel_etd', 'etd'),
+            place_of_delivery: pickStrFlexible(lpInfoMap.get(invNo.toUpperCase()) || {}, 'place_of_delivery', 'Place of Delivery'),
+            quantity_prs: 0,
             total_amount: 0,
             po_count: 0,
             rows: [],
           });
         }
         const g = map.get(invNo)!;
-        g.total_qty += qty;
+        g.quantity_prs += qty;
         g.total_amount += amount;
         g.po_count += 1;
         g.rows.push(row);
@@ -502,16 +542,30 @@ export default function ShippingDocumentsPage() {
     }
   };
 
-  const handleDeleteDoc = async (doc: SavedDocRow) => {
-    if (!confirm(`Xóa bộ chứng từ ${doc.invoice_no}?`)) return;
-    const { error } = await supabase.from('shipping_documents').delete().eq('id', doc.id);
-    if (error) {
-      alert('Không thể xóa: ' + error.message);
-      return;
+  const handleDeleteDoc = (doc: SavedDocRow) => {
+    setDeleteTargetDoc(doc);
+    setDeleteReason('');
+  };
+
+  const confirmDeleteDoc = async () => {
+    if (!deleteTargetDoc) return;
+    const reason = deleteReason.trim();
+    if (!reason) return;
+    setDeletingDoc(true);
+    try {
+      const { error } = await supabase.from('shipping_documents').delete().eq('id', deleteTargetDoc.id);
+      if (error) {
+        alert('Không thể xóa: ' + error.message);
+        return;
+      }
+      setSelectedIds((prev) => prev.filter((id) => id !== deleteTargetDoc.id));
+      if (previewDoc?.id === deleteTargetDoc.id) setPreviewDoc(null);
+      setDeleteTargetDoc(null);
+      setDeleteReason('');
+      loadDocs();
+    } finally {
+      setDeletingDoc(false);
     }
-    setSelectedIds((prev) => prev.filter((id) => id !== doc.id));
-    if (previewDoc?.id === doc.id) setPreviewDoc(null);
-    loadDocs();
   };
 
   const closeCustomerForm = () => {
@@ -616,32 +670,6 @@ export default function ShippingDocumentsPage() {
 
       if (rowsToInsert.length === 0) throw new Error('File không có dòng dữ liệu hợp lệ.');
 
-      for (const p of payloads) {
-        for (const it of p.items_json) {
-          if (!it.unit_price || Number(it.unit_price) <= 0) {
-            const rawInput = window.prompt(
-              `Load Plan chưa có Unit price cho:\n- Invoice: ${p.invoice_no}\n- PO: ${it.po_number || it.wsv_po_number}\n\nVui lòng nhập đơn giá (USD) hoặc bấm Cancel để dừng tạo chứng từ:`,
-              ''
-            );
-            if (rawInput === null || rawInput.trim() === '') {
-              setSavingDoc(false);
-              return;
-            }
-            const parsedPrice = Number(rawInput.replace(/,/g, '').trim());
-            if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-              alert('Đơn giá không hợp lệ. Đã dừng tạo chứng từ để tránh sai giá.');
-              setSavingDoc(false);
-              return;
-            }
-            it.unit_price = parsedPrice;
-          }
-        }
-        p.total_amount = p.items_json.reduce(
-          (sum, x) => sum + Number(x.quantity || 0) * Number(x.unit_price || 0),
-          0
-        );
-      }
-
       const { error } = await supabase.from('shipping_customers').insert(rowsToInsert);
       if (error) throw error;
 
@@ -712,13 +740,13 @@ export default function ShippingDocumentsPage() {
           const matchedCustomer = findCustomer(group.warehouse_code, group.shipment_method);
 
           const items: ShippingDocInvoiceItem[] = group.rows.map((r) => ({
-            po_number: pickStr(r, 'Customer PO Number', 'customer_po_number', 'po_number', 'customer_po_no', 'Customer PO No.', 'customer_po', 'po_no', 'po'),
+            po_number: pickStr(r, 'Customer PO Number', 'po_number', 'po_number', 'customer_po_no', 'Customer PO No.', 'customer_po', 'po_no', 'po'),
             wsv_po_number: pickStr(r, 'factory_po_number', 'wsv_po_number', 'factory_po'),
-            buyer_item_number: pickStr(r, 'buyer_item_number', 'buyer_item'),
+            buyer_item_number: pickStr(r, 'buyer_item_number', 'buyer_item_number'),
             style_description: pickStr(r, 'style_description', 'style_name', 'style', 'model'),
             color_description: pickStr(r, 'color_description', 'color', 'colour'),
             hts_code: pickStr(r, 'hts_code', 'hts', 'hs_code'),
-            quantity: pickNum(r, 'quantity', 'qty', 'quantity_prs', 'order_qty', 'total_qty'),
+            quantity: pickNum(r, 'quantity', 'qty', 'quantity_prs', 'order_qty', 'quantity_prs'),
             unit_price: pickNum(r, 'unit_price', 'Unit price (usd)', 'unit_price_usd', 'fob_price', 'price', 'Unit Price (USD)', 'Unit Price'),
             gender: pickStr(r, 'gender'),
           }));
@@ -776,9 +804,9 @@ export default function ShippingDocumentsPage() {
                     no_of_carton: Number(s.no_of_carton ?? s.ctns ?? 0),
                     quantity_pair: Number(s.quantity_pair ?? s.qty ?? 0),
                     nw_kgs: Number(s.nw_kgs ?? s.nw ?? 0),
-                    total_nw_kgs: Number(s.total_nw_kgs ?? s.total_nw ?? 0),
+                    total_nw_kgs: Number(s.total_nw_kgs ?? s.nw_kgs ?? 0),
                     gw_kgs: Number(s.gw_kgs ?? s.gw ?? 0),
-                    total_gw_kgs: Number(s.total_gw_kgs ?? s.total_gw ?? 0),
+                    total_gw_kgs: Number(s.total_gw_kgs ?? s.gw_kgs ?? 0),
                     volume_cbm: Number(s.volume_cbm ?? s.cbm ?? 0),
                   });
                 });
@@ -823,47 +851,38 @@ export default function ShippingDocumentsPage() {
             invoice_date: group.invoice_date ? group.invoice_date.slice(0, 10) : null,
             warehouse_code: group.warehouse_code,
             shipment_method: group.shipment_method,
-            vessel_flight_no: pickStr(group.rows[0] || {}, 'Vessel or Flight no.', 'vessel_or_flight_no', 'vessel_flight_no', 'vessel_no', 'vessel') || group.vessel_flight_no,
-            vessel_flight_etd: (pickStr(group.rows[0] || {}, 'Vessel or Flight ETD', 'vessel_or_flight_etd', 'vessel_flight_etd', 'etd') || group.vessel_flight_etd || '').slice(0, 10) || null,
-            place_of_delivery: pickStr(group.rows[0] || {}, 'Place of Delivery', 'place_of_delivery', 'final_destination', 'Final Destination') || group.place_of_delivery,
+            vessel_flight_no: group.vessel_flight_no || pickStrFlexible(group.rows[0] || {}, 'vessel_flight_no', 'vessel_or_flight_no', 'Vessel or Flight no.', 'vessel_no', 'vessel'),
+            vessel_flight_etd: (group.vessel_flight_etd || pickStrFlexible(group.rows[0] || {}, 'vessel_flight_etd', 'vessel_or_flight_etd', 'Vessel or Flight ETD', 'etd') || '').slice(0, 10) || null,
+            place_of_delivery: group.place_of_delivery || pickStrFlexible(lpInfoMap.get(group.invoice_no.toUpperCase()) || {}, 'place_of_delivery', 'Place of Delivery'),
             consignee_text: matchedCustomer?.consignee_name || '',
             ship_to_text: matchedCustomer?.ship_to || '',
-            total_qty: group.total_qty,
+            quantity_prs: group.quantity_prs,
             total_amount: group.total_amount,
-            total_cartons: totalCartons,
-            total_nw: totalNW,
-            total_gw: totalGW,
-            total_volume: totalVolume,
+            ctns: totalCartons,
+            nw_kgs: totalNW,
+            gw_kgs: totalGW,
+            cbm: totalVolume,
             items_json: items,
             packing_blocks_json: packingBlocks,
           };
         })
       );
 
-      for (const p of payloads) {
-        for (const it of p.items_json) {
-          if (!it.unit_price || Number(it.unit_price) <= 0) {
-            const rawInput = window.prompt(
-              `Load Plan chưa có Unit price cho:\n- Invoice: ${p.invoice_no}\n- PO: ${it.po_number || it.wsv_po_number}\n\nVui lòng nhập đơn giá (USD) hoặc bấm Cancel để dừng tạo chứng từ:`,
-              ''
-            );
-            if (rawInput === null || rawInput.trim() === '') {
-              setSavingDoc(false);
-              return;
-            }
-            const parsedPrice = Number(rawInput.replace(/,/g, '').trim());
-            if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-              alert('Đơn giá không hợp lệ. Đã dừng tạo chứng từ để tránh sai giá.');
-              setSavingDoc(false);
-              return;
-            }
-            it.unit_price = parsedPrice;
-          }
-        }
-        p.total_amount = p.items_json.reduce(
-          (sum, x) => sum + Number(x.quantity || 0) * Number(x.unit_price || 0),
-          0
+      const invNos = payloads.map((p: any) => String(p.invoice_no || '').trim()).filter(Boolean);
+      const { data: existingRows, error: checkErr } = await supabase
+        .from('shipping_documents')
+        .select('invoice_no')
+        .in('invoice_no', invNos);
+      if (checkErr) throw checkErr;
+
+      if (existingRows && existingRows.length > 0) {
+        const dupList = Array.from(new Set(existingRows.map((r: any) => r.invoice_no))).join(', ');
+        alert(
+          isVi
+            ? `Invoice đã tồn tại, không thể tạo trùng: ${dupList}\nVui lòng xóa bản cũ trước khi tạo lại.`
+            : `Duplicate invoice(s) already exist: ${dupList}\nPlease delete the existing record before recreating.`
         );
+        return;
       }
 
       const { error } = await supabase.from('shipping_documents').insert(payloads);
@@ -885,8 +904,8 @@ export default function ShippingDocumentsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Shipping Documents</h1>
-          <p className="text-sm text-slate-500">Invoices &amp; factory PLs</p>
+          <h1 className="text-2xl font-bold text-slate-900">{isVi ? 'Chứng từ xuất hàng' : 'Shipping Documents'}</h1>
+          <p className="text-sm text-slate-500">{isVi ? 'Hóa đơn & phiếu đóng gói nhà máy' : 'Invoices & factory PLs'}</p>
         </div>
         {activeTab === 'docs' ? (
           <div className="flex items-center gap-2">
@@ -895,13 +914,13 @@ export default function ShippingDocumentsPage() {
               disabled={selectedIds.length === 0}
               className="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
             >
-              Download Selected ({selectedIds.length})
+              {isVi ? 'Tải mục đã chọn' : 'Download Selected'} ({selectedIds.length})
             </button>
             <button
               onClick={openCreateModal}
               className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"
             >
-              + Create Invoice - Packing List
+              {isVi ? '+ Tạo Invoice - Packing List' : '+ Create Invoice - Packing List'}
             </button>
           </div>
         ) : (
@@ -947,7 +966,7 @@ export default function ShippingDocumentsPage() {
               : 'border-transparent text-slate-500 hover:text-slate-700'
           }`}
         >
-          Shipping docs ({docs.length})
+          {isVi ? 'Chứng từ' : 'Shipping docs'} ({docs.length})
         </button>
         <button
           onClick={() => setActiveTab('customers')}
@@ -957,7 +976,7 @@ export default function ShippingDocumentsPage() {
               : 'border-transparent text-slate-500 hover:text-slate-700'
           }`}
         >
-          Customer data ({customers.length})
+          {isVi ? 'Dữ liệu khách hàng' : 'Customer data'} ({customers.length})
         </button>
       </div>
 
@@ -988,7 +1007,7 @@ export default function ShippingDocumentsPage() {
                 <th className="p-3 text-right whitespace-nowrap">N.W (kgs)</th>
                 <th className="p-3 text-right whitespace-nowrap">G.W (kgs)</th>
                 <th className="p-3 text-right whitespace-nowrap">CBM</th>
-                <th className="p-3 text-center whitespace-nowrap">Thao tác</th>
+                <th className="p-3 text-center whitespace-nowrap">{isVi ? 'Thao tác' : 'Actions'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -1001,7 +1020,7 @@ export default function ShippingDocumentsPage() {
               ) : docs.length === 0 ? (
                 <tr>
                   <td colSpan={16} className="p-8 text-center text-slate-400">
-                    Chưa có bộ Shipping Docs nào. Bấm <b>+ Create Invoice - Packing List</b> để tạo mới.
+                    {isVi ? 'Chưa có bộ chứng từ nào. Bấm' : 'No shipping documents yet. Click'} <b>{isVi ? '+ Tạo Invoice - Packing List' : '+ Create Invoice - Packing List'}</b> {isVi ? 'để tạo mới.' : 'to create one.'}
                   </td>
                 </tr>
               ) : (
@@ -1048,11 +1067,11 @@ export default function ShippingDocumentsPage() {
                       <td className="p-3 whitespace-nowrap text-xs">{d.warehouse_code || '-'}</td>
                       <td className="p-3 whitespace-pre-line text-xs">{styleList}</td>
                       <td className="p-3 whitespace-nowrap text-xs">{d.shipment_method || '-'}</td>
-                      <td className="p-3 text-right whitespace-nowrap">{Number(d.total_qty || 0).toLocaleString()}</td>
-                      <td className="p-3 text-right whitespace-nowrap">{Number(d.total_cartons || 0)}</td>
-                      <td className="p-3 text-right whitespace-nowrap">{Number(d.total_nw || 0).toFixed(2)}</td>
-                      <td className="p-3 text-right whitespace-nowrap">{Number(d.total_gw || 0).toFixed(2)}</td>
-                      <td className="p-3 text-right whitespace-nowrap">{Number(d.total_volume || 0).toFixed(2)}</td>
+                      <td className="p-3 text-right whitespace-nowrap">{Number(d.quantity_prs || 0).toLocaleString()}</td>
+                      <td className="p-3 text-right whitespace-nowrap">{Number(d.ctns || 0)}</td>
+                      <td className="p-3 text-right whitespace-nowrap">{Number(d.nw_kgs || 0).toFixed(2)}</td>
+                      <td className="p-3 text-right whitespace-nowrap">{Number(d.gw_kgs || 0).toFixed(2)}</td>
+                      <td className="p-3 text-right whitespace-nowrap">{Number(d.cbm || 0).toFixed(2)}</td>
                       <td className="p-3 text-center whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           <button
@@ -1260,7 +1279,7 @@ export default function ShippingDocumentsPage() {
                       {col.label}
                     </th>
                   ))}
-                  <th className="p-3 whitespace-nowrap text-center">Thao tác</th>
+                  <th className="p-3 whitespace-nowrap text-center">{isVi ? 'Thao tác' : 'Actions'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
@@ -1334,7 +1353,7 @@ export default function ShippingDocumentsPage() {
               <div>
                 <h2 className="text-lg font-bold text-slate-900">Create Invoice - Packing List</h2>
                 <p className="text-xs text-slate-500">
-                  Tự động đọc dữ liệu từ Load Plan (shipping_summary) &amp; Packing List trên Supabase
+                  {isVi ? 'Tự động đọc dữ liệu từ Load Plan & Packing List' : 'Auto-read data from Load Plan & Packing List'}
                 </p>
               </div>
               <button
@@ -1348,7 +1367,7 @@ export default function ShippingDocumentsPage() {
             {/* Buyer Filter (mac dinh chi chon ON, ASP bo chon) */}
             {availableBuyers.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-medium text-slate-600">Khách hàng (Buyer):</span>
+                <span className="font-medium text-slate-600">{isVi ? 'Khách hàng:' : 'Buyer:'}</span>
                 {availableBuyers.map((b) => {
                   const active = selectedBuyers.includes(b);
                   return (
@@ -1425,7 +1444,7 @@ export default function ShippingDocumentsPage() {
               <div className="space-y-3">
                 <div className="h-[250px] overflow-y-auto">
                   <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Chọn Invoice No. ({buyerFilteredGroups.length} invoice khả dụng)
+                    {isVi ? 'Chọn số Invoice' : 'Select Invoice No.'} ({buyerFilteredGroups.length} {isVi ? 'invoice khả dụng' : 'available'})
                   </label>
                   <select
                     value={selectedSingleInv}
@@ -1434,7 +1453,7 @@ export default function ShippingDocumentsPage() {
                   >
                     {buyerFilteredGroups.map((g) => (
                       <option key={g.invoice_no} value={g.invoice_no}>
-                        {g.invoice_no} — {g.warehouse_code || 'No WH'} ({g.po_count} PO, {g.total_qty.toLocaleString()} prs)
+                        {g.invoice_no} — {g.warehouse_code || 'No WH'} ({g.po_count} PO, {g.quantity_prs.toLocaleString()} prs)
                       </option>
                     ))}
                   </select>
@@ -1455,7 +1474,7 @@ export default function ShippingDocumentsPage() {
                       </div>
                       <div>
                         <span className="text-slate-400 block">Total Qty</span>
-                        <span className="font-semibold text-slate-800">{picked.total_qty.toLocaleString()} prs</span>
+                        <span className="font-semibold text-slate-800">{picked.quantity_prs.toLocaleString()} prs</span>
                       </div>
                       <div>
                         <span className="text-slate-400 block">Total Amount</span>
@@ -1471,7 +1490,7 @@ export default function ShippingDocumentsPage() {
               <div className="space-y-2">
                 <input
                   type="text"
-                  placeholder="Tìm Invoice No., Warehouse code..."
+                  placeholder={isVi ? "Tìm số Invoice, mã kho..." : "Search Invoice No., Warehouse code..."}
                   value={batchSearch}
                   onChange={(e) => setBatchSearch(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
@@ -1517,7 +1536,7 @@ export default function ShippingDocumentsPage() {
                             <td className="p-2.5">{g.warehouse_code || '-'}</td>
                             <td className="p-2.5">{g.shipment_method || '-'}</td>
                             <td className="p-2.5 text-right">{g.po_count}</td>
-                            <td className="p-2.5 text-right">{g.total_qty.toLocaleString()}</td>
+                            <td className="p-2.5 text-right">{g.quantity_prs.toLocaleString()}</td>
                           </tr>
                         );
                       })}
@@ -1548,8 +1567,8 @@ export default function ShippingDocumentsPage() {
                 {savingDoc
                   ? 'Đang tạo chứng từ...'
                   : createMode === 'batch'
-                    ? `Tạo chứng từ (${selectedBatchInvs.length})`
-                    : 'Tạo chứng từ'}
+                    ? ` (${selectedBatchInvs.length})`
+                    : (isVi ? 'Tạo chứng từ' : 'Create Documents')}
               </button>
             </div>
           </div>
@@ -1755,7 +1774,7 @@ export default function ShippingDocumentsPage() {
                         <tr className="font-bold">
                           <td colSpan={6} className="border border-slate-900 p-1.5">TOTAL</td>
                           <td className="border border-slate-900 p-1.5 text-right">
-                            {Number(previewDoc.total_qty || 0).toLocaleString()}
+                            {Number(previewDoc.quantity_prs || 0).toLocaleString()}
                           </td>
                           <td className="border border-slate-900 p-1.5"></td>
                           <td className="border border-slate-900 p-1.5 text-right">
@@ -1783,16 +1802,16 @@ export default function ShippingDocumentsPage() {
                     <div className="grid grid-cols-2 pt-3">
                       <div className="grid grid-cols-[120px_70px_50px] gap-y-0.5 text-[11px]">
                         <span>Total quantity</span>
-                        <span className="text-right font-semibold">{Number(previewDoc.total_qty || 0).toLocaleString()}</span>
+                        <span className="text-right font-semibold">{Number(previewDoc.quantity_prs || 0).toLocaleString()}</span>
                         <span>PAIR</span>
                         <span>No. of cartons</span>
-                        <span className="text-right font-semibold">{Number(previewDoc.total_cartons || 0)}</span>
+                        <span className="text-right font-semibold">{Number(previewDoc.ctns || 0)}</span>
                         <span>CTNS</span>
                         <span>N.W (kgs):</span>
-                        <span className="text-right font-semibold">{Number(previewDoc.total_nw || 0).toFixed(2)}</span>
+                        <span className="text-right font-semibold">{Number(previewDoc.nw_kgs || 0).toFixed(2)}</span>
                         <span>KGS</span>
                         <span>G.W (kgs):</span>
-                        <span className="text-right font-semibold">{Number(previewDoc.total_gw || 0).toFixed(2)}</span>
+                        <span className="text-right font-semibold">{Number(previewDoc.gw_kgs || 0).toFixed(2)}</span>
                         <span>KGS</span>
                       </div>
                       <div className="text-center">
@@ -1850,15 +1869,15 @@ export default function ShippingDocumentsPage() {
                       <div className="font-bold mb-1">I. SUMMARY INFORMATION</div>
                       <div className="grid grid-cols-3 gap-4 border border-slate-900 p-2.5 text-[11px]">
                         <div>
-                          <div>QUANTITY (Pair): <b>{Number(previewDoc.total_qty || 0).toLocaleString()} PAIR</b></div>
-                          <div>NO OF CARTONS: <b>{Number(previewDoc.total_cartons || 0)} CTNS</b></div>
+                          <div>QUANTITY (Pair): <b>{Number(previewDoc.quantity_prs || 0).toLocaleString()} PAIR</b></div>
+                          <div>NO OF CARTONS: <b>{Number(previewDoc.ctns || 0)} CTNS</b></div>
                         </div>
                         <div>
-                          <div>N.W (kgs): <b>{Number(previewDoc.total_nw || 0).toFixed(3)} KGS</b></div>
-                          <div>G.W (kgs): <b>{Number(previewDoc.total_gw || 0).toFixed(3)} KGS</b></div>
+                          <div>N.W (kgs): <b>{Number(previewDoc.nw_kgs || 0).toFixed(3)} KGS</b></div>
+                          <div>G.W (kgs): <b>{Number(previewDoc.gw_kgs || 0).toFixed(3)} KGS</b></div>
                         </div>
                         <div>
-                          <div>VOLUME: <b>{Number(previewDoc.total_volume || 0).toFixed(4)} CBM</b></div>
+                          <div>VOLUME: <b>{Number(previewDoc.cbm || 0).toFixed(4)} CBM</b></div>
                         </div>
                       </div>
                     </div>
@@ -1948,6 +1967,51 @@ export default function ShippingDocumentsPage() {
                   </div>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {deleteTargetDoc && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200">
+              <h3 className="text-base font-semibold text-slate-900">
+                Xác nhận xóa bộ chứng từ
+              </h3>
+              <p className="text-sm text-slate-500 mt-1">
+                Invoice: <span className="font-medium text-slate-800">{deleteTargetDoc.invoice_no}</span>
+              </p>
+            </div>
+            <div className="p-5">
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                {isVi ? 'Lý do xóa ' : 'Delete Reason '}<span className="text-rose-500">*</span>
+              </label>
+              <textarea
+                rows={3}
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder={isVi ? "Ví dụ: Tạo nhầm invoice / Cập nhật lại dữ liệu Load Plan..." : "e.g. Wrong invoice created / Updated Load Plan data..."}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-rose-500 focus:ring-1 focus:ring-rose-500 outline-none text-sm"
+                autoFocus
+              />
+            </div>
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { setDeleteTargetDoc(null); setDeleteReason(''); }}
+                disabled={deletingDoc}
+                className="px-4 py-1.5 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteDoc}
+                disabled={!deleteReason.trim() || deletingDoc}
+                className="px-4 py-1.5 text-sm font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {deletingDoc ? (isVi ? 'Đang xóa...' : 'Deleting...') : (isVi ? 'Xác nhận xóa' : 'Confirm Delete')}
+              </button>
             </div>
           </div>
         </div>

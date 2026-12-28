@@ -10,10 +10,10 @@ import { useAuth } from '@/components/AuthProvider';
 interface SummaryRow {
   id?: string | number;
   factory_po_number?: string;
-  customer_po_number?: string;
+  po_number?: string;
   customer?: string;
   buyer?: string;
-  invoice_number?: string;
+  invoice_no?: string;
   invoice_date?: string;
   actual_ship_date?: string;
   ship_window_end_date?: string;
@@ -21,7 +21,7 @@ interface SummaryRow {
   order_receive_date?: string | null;
   created_at?: string;
   status?: string;
-  total_qty?: number;
+  quantity_prs?: number;
   qty?: number;
   unit_price_usd?: number;
   extra_cost_usd?: number;
@@ -30,7 +30,7 @@ interface SummaryRow {
 }
 
 function getRowQty(r: SummaryRow): number {
-  const direct = Number(r.total_qty ?? r.total_pairs ?? r.order_qty ?? r.qty ?? r.pairs ?? 0);
+  const direct = Number(r.quantity_prs ?? r.total_pairs ?? r.order_qty ?? r.qty ?? r.pairs ?? 0);
   if (direct > 0) return direct;
   if (r.sizes_json && typeof r.sizes_json === 'object') {
     const jsonSum = Object.values(r.sizes_json).reduce((acc: number, v: any) => acc + (Number(v) || 0), 0);
@@ -264,7 +264,7 @@ export default function PaymentTrackingPage() {
       for (const it of (dniRes.data || []) as Array<Record<string, unknown>>) {
         const fpo = String(it.factory_po_number ?? it.fpo ?? it.factory_po ?? it['Factory PO Number'] ?? '').trim().toLowerCase();
         if (!fpo) continue;
-        const q = Number(it.total_qty ?? it.quantity_prs ?? it.qty ?? it.shipped_qty ?? it.total_prs ?? 0) || 0;
+        const q = Number(it.quantity_prs ?? it.quantity_prs ?? it.qty ?? it.shipped_qty ?? it.total_prs ?? 0) || 0;
         const d = dnDateById.get(String(it.dn_id || '')) || '';
         const prev = map.get(fpo) || { qty: 0, lastDate: '' };
         map.set(fpo, {
@@ -486,7 +486,7 @@ export default function PaymentTrackingPage() {
             const wb = ensureWeek(sInfo);
             wb.shippedQty += effectiveShippedQty;
             wb.shippedRev += effectiveShippedRev;
-            if (r.invoice_number) wb.invoices.add(String(r.invoice_number));
+            if (r.invoice_no) wb.invoices.add(String(r.invoice_no));
           }
         }
       }

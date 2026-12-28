@@ -19,7 +19,7 @@ import {
 interface SummaryRow {
   factory_po_number: string;
   po_number: string | null;
-  invoice_number: string | null;
+  invoice_no: string | null;
   season: string | null;
   buyer_name: string | null;
   po_category?: string | null;
@@ -37,7 +37,7 @@ interface SummaryRow {
 
 interface PackingListRow {
   factory_po_number?: string | null;
-  qty?: number | string | null;
+  quantity_prs?: number | string | null;
   quantity?: number | string | null;
   status?: string | null;
 }
@@ -46,10 +46,8 @@ interface LoadPlanItem {
   invoice_no?: string | null;
   nexus_docs_upload?: string | null;
   factory_po_number?: string;
-  po_number?: string;
-  invoice_number?: string;
+  po_number?: string;  quantity_prs?: number | string;
   quantity_prs?: number | string;
-  qty?: number | string;
   ctns?: number | string;
   shipment_status?: string;
   status?: string;
@@ -115,7 +113,7 @@ function getISOWeek(dateStr: string): string {
 function DonutChart({
   items,
 }: {
-  items: Array<{ label: string; value: number; pct: number; color: string }>;
+  items: Array<{ label: string; value: number; pct: number; color_description: string }>;
 }) {
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
@@ -129,7 +127,7 @@ function DonutChart({
     const start = (acc / total) * 100;
     acc += it.value;
     const end = (acc / total) * 100;
-    return `${it.color} ${start.toFixed(1)}% ${end.toFixed(1)}%`;
+    return `${it.color_description} ${start.toFixed(1)}% ${end.toFixed(1)}%`;
   });
 
   return (
@@ -151,7 +149,7 @@ function DonutChart({
             <div className="flex items-center gap-1.5 min-w-0">
               <span
                 className="w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: it.color }}
+                style={{ backgroundColor: it.color_description }}
               />
               <span className="truncate text-slate-700" title={it.label}>
                 {it.label}
@@ -176,7 +174,7 @@ export default function DashboardPage() {
   const [showNexusDocsModal, setShowNexusDocsModal] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [pieMode, setPieMode] = useState<'buyer' | 'color'>('color');
+  const [pieMode, setPieMode] = useState<'buyer' | 'color_description'>('color_description');
   const [distMonth, setDistMonth] = useState<string>('ALL');
   const [selectedDate, setSelectedDate] = useState<string>(''); // Mac dinh de trong -> hien thi 3 ngay tiep theo
 
@@ -186,7 +184,7 @@ export default function DashboardPage() {
     try {
       const [ssRes, plRes, lpRes] = await Promise.all([
         supabase.from('shipping_summary').select('*'),
-        supabase.from('packing_lists').select('factory_po_number, qty, status').eq('status', 'active'),
+        supabase.from('packing_lists').select('factory_po_number, quantity_prs, status').eq('status', 'active'),
         supabase.from('load_plan_state').select('rows').eq('id', 'main').maybeSingle(),
       ]);
 
@@ -237,7 +235,7 @@ export default function DashboardPage() {
   const summaryTable = useMemo(() => {
     const map = new Map<
       string,
-      { season: string; buyer: string; poCategory: string; style: string; color: string; qty: number }
+      { season: string; buyer: string; poCategory: string; style: string; color_description: string; quantity_prs: number }
     >();
     for (const r of activeSummaryRows) {
       const season = String(r.season || '-').trim();
@@ -246,21 +244,21 @@ export default function DashboardPage() {
       const style = String(
         r.style_description ?? r.style_name ?? r.description ?? '-'
       ).trim();
-      const color = String(r.color_description || '-').trim();
-      const key = `${season}||${buyer}||${poCategory}||${style}||${color}`;
-      const qty = toNum(r.quantity_prs);
+      const color_description = String(r.color_description || '-').trim();
+      const key = `${season}||${buyer}||${poCategory}||${style}||${color_description}`;
+      const quantity_prs = toNum(r.quantity_prs);
       const prev = map.get(key);
       if (prev) {
-        prev.qty += qty;
+        prev.quantity_prs += quantity_prs;
       } else {
-        map.set(key, { season, buyer, poCategory, style, color, qty });
+        map.set(key, { season, buyer, poCategory, style, color_description, quantity_prs });
       }
     }
     return Array.from(map.values()).sort((a, b) => {
       const aOn = a.buyer.trim().toUpperCase() === 'ON' ? 1 : 0;
       const bOn = b.buyer.trim().toUpperCase() === 'ON' ? 1 : 0;
       if (aOn !== bOn) return bOn - aOn;
-      return b.qty - a.qty;
+      return b.quantity_prs - a.quantity_prs;
     });
   }, [activeSummaryRows]);
 
@@ -275,7 +273,7 @@ export default function DashboardPage() {
 
   const missingInvoiceCount = useMemo(() => {
     return openRows.filter((r) => {
-      if ((r.invoice_number || '').trim()) return false;
+      if ((r.invoice_no || '').trim()) return false;
       const m = formatSwed(r.swed_month, r.ship_window_end_date);
       return m === currentMonthLabel;
     }).length;
@@ -304,7 +302,7 @@ export default function DashboardPage() {
       label,
       value,
       pct: total > 0 ? Math.round((value / total) * 100) : 0,
-      color: PIE_COLORS[idx % PIE_COLORS.length],
+      color_description: PIE_COLORS[idx % PIE_COLORS.length],
     }));
   }, [openRows, pieMode]);
 
@@ -322,7 +320,7 @@ export default function DashboardPage() {
       const dt = extractDateOnly(r.actual_ship_date) || extractDateOnly(r.cutoff_time);
       if (!dt) continue;
       const wk = getISOWeek(dt);
-      weekTotals.set(wk, (weekTotals.get(wk) || 0) + toNum(r.quantity_prs ?? r.qty));
+      weekTotals.set(wk, (weekTotals.get(wk) || 0) + toNum(r.quantity_prs ?? r.quantity_prs));
     }
     if (weekTotals.size === 0) {
       for (const r of shippedRows) {
@@ -397,7 +395,7 @@ export default function DashboardPage() {
     let total = 0;
 
     for (const r of filtered) {
-      const q = toNum(r.quantity_prs ?? r.qty) || 1;
+      const q = toNum(r.quantity_prs ?? r.quantity_prs) || 1;
       total += q;
       const dRaw = String(
         r.destination_country ?? r.destination ?? r.country ?? 'Khác'
@@ -437,7 +435,7 @@ export default function DashboardPage() {
     for (const r of lpRows) {
       const st = String(r.shipment_status ?? r.status ?? '').trim().toLowerCase();
       if (!st.includes('shipped')) continue;
-      const inv = String(r.invoice_number ?? r.invoice_no ?? '').trim();
+      const inv = String(r.invoice_no ?? r.invoice_no ?? '').trim();
       if (!inv) continue;
       const rawStatus = String(r.nexus_docs_upload ?? '').trim();
       if (rawStatus.toLowerCase() === 'active') continue;
@@ -467,7 +465,7 @@ export default function DashboardPage() {
     for (const pl of plRows) {
       const fpo = String(pl.factory_po_number ?? '').trim().toLowerCase();
       if (!fpo) continue;
-      const q = toNum(pl.qty ?? pl.quantity);
+      const q = toNum(pl.quantity_prs ?? pl.quantity);
       plMap.set(fpo, (plMap.get(fpo) || 0) + q);
     }
     const list: Array<{
@@ -517,10 +515,10 @@ export default function DashboardPage() {
         return next3Dates.includes(dt);
       })
       .map((r) => ({
-        invoiceNo: String(r.invoice_number ?? '-'),
+        invoiceNo: String(r.invoice_no ?? '-'),
         poNumber: String(r.po_number ?? '-'),
         factoryPo: String(r.factory_po_number ?? '-'),
-        qty: toNum(r.quantity_prs ?? r.qty),
+        quantity_prs: toNum(r.quantity_prs ?? r.quantity_prs),
         ctns: toNum(r.ctns),
         cutoffDate: getLpDate(r),
         method: String(r.shipment_method ?? '-'),
@@ -618,12 +616,12 @@ export default function DashboardPage() {
                         </td>
                         <td
                           className="px-2 py-1 text-slate-600 truncate max-w-[130px]"
-                          title={row.color}
+                          title={row.color_description}
                         >
-                          {row.color}
+                          {row.color_description}
                         </td>
                         <td className="px-2 py-1 text-right font-medium text-slate-900 whitespace-nowrap">
-                          {row.qty.toLocaleString()} prs
+                          {row.quantity_prs.toLocaleString()} prs
                         </td>
                       </tr>
                     ))
@@ -657,9 +655,9 @@ export default function DashboardPage() {
                   Khách hàng
                 </button>
                 <button
-                  onClick={() => setPieMode('color')}
+                  onClick={() => setPieMode('color_description')}
                   className={`px-2 py-1 rounded-md font-medium cursor-pointer transition ${
-                    pieMode === 'color'
+                    pieMode === 'color_description'
                       ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
@@ -702,12 +700,12 @@ export default function DashboardPage() {
                 </div>
               ) : (
                 <div className="h-24 flex items-end justify-around gap-2">
-                  {weeklyShipped.list.map(([wk, qty]) => {
-                    const hPct = Math.max(12, Math.round((qty / weeklyShipped.maxVal) * 100));
+                  {weeklyShipped.list.map(([wk, quantity_prs]) => {
+                    const hPct = Math.max(12, Math.round((quantity_prs / weeklyShipped.maxVal) * 100));
                     return (
                       <div key={wk} className="flex-1 flex flex-col items-center gap-1">
                         <span className="text-[10px] font-semibold text-slate-700">
-                          {qty.toLocaleString()}
+                          {quantity_prs.toLocaleString()}
                         </span>
                         <div className="w-full max-w-[38px] h-14 bg-slate-100 rounded-t-md flex items-end overflow-hidden">
                           <div
@@ -994,7 +992,7 @@ export default function DashboardPage() {
                           {s.factoryPo}
                         </td>
                         <td className="px-2.5 py-2 text-right whitespace-nowrap">
-                          {s.qty.toLocaleString()} prs
+                          {s.quantity_prs.toLocaleString()} prs
                         </td>
                         <td className="px-2.5 py-2 text-right whitespace-nowrap">
                           {s.ctns.toLocaleString()}

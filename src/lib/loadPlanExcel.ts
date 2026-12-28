@@ -6,7 +6,7 @@ import ExcelJS from 'exceljs';
 export interface LoadPlanRow {
   id?: string;
   swed_month: string | null;
-  invoice_number: string | null;
+  invoice_no: string | null;
   invoice_date: string | null;
   nexus_invoice_status: string | null;
   pp_number: string | null;
@@ -60,7 +60,7 @@ export interface LoadPlanRow {
   buyer_name: string | null;
   final_destination_nxs: string | null;
   vessel_flight_no: string | null;
-  vessel_etd: string | null;
+  vessel_flight_etd: string | null;
   vessel_atd: string | null;
   container_no: string | null;
   seal_no: string | null;
@@ -249,7 +249,7 @@ export interface ParseLoadPlanResult {
 
 const KNOWN_FIELD_ALIASES: { field: keyof LoadPlanRow; aliases: string[] }[] = [
   { field: 'swed_month', aliases: ['swed month'] },
-  { field: 'invoice_number', aliases: ['invoice number'] },
+  { field: 'invoice_no', aliases: ['invoice number'] },
   { field: 'invoice_date', aliases: ['invoice date'] },
   { field: 'nexus_invoice_status', aliases: ['nexus invoice status'] },
   { field: 'pp_number', aliases: ['packing plan number (pp#)', 'packing plan'] },
@@ -303,7 +303,7 @@ const KNOWN_FIELD_ALIASES: { field: keyof LoadPlanRow; aliases: string[] }[] = [
   { field: 'buyer_name', aliases: ['buyer name'] },
   { field: 'final_destination_nxs', aliases: ['final destination_nxs'] },
   { field: 'vessel_flight_no', aliases: ['vessel or flight no.'] },
-  { field: 'vessel_etd', aliases: ['vessel or flight etd', 'etd'] },
+  { field: 'vessel_flight_etd', aliases: ['vessel or flight etd', 'etd'] },
   { field: 'vessel_atd', aliases: ['vessel or flight atd', 'atd'] },
   { field: 'container_no', aliases: ['Cont/Truck no.', 'cont/truck no.', 'cont/truck no'] },
   { field: 'seal_no', aliases: ['seal no.'] },
@@ -561,7 +561,7 @@ export async function parseFinalLoadPlanWithSchema(
 
     out.push({
       swed_month: calcSwedMonth(swed),
-      invoice_number: toStr(g(row, cInv)),
+      invoice_no: toStr(g(row, cInv)),
       invoice_date: toDateStr(g(row, cInvDate)),
       nexus_invoice_status: toStr(g(row, cNexInvStat)),
       pp_number: toStr(g(row, cPp)),
@@ -615,7 +615,7 @@ export async function parseFinalLoadPlanWithSchema(
       buyer_name: toStr(g(row, cBuyer)),
       final_destination_nxs: toStr(g(row, cFinalNxs)),
       vessel_flight_no: toStr(g(row, cVessel)),
-      vessel_etd: toDateStr(g(row, cEtd)),
+      vessel_flight_etd: toDateStr(g(row, cEtd)),
       vessel_atd: toDateStr(g(row, cAtd)),
       container_no: toStr(g(row, cCont)),
       seal_no: toStr(g(row, cSeal)),
@@ -899,7 +899,7 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
 
   const groups = new Map<string, LoadPlanRow[]>();
   for (const r of rows) {
-    const key = `${r.invoice_number ?? ''}||${r.equip_type ?? ''}`;
+    const key = `${r.invoice_no ?? ''}||${r.equip_type ?? ''}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(r);
   }
@@ -915,7 +915,7 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
       sumFob += r.total_fob_amount ?? 0;
 
       const dRow = ws.addRow([
-        r.swed_month ?? '', r.invoice_number ?? '', formatDateDisplay(r.invoice_date), r.nexus_invoice_status ?? '', r.pp_number ?? '',
+        r.swed_month ?? '', r.invoice_no ?? '', formatDateDisplay(r.invoice_date), r.nexus_invoice_status ?? '', r.pp_number ?? '',
         r.sscc_scanning ?? '', formatDateDisplay(r.deadline_booking), r.vb_status_warning ?? '', r.vendor_booking_no ?? '', r.pts_status ?? '',
         formatDateDisplay(r.pts_created_date), r.nexus_booking_tp ?? '', r.forwarder_name ?? '', r.forwarder_booking_no ?? '', formatDateDisplay(r.fwd_booking_received_date),
         r.forwarder_bl_no ?? '', formatDateTimeDisplay(r.cutoff_time), r.shipment_status ?? '', r.nexus_pl_no ?? '', r.nexus_docs_upload ?? '',
@@ -926,7 +926,7 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
         formatDateDisplay(r.rtd), formatDateDisplay(r.swed), formatDateDisplay(r.est_crd_in_vb), formatDateDisplay(r.actual_ship_date),
         r.unit_price_usd, Number(r.total_fob_amount.toFixed(2)), Number(r.extra_cost_usd.toFixed(2)), Number(r.nexus_invoice_amount.toFixed(2)), r.hts_code ?? '',
         r.po_category ?? '', r.season ?? '', r.vendor_name ?? 'WSV', r.buyer_name ?? '', r.final_destination_nxs ?? '',
-        r.vessel_flight_no ?? '', formatDateDisplay(r.vessel_etd), formatDateDisplay(r.vessel_atd), r.container_no ?? '', r.seal_no ?? '',
+        r.vessel_flight_no ?? '', formatDateDisplay(r.vessel_flight_etd), formatDateDisplay(r.vessel_atd), r.container_no ?? '', r.seal_no ?? '',
         r.place_of_delivery ?? '', r.final_destination ?? '', formatDateTimeDisplay(r.si_vgm_cutoff), r.place_of_cfs_cy ?? '', formatDateTimeDisplay(r.cfs_cy_cutoff),
         formatDateTimeDisplay(r.exit_factory_datetime), formatDateDisplay(r.fi_di_schedule), formatDateDisplay(r.actual_fi_date), r.inspection_status ?? '', r.no_of_micro_pak ?? '',
       ]);
@@ -1191,7 +1191,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       dnMap.set(String(dn.id), {
         dnNo,
         dnDate: String(dn.delivery_date || dn.dn_date || ''),
-        invNo: String(dn.invoice_number || dn.invoice_no || '').trim(),
+        invNo: String(dn.invoice_no || dn.invoice_no || '').trim(),
         customer: cust,
       });
     }
@@ -1201,7 +1201,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       const info = dnMap.get(dnId);
       if (!info) continue;
       const fpo = String(item.factory_po_number || item.factory_po || item.fpo || '').trim().toLowerCase();
-      const q = Number(item.quantity_prs ?? item.qty ?? item.total_qty ?? item.pairs ?? 0);
+      const q = Number(item.quantity_prs ?? item.qty ?? item.quantity_prs ?? item.pairs ?? 0);
       if (!fpo || q <= 0) continue;
       const list = aspDnByPo.get(fpo) || [];
       list.push({ dnNo: info.dnNo, dnDate: info.dnDate, invNo: info.invNo, qty: q, customer: String((info as any).customer || 'ASP').toUpperCase().trim() });
@@ -1252,8 +1252,8 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       for (const batch of sorted) {
         aspReportItems.push({
           exFtDate: batch.dnDate || r.actual_ship_date || r.swed || '',
-          onboardDate: batch.dnDate || r.vessel_atd || r.vessel_etd || '',
-          invNo: r.invoice_number || batch.invNo || '',
+          onboardDate: batch.dnDate || r.vessel_atd || r.vessel_flight_etd || '',
+          invNo: r.invoice_no || batch.invNo || '',
           poNo: r.po_number ?? '',
           fpo: r.factory_po_number,
           buyerItem: r.buyer_item_number ?? '',
@@ -1295,10 +1295,10 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       aspReportItems.push({
         exFtDate: batch.dnDate,
         onboardDate: batch.dnDate,
-        invNo: String(ss.invoice_number ?? '').trim() || batch.invNo || '',
-        poNo: String(ss.customer_po_number ?? ss.po_number ?? ''),
+        invNo: String(ss.invoice_no ?? '').trim() || batch.invNo || '',
+        poNo: String(ss.po_number ?? ss.po_number ?? ''),
         fpo: String(ss.factory_po_number ?? fpoKey.toUpperCase()),
-        buyerItem: String(ss.buyer_item_number ?? ss.buyer_item ?? ''),
+        buyerItem: String(ss.buyer_item_number ?? ss.buyer_item_number ?? ''),
         color: String(ss.color_description ?? ''),
         country: String(ss.destination_country ?? ss.country ?? 'VIETNAM') || 'VIETNAM',
         whCode: String(ss.warehouse_code ?? 'WSV') || 'WSV',
@@ -1357,7 +1357,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   const sortedOnRows = [...onRows].sort((a: any, b: any) => {
     const diff = toSortTime(getExFtDateStr(a)) - toSortTime(getExFtDateStr(b));
     if (diff !== 0) return diff;
-    const invCmp = String(a.invoice_number ?? '').localeCompare(String(b.invoice_number ?? ''));
+    const invCmp = String(a.invoice_no ?? '').localeCompare(String(b.invoice_no ?? ''));
     if (invCmp !== 0) return invCmp;
     return String(a.factory_po_number ?? '').localeCompare(String(b.factory_po_number ?? ''));
   });
@@ -1378,8 +1378,8 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     onTotalQty += r.quantity_prs ?? 0;
     const dRow = ws.addRow([
       toExcelDate(exFtDate),
-      toExcelDate(r.vessel_atd || r.vessel_etd),
-      r.invoice_number ?? '',
+      toExcelDate(r.vessel_atd || r.vessel_flight_etd),
+      r.invoice_no ?? '',
       r.po_number ?? '',
       r.factory_po_number,
       r.buyer_item_number ?? '',
@@ -1678,7 +1678,7 @@ export async function exportShipmentSchedule(rows: LoadPlanRow[]) {
   for (const r of rows) {
     const dRow = ws.addRow([
       r.swed_month ?? '', formatDateTimeDisplay(r.si_vgm_cutoff), formatDateTimeDisplay(r.cfs_cy_cutoff), formatDateTimeDisplay(r.exit_factory_datetime),
-      r.invoice_number ?? '', formatDateDisplay(r.invoice_date), r.pp_number ?? '', r.forwarder_booking_no ?? '', r.shipment_status ?? '',
+      r.invoice_no ?? '', formatDateDisplay(r.invoice_date), r.pp_number ?? '', r.forwarder_booking_no ?? '', r.shipment_status ?? '',
       r.po_number ?? '', r.factory_po_number, r.buyer_item_number ?? '', r.color_description ?? '', r.destination_country ?? '',
       r.warehouse_code ?? '', r.shipment_method ?? '', r.style_description ?? '', r.gender ?? '', r.order_type ?? '', r.equip_type ?? '',
       r.quantity_prs, r.ctns ?? '', r.nw_kgs !== null ? Number(r.nw_kgs.toFixed(2)) : '', r.gw_kgs !== null ? Number(r.gw_kgs.toFixed(2)) : '', r.cbm !== null ? Number(r.cbm.toFixed(3)) : '',
@@ -1801,8 +1801,8 @@ export async function exportWeeklyLoadingPlan(rows: LoadPlanRow[]) {
       r.pp_number ?? '', formatDateSlash(r.swed), formatDateSlash(r.est_crd_in_vb), r.shipment_method ?? '',
       r.quantity_prs, r.ctns ?? '', r.nw_kgs !== null ? Number(r.nw_kgs.toFixed(2)) : '', r.gw_kgs !== null ? Number(r.gw_kgs.toFixed(2)) : '', r.cbm !== null ? Number(r.cbm.toFixed(3)) : '',
       r.equip_type ?? '', r.fty_remark ?? '', r.fty_equip_remark ?? '', formatDateSlash(r.new_swed), r.late_vb_reason ?? '',
-      formatDateSlash(r.actual_ship_date), formatDateTimeDisplay(r.cutoff_time), formatDateSlash(r.vessel_etd), formatDateSlash(r.vessel_atd),
-      r.container_no ?? '', r.seal_no ?? '', r.invoice_number ?? '', r.order_type ?? '', r.season ?? '', r.vendor_name ?? 'WSV',
+      formatDateSlash(r.actual_ship_date), formatDateTimeDisplay(r.cutoff_time), formatDateSlash(r.vessel_flight_etd), formatDateSlash(r.vessel_atd),
+      r.container_no ?? '', r.seal_no ?? '', r.invoice_no ?? '', r.order_type ?? '', r.season ?? '', r.vendor_name ?? 'WSV',
     ]);
     dRow.height = 19.5;
     dRow.eachCell((cell, cIdx) => {
@@ -1988,13 +1988,13 @@ export async function exportWeeklyLoadPlan(rows: LoadPlanRow[]) {
     cells.push(buildCellXml(35, rIdx, r.actual_ship_date ?? rAny.actual_ship_date, true, st(35)));
     cells.push(buildCellXml(36, rIdx, rAny.si_vgm_cutoff ?? rAny.cfs_cy_cutoff ?? '', false, st(36)));
     const isFcl = String(rAny.equip_type ?? '').toUpperCase().includes('FCL');
-    const etdVal = rAny.vessel_or_flight_etd ?? rAny.vessel_flight_etd ?? rAny.etd ?? rAny.vessel_etd ?? '';
+    const etdVal = rAny.vessel_or_flight_etd ?? rAny.vessel_flight_etd ?? rAny.etd ?? rAny.vessel_flight_etd ?? '';
     const atdVal = rAny.vessel_or_flight_atd ?? rAny.vessel_flight_atd ?? rAny.atd ?? rAny.vessel_atd ?? rAny.vessel_flight_atd_departed ?? '';
     cells.push(buildCellXml(37, rIdx, etdVal, true, st(37)));
     cells.push(buildCellXml(38, rIdx, atdVal, true, st(38)));
     cells.push(buildCellXml(39, rIdx, isFcl ? (rAny.cont_truck_no ?? rAny.container_no ?? '') : '', false, st(39)));
     cells.push(buildCellXml(40, rIdx, isFcl ? (rAny.seal_no ?? '') : '', false, st(40)));
-    cells.push(buildCellXml(41, rIdx, rAny.invoice_number ?? '', false, st(41)));
+    cells.push(buildCellXml(41, rIdx, rAny.invoice_no ?? '', false, st(41)));
     cells.push(buildCellXml(42, rIdx, r.order_type ?? rAny.order_type ?? '', false, st(42)));
     cells.push(buildCellXml(43, rIdx, rAny.season ?? '', false, st(43)));
     cells.push(buildCellXml(44, rIdx, rAny.vendor_name ?? 'WSV', false, st(44)));

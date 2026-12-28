@@ -44,7 +44,7 @@ interface ColumnDef {
 const SHIPMENT_STATUS_OPTIONS = ['SHIPPED', 'GOT BC', 'WAIT BC', 'WAIT APPROVAL', 'CHECKING'];
 const COLUMNS: ColumnDef[] = [
   { key: 'swed_month', label: 'SWED month', group: 'invoice', align: 'center', editable: false },
-  { key: 'invoice_number', label: 'Invoice number', group: 'invoice', align: 'center', editable: true },
+  { key: 'invoice_no', label: 'Invoice number', group: 'invoice', align: 'center', editable: true },
   { key: 'invoice_date', label: 'Invoice date', group: 'invoice', align: 'center', editable: true, type: 'date' },
   { key: 'nexus_invoice_status', label: 'Nexus Invoice status', group: 'invoice', align: 'center', editable: true },
   { key: 'pp_number', label: 'Packing Plan Number (PP#)', group: 'core', align: 'center', editable: true },
@@ -103,7 +103,7 @@ const COLUMNS: ColumnDef[] = [
   { key: 'final_destination_nxs', label: 'Final Destination_Nxs', group: 'finance', align: 'center', editable: true },
 
   { key: 'vessel_flight_no', label: 'Vessel or Flight no.', group: 'vessel', align: 'center', editable: true },
-  { key: 'vessel_etd', label: 'Vessel or Flight ETD', group: 'vessel', align: 'center', editable: true, type: 'date' },
+  { key: 'vessel_flight_etd', label: 'Vessel or Flight ETD', group: 'vessel', align: 'center', editable: true, type: 'date' },
   { key: 'vessel_atd', label: 'Vessel or Flight ATD (Departed)', group: 'vessel', align: 'center', editable: true, type: 'date' },
   { key: 'container_no', label: 'Cont/Truck no.', group: 'vessel', align: 'center', editable: true },
   { key: 'seal_no', label: 'Seal No.', group: 'vessel', align: 'center', editable: true },
@@ -289,14 +289,14 @@ export default function LoadPlanPage() {
 
     const sumStats = (list: LoadPlanRow[]) => {
       const invSet = new Set(
-        list.map((r) => String((r as any).invoice_number ?? (r as any).invoice_no ?? '').trim()).filter(Boolean)
+        list.map((r) => String((r as any).invoice_no ?? (r as any).invoice_number ?? '').trim()).filter(Boolean)
       );
       return {
         rows: list,
         count: list.length,
         invoices: invSet.size || list.length,
         prs: list.reduce((s, r) => s + toNum((r as any).quantity_prs ?? (r as any).qty), 0),
-        ctns: list.reduce((s, r) => s + toNum((r as any).carton_qty ?? (r as any).ctns), 0),
+        ctns: list.reduce((s, r) => s + toNum((r as any).ctns ?? (r as any).ctns), 0),
         cbm: list.reduce((s, r) => s + toNum((r as any).cbm), 0),
         gw: list.reduce((s, r) => s + toNum((r as any).gw_kgs ?? (r as any).gw ?? (r as any).gross_weight), 0),
       };
@@ -326,7 +326,7 @@ export default function LoadPlanPage() {
   };
 
   const getRowKey = (r: any, idx: number) =>
-    String(r?.id ?? r?.invoice_number ?? ((r?.factory_po_number ?? 'row') + '_' + idx));;
+    String(r?.id ?? r?.invoice_no ?? ((r?.factory_po_number ?? 'row') + '_' + idx));;
 
   const activeCount = rows.filter((r: any) => !r.isArchived).length;
   const archivedCount = rows.filter((r: any) => Boolean(r.isArchived)).length;
@@ -803,7 +803,7 @@ export default function LoadPlanPage() {
 
   const COMPACT_DAY_KEYS = useMemo(
     () => [
-      'invoice_number',
+      'invoice_no',
       'vendor_booking_no',
       'forwarder_name',
       'forwarder_booking_no',
@@ -1056,10 +1056,10 @@ export default function LoadPlanPage() {
           .trim()
           .toUpperCase();
         const pairs = toNum(
-          row.quantity_prs ?? row.qty_prs ?? row.quantity ?? row.pairs ?? row.qty ?? row.order_qty ?? row.total_qty ?? 0
+          row.quantity_prs ?? row.qty_prs ?? row.quantity ?? row.pairs ?? row.qty ?? row.order_qty ?? row.quantity_prs ?? 0
         );
         const ctns = toNum(
-          row.ctns ?? row.cartons ?? row.ctn ?? row.total_ctns ?? row.qty_ctns ?? 0
+          row.ctns ?? row.cartons ?? row.ctn ?? row.ctns ?? row.qty_ctns ?? 0
         );
         const key = `${fpo}|${pairs}|${ctns}`;
         const tabLabel = row.isArchived ? 'Archived' : 'Active';
@@ -1183,7 +1183,7 @@ export default function LoadPlanPage() {
       recalcRow({ ...r, id: r.id || `${r.factory_po_number}-${i}` })
     );
     const makeRowKey = (r: any) => {
-      const inv = String(r.invoice_number ?? '').trim().toUpperCase();
+      const inv = String(r.invoice_no ?? '').trim().toUpperCase();
       const po = String(r.po_number ?? '').trim().toUpperCase();
       const fpo = String(r.factory_po_number ?? '').trim().toUpperCase();
       if (!inv) return '';
@@ -1462,14 +1462,14 @@ const table = tableRef.current;
       return nextRows;
     });
 
-    if (key === 'invoice_number' || key === 'quantity_prs') {
+    if (key === 'invoice_no' || key === 'quantity_prs') {
       setTimeout(() => handleSyncToShippingSummary(nextRows), 0);
     }
     setEditingCell(null);
   };
 
   const updateRowFromModal = (rowId: string, col: ColumnDef, rawVal: string) => {
-    if (col.key === 'invoice_number' || !canEditColumn(col.key)) return;
+    if (col.key === 'invoice_no' || !canEditColumn(col.key)) return;
     let nextRows: LoadPlanRow[] = [];
     setRows((prev) => {
       nextRows = prev.map((r) => {
@@ -1505,14 +1505,14 @@ const table = tableRef.current;
 
   // Cập nhật thông tin CHUNG (Shipment) cho toàn bộ PO có cùng số Invoice
   const updateShipmentFieldForInvoice = (invoiceNo: string, col: ColumnDef, rawVal: string) => {
-    if (col.key === 'invoice_number' || !canEditColumn(col.key)) return;
+    if (col.key === 'invoice_no' || !canEditColumn(col.key)) return;
     const invKey = String(invoiceNo ?? '').trim();
     if (!invKey) return;
 
     let nextRows: LoadPlanRow[] = [];
     setRows((prev) => {
       nextRows = prev.map((r) => {
-        if (String(r.invoice_number ?? '').trim() !== invKey) return r;
+        if (String(r.invoice_no ?? '').trim() !== invKey) return r;
         let parsedVal: unknown = rawVal.trim() === '' ? null : rawVal;
         if (col.type === 'number') {
           const cleaned = rawVal.replace(/,/g, '').trim();
@@ -1538,16 +1538,16 @@ const table = tableRef.current;
   const copyShipmentInfoToAllPOs = (invoiceNo: string) => {
     const invKey = String(invoiceNo ?? '').trim();
     if (!invKey) return;
-    const groupRows = rows.filter((r) => String(r.invoice_number ?? '').trim() === invKey);
+    const groupRows = rows.filter((r) => String(r.invoice_no ?? '').trim() === invKey);
     if (groupRows.length <= 1) return;
 
     const template = groupRows[0];
     setRows((prev) =>
       prev.map((r) => {
-        if (String(r.invoice_number ?? '').trim() !== invKey) return r;
+        if (String(r.invoice_no ?? '').trim() !== invKey) return r;
         const patched: LoadPlanRow = { ...r };
         for (const c of COLUMNS) {
-          if (c.key === 'invoice_number' || PO_SPECIFIC_KEYS.has(c.key)) continue;
+          if (c.key === 'invoice_no' || PO_SPECIFIC_KEYS.has(c.key)) continue;
           (patched as unknown as Record<string, unknown>)[c.key] = template[c.key];
         }
         return recalcRow(patched);
@@ -1565,7 +1565,7 @@ const table = tableRef.current;
 
   const modalInvoiceRows = useMemo(() => {
     if (!selectedInvoiceModalNo) return [];
-    return rows.filter((r) => String(r.invoice_number ?? '').trim() === selectedInvoiceModalNo);
+    return rows.filter((r) => String(r.invoice_no ?? '').trim() === selectedInvoiceModalNo);
   }, [rows, selectedInvoiceModalNo]);
 
   const totals = useMemo(() => {
@@ -1587,11 +1587,11 @@ const table = tableRef.current;
     if (!targetDay) return filteredRows;
     const allowedSet = new Set(targetDay.rows);
     const allowedKeys = new Set(
-      targetDay.rows.map((r) => `${(r as any).id ?? ''}|${(r as any).invoice_number ?? ''}|${(r as any).factory_po_number ?? ''}|${(r as any).po_number ?? ''}`)
+      targetDay.rows.map((r) => `${(r as any).id ?? ''}|${(r as any).invoice_no ?? ''}|${(r as any).factory_po_number ?? ''}|${(r as any).po_number ?? ''}`)
     );
     return filteredRows.filter((r) => {
       if (allowedSet.has(r)) return true;
-      const k = `${(r as any).id ?? ''}|${(r as any).invoice_number ?? ''}|${(r as any).factory_po_number ?? ''}|${(r as any).po_number ?? ''}`;
+      const k = `${(r as any).id ?? ''}|${(r as any).invoice_no ?? ''}|${(r as any).factory_po_number ?? ''}|${(r as any).po_number ?? ''}`;
       return allowedKeys.has(k);
     });
   }, [filteredRows, exitDayTab, exit3Days]);
@@ -1647,8 +1647,8 @@ const table = tableRef.current;
       );
     }
 
-    if (col.key === 'invoice_number') {
-      const invStr = r.invoice_number ? String(r.invoice_number) : '';
+    if (col.key === 'invoice_no') {
+      const invStr = r.invoice_no ? String(r.invoice_no) : (r as any).invoice_number ? String((r as any).invoice_number) : '';
       return invStr ? (
         <button
           type="button"
@@ -2248,7 +2248,7 @@ const table = tableRef.current;
             const prsByOrderType = new Map<string, number>();
             let prs = 0, ctns = 0, cbm = 0, nw = 0, gw = 0;
             for (const row of list) {
-              const inv = String(row?.invoice_number ?? '').trim();
+              const inv = String(row?.invoice_no ?? row?.invoice_number ?? '').trim();
               const ot = String(row?.order_type ?? '').trim().toUpperCase() || 'OTHER';
               const q = toNum(row?.quantity_prs ?? row?.qty);
               if (inv) {
@@ -2673,7 +2673,7 @@ const table = tableRef.current;
 
                 const getShipmentGroupRank = (c: (typeof COLUMNS)[number]) => {
                   // 0. Luôn cố định Invoice number ở góc trên bên trái
-                  if (c.key === 'invoice_number') {
+                  if (c.key === 'invoice_no') {
                     return 0;
                   }
                   const text = `${c.key} ${c.label}`.toLowerCase();
@@ -2764,7 +2764,7 @@ const table = tableRef.current;
                                   className="h-1 border-t border-slate-200/80 my-1"
                                 />
                               ) : null;
-                            const isInvoiceLocked = c.key === 'invoice_number';
+                            const isInvoiceLocked = c.key === 'invoice_no';
                             const rawVal =
                               firstRow[c.key] === null || firstRow[c.key] === undefined
                                 ? ''
