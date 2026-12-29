@@ -1118,6 +1118,7 @@ async function highlightChangesAndSaveSnapshot(
 export async function exportShipmentReport(rows: LoadPlanRow[]) {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Report', {
+    views: [{ state: 'frozen', xSplit: 0, ySplit: 8, activeCell: 'A7' }],
     pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
   });
 
@@ -1161,12 +1162,12 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   const headers = [
     'Ex/Ft date', 'Onboard date', 'Invoice Number', 'PO Number', 'WSV PO Number',
     'Buyer Item Number', 'Color Description', 'Destination Country', 'Warehouse Code', 'Shipment Method',
-    'Style Description', 'Gender', 'Order type', 'PO Category', 'Quantity (prs)', 'Shipment status',
+    'Style Description', 'Gender', 'Order type', 'PO Category', 'Quantity (prs)', 'CTNS', 'Shipment status',
   ];
   ws.addRow(headers); // dòng 8
 
   // Tải phiếu Delivery Note ASP + Shipping Summary để bổ sung cả đơn KHÔNG có trong Load Plan
-  const aspDnByPo = new Map<string, Array<{ dnNo: string; dnDate: string; invNo?: string; qty: number; customer?: string; }>>();
+  const aspDnByPo = new Map<string, Array<{ dnNo: string; dnDate: string; invNo?: string; qty: number; ctns?: number; customer?: string; }>>();
   const ssByPo = new Map<string, Record<string, unknown>>();
   try {
     const [{ data: dnRows }, { data: dnItems }, { data: ssRows }] = await Promise.all([
@@ -1204,7 +1205,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       const q = Number(item.quantity_prs ?? item.qty ?? item.quantity_prs ?? item.pairs ?? 0);
       if (!fpo || q <= 0) continue;
       const list = aspDnByPo.get(fpo) || [];
-      list.push({ dnNo: info.dnNo, dnDate: info.dnDate, invNo: info.invNo, qty: q, customer: String((info as any).customer || 'ASP').toUpperCase().trim() });
+      list.push({ dnNo: info.dnNo, dnDate: info.dnDate, invNo: info.invNo, qty: q, ctns: Number((item as any).ctns ?? (item as any).number_of_carton ?? (item as any).number_of_cartons ?? (item as any)["Number of carton"] ?? (item as any).cartons ?? (item as any).total_ctns ?? 0) || undefined, customer: String((info as any).customer || 'ASP').toUpperCase().trim() });
       aspDnByPo.set(fpo, list);
     }
   } catch {
@@ -1227,6 +1228,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     gender: string;
     orderType: string;
     poCategory: string; qty: number;
+    ctns?: number;
     status: string;
   }> = [];
 
@@ -1266,6 +1268,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
           orderType: (batch as any).customer || r.order_type || 'ASP',
           poCategory: String(r.po_category ?? (ssByPo.get(String(r.factory_po_number || '').trim().toLowerCase()) as any)?.po_category ?? (ssByPo.get(String(r.factory_po_number || '').trim().toLowerCase()) as any)?.['PO Category'] ?? '').trim(),
           qty: batch.qty,
+          ctns: Number((batch as any).ctns || (r as any).ctns || (ssByPo.get(fpoKey) as any)?.ctns || 0) || undefined,
           status: isPartial ? 'PARTIAL' : 'SHIPPED',
         });
       }
@@ -1309,7 +1312,9 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
         poCategory: String(ss.po_category ?? ss['PO Category'] ?? '').trim(),
         qty: batch.qty,
         status: isPartial ? 'PARTIAL' : 'SHIPPED',
-      });
+      
+          ctns: Number((batch as any).ctns || (ssByPo.get(fpoKey) as any)?.ctns || 0) || undefined,
+        });
     }
   }
 
@@ -1392,15 +1397,16 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       r.order_type ?? '',
       r.po_category ?? '',
       r.quantity_prs,
+      Number((r as any).ctns ?? 0) || '',
       r.shipment_status ?? '',
     ]);
     dRow.getCell(1).numFmt = 'dd-mmm-yyyy';
     dRow.getCell(2).numFmt = 'dd-mmm-yyyy';
     dRow.getCell(15).numFmt = '#,##0';
     dRow.getCell(14).alignment = { vertical: 'middle', horizontal: 'center' };
-    const onStCell = dRow.getCell(16);
+    const onStCell = dRow.getCell(17);
     onStCell.alignment = { vertical: 'middle', horizontal: 'center' };
-    const onStVal = String(dRow.getCell(16).value ?? '').toUpperCase();
+    const onStVal = String(dRow.getCell(17).value ?? '').toUpperCase();
     if (onStVal === 'SHIPPED') {
       onStCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
       onStCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF166534' } };
@@ -1421,7 +1427,10 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   const onTotRow = ws.addRow([
     '', '', '', '', '', '', '', '', '', '', 'TOTAL ON', '', '', '',
     onRows.length > 0
-      ? { formula: `SUM(O${onStartRow}:O${onEndRow})`, result: onTotalQty }
+      ? { formula: `SUBTOTAL(9,O${onStartRow}:O${onEndRow})`, result: onTotalQty }
+      : 0,
+    onRows.length > 0
+      ? { formula: `SUBTOTAL(9,P${onStartRow}:P${onEndRow})` }
       : 0,
     '',
   ]);
@@ -1459,6 +1468,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
         item.orderType,
         item.poCategory ?? '',
         item.qty,
+        Number(item.ctns ?? 0) || '',
         item.status,
       ]);
       dRow.height = 19;
@@ -1490,9 +1500,9 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     dRow.getCell(2).numFmt = 'dd-mmm-yyyy';
     dRow.getCell(15).numFmt = '#,##0';
     dRow.getCell(14).alignment = { vertical: 'middle', horizontal: 'center' };
-    const onStCell = dRow.getCell(16);
+    const onStCell = dRow.getCell(17);
     onStCell.alignment = { vertical: 'middle', horizontal: 'center' };
-    const onStVal = String(dRow.getCell(16).value ?? '').toUpperCase();
+    const onStVal = String(dRow.getCell(17).value ?? '').toUpperCase();
     if (onStVal === 'SHIPPED') {
       onStCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
       onStCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF166534' } };
@@ -1500,7 +1510,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
       onStCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
       onStCell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF92400E' } };
     }
-      const stCell = dRow.getCell(16);
+      const stCell = dRow.getCell(17);
       const stVal = String(item.status || '').toUpperCase();
       if (stVal === 'SHIPPED') {
         stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
@@ -1514,7 +1524,7 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     const sumRow = ws.addRow([
       '', '', '', '', '', '', '', '', '', '', `TOTAL ${groupLabel}`, '', '', '',
       items.length > 0
-        ? { formula: `SUM(O${startR}:O${endR})`, result: totalQ }
+        ? { formula: `SUBTOTAL(9,O${startR}:O${endR})`, result: totalQ }
         : 0,
       '',
     ]);
@@ -1582,7 +1592,8 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
   // Chinh lai chieu rong PO Category (N) va Quantity (O) + bat wrapText header
   ws.getColumn(14).width = 10;
   ws.getColumn(15).width = 11;
-  ws.getColumn(16).width = 15;
+  ws.getColumn(16).width = 10;
+  ws.getColumn(17).width = 15;
   const hdrRow = ws.getRow(8);
   const srcHdrCell = hdrRow.getCell(15);
   const stHdrCell = hdrRow.getCell(16);
@@ -1605,7 +1616,8 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     // Can giua tat ca cac o cua dong TOTAL va GRAND TOTAL
     const labelVal = String(rowObj.getCell(11).value ?? '').toUpperCase();
     if (labelVal.includes('TOTAL')) {
-      for (let cc = 1; cc <= 16; cc++) {
+      rowObj.getCell(16).numFmt = '#,##0';
+      for (let cc = 1; cc <= 17; cc++) {
         rowObj.getCell(cc).alignment = { vertical: 'middle', horizontal: 'center' };
       }
     }
@@ -1636,6 +1648,314 @@ export async function exportShipmentReport(rows: LoadPlanRow[]) {
     15,
     [5]
   );
+
+  // === SHEET 2: Delivery_History (chi loc ASP, dong bo style Shipment Report) ===
+  const wsHist = wb.addWorksheet('Delivery_History', {
+    views: [{ state: 'frozen', xSplit: 0, ySplit: 8, activeCell: 'A1' }],
+    pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  });
+
+  // Dat mac dinh mo file tai sheet Delivery_History (index 1) o o A1
+  wb.views = [{ x: 0, y: 0, width: 10000, height: 20000, firstSheet: 0, activeTab: 0, visibility: 'visible' }];
+
+  const navyHex = 'FF1E3A5F';
+  const borderThin = { style: 'thin' as const, color: { argb: 'FFCBD5E1' } };
+  const borderAll = { top: borderThin, bottom: borderThin, left: borderThin, right: borderThin };
+
+  // Header cong ty (dong bo 100% voi Sheet Report)
+  wsHist.mergeCells('A1:N1');
+  const hComp = wsHist.getCell('A1');
+  hComp.value = 'WHISTLING SCIF (VIETNAM) CO.,LTD';
+  hComp.font = { name: 'Arial', size: 11, bold: true, color: { argb: navyHex } };
+  hComp.alignment = { horizontal: 'left', vertical: 'middle' };
+
+  wsHist.mergeCells('A2:N2');
+  const hAddr = wsHist.getCell('A2');
+  hAddr.value = 'Lot B-5B5-CN, My Phuoc 3 Industrial Park, Thoi Hoa ward, Ho Chi Minh City, Vietnam';
+  hAddr.font = { name: 'Arial', size: 9, color: { argb: 'FF475569' } };
+  hAddr.alignment = { horizontal: 'left', vertical: 'middle' };
+
+  wsHist.getCell('A3').value = 'Customer:';
+  wsHist.getCell('A3').font = { name: 'Arial', size: 9, color: { argb: 'FF475569' } };
+  wsHist.getCell('B3').value = 'ASP';
+  wsHist.getCell('B3').font = { name: 'Arial', size: 9, bold: true, color: { argb: navyHex } };
+
+  wsHist.mergeCells('A5:N5');
+  const hTitle = wsHist.getCell('A5');
+  hTitle.value = 'ASP DELIVERY HISTORY';
+  hTitle.font = { name: 'Arial', size: 14, bold: true, color: { argb: navyHex } };
+  hTitle.alignment = { horizontal: 'center', vertical: 'middle' };
+
+  wsHist.mergeCells('A6:N6');
+  const hSub = wsHist.getCell('A6');
+  hSub.value = 'LỊCH SỬ GIAO HÀNG ASP (CHI TIẾT THEO ĐỢT / DN)';
+  hSub.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF64748B' } };
+  hSub.alignment = { horizontal: 'center', vertical: 'middle' };
+
+  wsHist.getCell('A7').value = 'Last updated:';
+  wsHist.getCell('A7').font = { name: 'Arial', size: 9, italic: true, color: { argb: 'FF475569' } };
+  wsHist.getCell('B7').value = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-');
+  wsHist.getCell('B7').font = { name: 'Arial', size: 9, bold: true, italic: true, color: { argb: 'FF0F172A' } };
+
+  wsHist.getRow(5).height = 24;
+  wsHist.getRow(6).height = 18;
+  wsHist.getRow(7).height = 18;
+
+  // Header bang 14 cot (dong 8)
+  const histHeaders = [
+    'PO Category', 'Invoice No.', 'Factory PO', 'Customer PO',
+    'Buyer Item', 'Color Description', 'Style Description', 'Gender',
+    'Batch #', 'DN No.', 'Actual Ship Date', 'Shipped Qty (prs)',
+    'CTNS', 'PO Status',
+  ];
+  const histHdrRow = wsHist.getRow(8);
+  histHdrRow.height = 26;
+  histHeaders.forEach((h, idx) => {
+    const cell = histHdrRow.getCell(idx + 1);
+    cell.value = h;
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: navyHex } };
+    cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.border = borderAll;
+  });
+
+  // Tap hop du lieu chi rieng ASP tu aspDnByPo + ssByPo
+  const pickVal = (obj: any, keys: string[]): string => {
+    if (!obj) return '';
+    for (const k of keys) {
+      const v = obj[k];
+      if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
+    }
+    return '';
+  };
+  const pickNumVal = (obj: any, keys: string[]): number => {
+    if (!obj) return 0;
+    for (const k of keys) {
+      const v = obj[k];
+      if (v !== undefined && v !== null && v !== '') {
+        const n = Number(String(v).replace(/,/g, ''));
+        if (!Number.isNaN(n) && n !== 0) return n;
+      }
+    }
+    return 0;
+  };
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const aspHistRows: Array<any[]> = [];
+
+  for (const [fpoKey, dnBatches] of aspDnByPo.entries()) {
+    const ss = (ssByPo.get(fpoKey) || {}) as Record<string, any>;
+    const sortedBatches = [...dnBatches]
+      .filter((b) => {
+        const d = String(b.dnDate || '').slice(0, 10);
+        return !d || d <= todayIso;
+      })
+      .sort((a, b) => String(a.dnDate || '').localeCompare(String(b.dnDate || '')));
+
+    if (sortedBatches.length === 0) continue;
+
+    // Chi lay ASP
+    const cust = String((sortedBatches[0] as any).customer || ss.buyer_name || '').toUpperCase();
+    const invCheck = String(sortedBatches[0].invNo || ss.invoice_number || '').toUpperCase();
+    if (!cust.includes('ASP') && !invCheck.startsWith('ASP')) continue;
+
+    const orderQty = pickNumVal(ss, ['qty', 'order_qty', 'quantity', 'total_qty', 'total_prs', 'ss_qty']);
+    const shippedTotal = sortedBatches.reduce((s, b) => s + (Number(b.qty) || 0), 0);
+    const poStatus =
+      String(ss.old_swed || '').trim().toLowerCase() === 'shipped' || (orderQty > 0 && shippedTotal >= orderQty)
+        ? 'Completed'
+        : shippedTotal > 0
+        ? 'Partial'
+        : 'Not yet';
+
+    sortedBatches.forEach((b, idx) => {
+      aspHistRows.push([
+        pickVal(ss, ['po_category', 'category']) || 'Bulk',
+        String(b.invNo || pickVal(ss, ['invoice_number', 'invoice_no'])),
+        pickVal(ss, ['factory_po_number', 'fpo']) || fpoKey,
+        pickVal(ss, ['customer_po_number', 'po_number']),
+        pickVal(ss, ['buyer_item_number', 'buyer_item']),
+        pickVal(ss, ['color_description', 'Color Description', 'color', 'color_way']),
+        pickVal(ss, ['style_description', 'Style Description', 'model', 'style_name']),
+        pickVal(ss, ['gender']),
+        idx + 1,
+        String(b.dnNo || ''),
+        String(b.dnDate || '').slice(0, 10),
+        Number(b.qty) || 0,
+        Number((b as any).ctns || (ss as any).ctns || 0) || '',
+        poStatus,
+      ]);
+    });
+  }
+
+  // Sort theo Actual Ship Date tang dan -> DN No. -> Factory PO
+  aspHistRows.sort((a, b) => {
+    const d = String(a[10]).localeCompare(String(b[10]));
+    if (d !== 0) return d;
+    const dn = String(a[9]).localeCompare(String(b[9]));
+    if (dn !== 0) return dn;
+    return String(a[2]).localeCompare(String(b[2]));
+  });
+
+  let curHistRow = 9;
+  aspHistRows.forEach((rData, rIdx) => {
+    const row = wsHist.getRow(curHistRow);
+    row.height = 20;
+    const isAlt = rIdx % 2 === 1;
+    rData.forEach((val, cIdx) => {
+      const cell = row.getCell(cIdx + 1);
+      cell.value = val;
+      cell.font = { name: 'Arial', size: 9.5, color: { argb: 'FF1E293B' } };
+      cell.border = borderAll;
+      if (isAlt) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+      }
+
+      if (cIdx === 11 || cIdx === 12) {
+        cell.alignment = { horizontal: 'right', vertical: 'middle' };
+        cell.numFmt = '#,##0';
+      } else if (cIdx === 0 || cIdx === 7 || cIdx === 8 || cIdx === 10) {
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      } else if (cIdx === 13) {
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        if (val === 'Completed') {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
+          cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FF166534' } };
+        } else if (val === 'Partial') {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFED7AA' } };
+          cell.font = { name: 'Arial', size: 9.5, bold: true, color: { argb: 'FFC2410C' } };
+        }
+      } else {
+        cell.alignment = { horizontal: 'left', vertical: 'middle' };
+      }
+    });
+    curHistRow++;
+  });
+
+  // Dong TOTAL ASP dong
+  if (aspHistRows.length > 0) {
+    const lastDataRow = curHistRow - 1;
+    const totalRow = wsHist.getRow(curHistRow);
+    totalRow.height = 24;
+    wsHist.mergeCells(`A${curHistRow}:K${curHistRow}`);
+    for (let cIdx = 1; cIdx <= 14; cIdx++) {
+      const cell = totalRow.getCell(cIdx);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: navyHex } };
+      cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.border = borderAll;
+    }
+    const lblCell = totalRow.getCell(1);
+    lblCell.value = 'TOTAL ASP';
+    lblCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    const qtyTot = totalRow.getCell(12);
+    qtyTot.value = { formula: `SUM(L9:L${lastDataRow})` };
+    qtyTot.numFmt = '#,##0';
+    qtyTot.alignment = { horizontal: 'right', vertical: 'middle' };
+
+    const ctnTot = totalRow.getCell(13);
+    ctnTot.value = { formula: `SUM(M9:M${lastDataRow})` };
+    ctnTot.numFmt = '#,##0';
+    ctnTot.alignment = { horizontal: 'right', vertical: 'middle' };
+
+    wsHist.autoFilter = `A8:N${lastDataRow}`;
+  }
+
+  // Do rong 14 cot chuan
+  [12, 14, 17, 19, 16, 22, 24, 10, 9, 16, 13, 15, 9, 13].forEach((w, i) => {
+    wsHist.getColumn(i + 1).width = w;
+  });
+
+  
+  // Dong bo style tieu de cot Q8 (Shipment status) va AutoFilter A8:Q
+  const p8 = ws.getCell('P8');
+  const q8 = ws.getCell('Q8');
+  q8.fill = p8.fill;
+  q8.font = p8.font;
+  q8.border = p8.border;
+  q8.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+  ws.getColumn(16).width = 9;
+  ws.getColumn(17).width = 14;
+  ws.autoFilter = 'A8:Q8';
+
+  
+  /* fix-col-p-border */
+  const thinB = { style: 'thin' as const, color: { argb: 'FFCBD5E1' } };
+  for (let rr = 9; rr <= ws.rowCount; rr++) {
+    const rObj = ws.getRow(rr);
+    const oCell = rObj.getCell(15);
+    const pCell = rObj.getCell(16);
+    const hasRowData = oCell.value !== null && oCell.value !== undefined && oCell.value !== '';
+    if (hasRowData) {
+      pCell.border = oCell.border || { top: thinB, bottom: thinB, left: thinB, right: thinB };
+      pCell.numFmt = '#,##0';
+      pCell.alignment = { vertical: 'middle', horizontal: 'right' };
+      if (!pCell.font) pCell.font = oCell.font;
+    }
+  }
+
+  
+  /* fix-subtotal-and-q-format */
+  let lastGroupStart = 9;
+  const thinBorder = { style: 'thin' as const, color: { argb: 'FFCBD5E1' } };
+  const uniformThinBorder = { top: thinBorder, bottom: thinBorder, left: thinBorder, right: thinBorder };
+  const totalFill = { type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: 'FFD9E1F2' } };
+  let lastDataRowOverall = 9;
+
+  for (let rr = 9; rr <= ws.rowCount; rr++) {
+    const rObj = ws.getRow(rr);
+    const lbl = String(rObj.getCell(11).value ?? '').toUpperCase().trim();
+    if (lbl.includes('GRAND TOTAL')) {
+      rObj.getCell(15).value = { formula: `SUBTOTAL(9,O9:O${lastDataRowOverall})` };
+      rObj.getCell(16).value = { formula: `SUBTOTAL(9,P9:P${lastDataRowOverall})` };
+      rObj.getCell(15).numFmt = '#,##0';
+      rObj.getCell(16).numFmt = '#,##0';
+      rObj.getCell(15).alignment = { vertical: 'middle', horizontal: 'right' };
+      rObj.getCell(16).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      const qCell = rObj.getCell(17);
+      qCell.fill = rObj.getCell(15).fill;
+      qCell.font = rObj.getCell(15).font;
+      qCell.border = uniformThinBorder;
+    } else if (lbl.includes('TOTAL')) {
+      if (rr > lastGroupStart) {
+        rObj.getCell(15).value = { formula: `SUBTOTAL(9,O${lastGroupStart}:O${rr - 1})` };
+        rObj.getCell(16).value = { formula: `SUBTOTAL(9,P${lastGroupStart}:P${rr - 1})` };
+        rObj.getCell(15).numFmt = '#,##0';
+        rObj.getCell(16).numFmt = '#,##0';
+      }
+      // Dong bo mau nen xanh nhat (FFD9E1F2) + border 1 net mong (thin) tu cot A den cot Q
+      for (let cc = 1; cc <= 17; cc++) {
+        const cell = rObj.getCell(cc);
+        cell.fill = totalFill;
+        cell.border = uniformThinBorder;
+      }
+      rObj.getCell(15).alignment = { vertical: 'middle', horizontal: 'right' };
+      rObj.getCell(16).alignment = { vertical: 'middle', horizontal: 'right' };
+      lastGroupStart = rr + 1;
+    } else {
+      const oVal = rObj.getCell(15).value;
+      if (oVal !== null && oVal !== undefined && oVal !== '') {
+        lastDataRowOverall = rr;
+        // Can phai thang hang toan bo du lieu cot O (Quantity) va cot P (CTNS)
+        rObj.getCell(15).alignment = { vertical: 'middle', horizontal: 'right' };
+        rObj.getCell(15).numFmt = '#,##0';
+        rObj.getCell(16).alignment = { vertical: 'middle', horizontal: 'right' };
+        rObj.getCell(16).numFmt = '#,##0';
+      }
+    }
+  }
+
+    /* fix-col-widths-and-grand-border */
+  // Quy doi ExcelJS width ~ (px - 5) / 7
+  ws.getColumn(5).width = 16.5;  // WSV PO Number (~120px)
+  ws.getColumn(10).width = 12;   // Shipment Method (~88px)
+  for (let rr = 9; rr <= ws.rowCount; rr++) {
+    const smCell = ws.getRow(rr).getCell(10);
+    smCell.alignment = { ...(smCell.alignment || {}), vertical: 'middle', wrapText: false };
+  }
+  ws.getColumn(6).width = 15.5;  // Buyer Item Number (~110px)
+  ws.getColumn(14).width = 11;   // PO Category (~78px)
 
   const _d = new Date(); const _ymd = `${_d.getFullYear()}${String(_d.getMonth() + 1).padStart(2, "0")}${String(_d.getDate()).padStart(2, "0")}`; await triggerExcelDownload(wb, `${_ymd}_Shipment report.xlsx`);
 }
