@@ -2600,7 +2600,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                     <th className="px-3 py-2.5">Khách</th>
                     <th className="px-3 py-2.5">Ngày xuất</th>
                     <th className="px-3 py-2.5">Consignee</th>
-                    <th className="px-3 py-2.5 text-right">Số Factory PO</th>
+                    <th className="px-3 py-2.5 text-left">Factory PO</th>
                     <th className="px-3 py-2.5 text-right">Tổng SL</th>
                     <th className="px-3 py-2.5 text-right">CTNS</th>
                     <th className="px-3 py-2.5 text-center">Thao tác</th>
@@ -2631,7 +2631,30 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                         </td>
                         <td className="px-3 py-2.5">{formatDateDisplay(dn.delivery_date)}</td>
                         <td className="px-3 py-2.5 max-w-[240px] truncate">{dn.consignee || '—'}</td>
-                        <td className="px-3 py-2.5 text-right">{(dn.items || []).length}</td>
+                        <td className="px-3 py-2.5 text-left">
+                          {(() => {
+                            const fpos = Array.from(
+                              new Set(
+                                (dn.items || [])
+                                  .map((it: any) => String(it.fpo ?? it.factory_po_number ?? it.factory_po ?? '').trim())
+                                  .filter(Boolean)
+                              )
+                            );
+                            if (fpos.length === 0) return '—';
+                            if (fpos.length === 1) return <span className="font-mono text-xs">{fpos[0]}</span>;
+                            return (
+                              <span className="inline-flex items-center gap-1.5">
+                                <span className="font-mono text-xs">{fpos[0]}</span>
+                                <span
+                                  title={fpos.join('\n')}
+                                  className="cursor-help px-1.5 py-0.5 text-[10px] font-bold rounded bg-slate-200 text-slate-700 hover:bg-blue-100 hover:text-blue-700"
+                                >
+                                  +{fpos.length - 1}
+                                </span>
+                              </span>
+                            );
+                          })()}
+                        </td>
                         <td className="px-3 py-2.5 text-right font-semibold">
                           {(dn.quantity_prs || 0).toLocaleString()}
                         </td>
