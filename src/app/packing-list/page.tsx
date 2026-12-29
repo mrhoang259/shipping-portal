@@ -159,7 +159,7 @@ async function parsePackingListBuffer(buffer: ArrayBuffer): Promise<ParsedPklDat
       const txt = toStr(row.getCell(c).value).toLowerCase();
       if (!txt) continue;
 
-      if (!poRow && txt.includes('customer po')) {
+      if (!poRow && (txt.includes('customer po') || txt.includes('po number'))) {
         poRow = r;
         poCol = c;
         summaryHeaderRow = r;
@@ -784,8 +784,9 @@ export default function PackingListPage() {
           });
           if (dbErr) throw dbErr;
           insertedCount++;
-        } catch {
-          failedNames.push(file.name);
+        } catch (err: any) {
+          console.error('Upload Packing List failed:', file.name, err);
+          failedNames.push(`${file.name} (${err?.message || 'Unknown error'})`);
         }
       }
 
@@ -1174,13 +1175,25 @@ export default function PackingListPage() {
                 )}
               </div>
 
+              <div className="relative w-full sm:w-72">
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm PO hoặc dán list PO..."
-                className="w-full sm:w-72 px-3.5 h-7 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 inline-flex items-center justify-center"
+                className="w-full pl-3.5 pr-8 h-7 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 inline-flex items-center justify-center"
               />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    title="Clear search"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-sm font-bold leading-none px-1"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
             </div>
 
             <p className="text-[11px] text-slate-500 mb-2">
