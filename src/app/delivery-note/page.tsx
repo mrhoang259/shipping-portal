@@ -553,8 +553,68 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
       };
     });
 
-    setItems(builtItems);
-    showToast('success', `Đã dò Invoice ${exactInv}: ${builtItems.length} dòng FPO (${detectedCustomer}).`);
+    // Trừ đi số lượng của các PO đã xuất (Issued) cùng số Invoice
+    const shippedByFpo = new Map<string, { sizes: Record<string, number>; qty: number; ctns: number }>();
+    const prevIssuedDNs = savedDNs.filter(
+      (dn: any) =>
+        String(dn.status || '').toLowerCase() === 'issued' &&
+        !String(dn.dn_number || '').startsWith('DRAFT-') &&
+        String(dn.invoice_no || '').trim().toLowerCase() === exactInv.toLowerCase()
+    );
+    for (const dn of prevIssuedDNs) {
+      const dnItems = Array.isArray((dn as any).items) ? (dn as any).items : [];
+      for (const it of dnItems) {
+        const fKey = String(it.fpo || '').trim().toLowerCase();
+        if (!fKey) continue;
+        const prev = shippedByFpo.get(fKey) || { sizes: {}, qty: 0, ctns: 0 };
+        prev.qty += Number(it.quantity_prs) || 0;
+        prev.ctns += Number(it.ctns) || 0;
+        if (it.sizes && typeof it.sizes === 'object') {
+          for (const [sk, sv] of Object.entries(it.sizes)) {
+            prev.sizes[sk] = (prev.sizes[sk] || 0) + (Number(sv) || 0);
+          }
+        }
+        shippedByFpo.set(fKey, prev);
+      }
+    }
+
+    const remainingItems: DNLineItem[] = builtItems
+      .map((item) => {
+        const fKey = String(item.fpo || '').trim().toLowerCase();
+        const shipped = shippedByFpo.get(fKey);
+        if (!shipped) return item;
+
+        const hasSizeEntries = item.sizes && Object.keys(item.sizes).length > 0;
+        const newSizes: Record<string, number> = {};
+        if (hasSizeEntries) {
+          for (const [sk, sv] of Object.entries(item.sizes)) {
+            const rem = (Number(sv) || 0) - (shipped.sizes[sk] || 0);
+            if (rem > 0) newSizes[sk] = rem;
+          }
+        }
+
+        const newQty = hasSizeEntries
+          ? sumSizes(newSizes)
+          : Math.max(0, (Number(item.quantity_prs) || 0) - shipped.qty);
+        const newCtns = Math.max(0, (Number(item.ctns) || 0) - shipped.ctns);
+
+        return {
+          ...item,
+          sizes: newSizes,
+          quantity_prs: newQty,
+          ctns: newCtns,
+        };
+      })
+      .filter((item) => item.quantity_prs > 0);
+
+    setItems(remainingItems);
+    const removedCount = builtItems.length - remainingItems.length;
+    showToast(
+      'success',
+      removedCount > 0
+        ? `Đã dò Invoice ${exactInv}: còn ${remainingItems.length} dòng FPO chưa xuất (đã ẩn ${removedCount} PO đã xuất xong, ${detectedCustomer}).`
+        : `Đã dò Invoice ${exactInv}: ${remainingItems.length} dòng FPO (${detectedCustomer}).`
+    );
   };
 
   // Import file thực xuất ASP (ASP_ship Dec 23.xlsx — sheet PACKING)
