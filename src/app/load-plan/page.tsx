@@ -154,6 +154,7 @@ const PO_SPECIFIC_KEYS = new Set<keyof LoadPlanRow>([
   'hts_code',
   'po_category',
   'season',
+  'sync_ls' as keyof LoadPlanRow,
 ]);
 
 function recalcRow(r: LoadPlanRow): LoadPlanRow {
