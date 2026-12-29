@@ -978,6 +978,13 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
         if (!allowed.includes(tok)) return false;
       }
       return true;
+    }).sort((a, b) => {
+      const invA = String((a as any).invoice_no ?? (a as any).invoice_number ?? '').trim();
+      const invB = String((b as any).invoice_no ?? (b as any).invoice_number ?? '').trim();
+      if (!invA && !invB) return 0;
+      if (!invA) return 1;
+      if (!invB) return -1;
+      return invB.localeCompare(invA, 'en', { numeric: true, sensitivity: 'base' });
     });
   }, [rows, poFilterList, searchText, columnFilters, viewMode, hiddenCols]);
 
