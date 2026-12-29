@@ -1747,6 +1747,30 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     });
   }, [aspTrackingRows, aspSearch, aspStatusFilter, aspDateFilter]);
 
+  const filteredAspTotals = useMemo(() => {
+    return filteredAspRows.reduce(
+      (acc: { order: number; shipped: number; balance: number }, r: any) => {
+        const order = Number(r.ss_qty ?? 0) || 0;
+        const shipped =
+          aspDateFilter === 'ALL'
+            ? Number(r.shipped_qty ?? 0) || 0
+            : (r.history || []).reduce((sum: number, h: any) => {
+                const d = String(h.delivery_date || '').slice(0, 10);
+                return d === aspDateFilter ? sum + (Number(h.qty) || 0) : sum;
+              }, 0);
+        const balance = Number(r.remaining_qty ?? order - (Number(r.shipped_qty ?? 0) || 0)) || 0;
+        return {
+          order: acc.order + order,
+          shipped: acc.shipped + shipped,
+          balance: acc.balance + balance,
+        };
+      },
+      { order: 0, shipped: 0, balance: 0 }
+    );
+  }, [filteredAspRows, aspDateFilter]);
+
+  
+
   // Tách DN nháp & DN đã phát hành + kiểm tra phiếu nháp quá 7 ngày
   const draftDNs = useMemo(() => savedDNs.filter((d) => d.status === 'Draft'), [savedDNs]);
   const issuedDNs = useMemo(() => savedDNs.filter((d) => d.status !== 'Draft'), [savedDNs]);
@@ -3010,6 +3034,12 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 </button>
               );
             })}
+            <div className="ml-auto flex flex-wrap items-center gap-3 text-xs text-slate-600 pl-2 border-l border-slate-200">
+              <span>PO: <strong className="text-slate-900">{filteredAspRows.length}</strong></span>
+              <span>Order: <strong className="text-slate-900">{filteredAspTotals.order.toLocaleString('en-US')}</strong></span>
+              <span>Shipped: <strong className="text-emerald-700">{filteredAspTotals.shipped.toLocaleString('en-US')}</strong></span>
+              <span>Balance: <strong className="text-amber-700">{filteredAspTotals.balance.toLocaleString('en-US')}</strong></span>
+            </div>
           </div>
 
           {/* Bảng theo dõi ASP */}
