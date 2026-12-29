@@ -401,6 +401,165 @@ function getDisplayValue(row: PackingListRow, idx: number, key: PklColKey): stri
   }
 }
 
+
+type PreviewCell = {
+  text: string;
+  colSpan: number;
+  rowSpan: number;
+  bg?: string;
+  bold?: boolean;
+  italic?: boolean;
+  color?: string;
+  align?: 'left' | 'center' | 'right';
+};
+
+async function extractSummaryTableFromExcel(buffer: ArrayBuffer): Promise<PreviewCell[][] | null> {
+  const ExcelJS = (await import('exceljs')).default;
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  const ws =
+    wb.getWorksheet('Template') ||
+    wb.worksheets.find((s) => s.name.trim().toLowerCase() === 'template') ||
+    wb.worksheets[0];
+  if (!ws) return null;
+
+  const cellText = (v: unknown): string => {
+    if (v === null || v === undefined) return '';
+    if (typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      if ('result' in o) return cellText(o.result);
+      if ('text' in o) return String(o.text ?? '').trim();
+      if (Array.isArray(o.richText)) {
+        return o.richText.map((rt: any) => rt?.text ?? '').join('').trim();
+      }
+      return '';
+    }
+    return String(v).trim();
+  };
+
+  // Tim dong bat dau (Style:) va dong ket thuc (Volume (cbm))
+  let startRow = 0;
+  let endRow = 0;
+  let maxCol = 0;
+  const limitRow = Math.min(ws.rowCount || 80, 80);
+  for (let r = 1; r <= limitRow; r++) {
+    const row = ws.getRow(r);
+    for (let col = 1; col <= 40; col++) {
+      const t = cellText(row.getCell(col).value).toLowerCase();
+      if (!t) continue;
+      if (!startRow && (t.startsWith('style') || t === 'carton size')) startRow = r;
+      if (!endRow && t.includes('volume') && t.includes('cbm')) endRow = r;
+      if (t.includes('details packing list')) { if (!endRow) endRow = r - 1; break; }
+      if (t === 'total' && col > maxCol) maxCol = col;
+    }
+  }
+  if (!startRow) return null;
+  if (!endRow || endRow < startRow) endRow = Math.min(startRow + 11, limitRow);
+  if (maxCol < 10) maxCol = Math.min(ws.columnCount || 27, 30);
+
+  // Lay thong tin merge
+  const merges: Record<string, { top: number; left: number; bottom: number; right: number }> = {};
+  const modelMerges: string[] = (ws as any)._merges
+    ? Object.keys((ws as any)._merges)
+    : [];
+  const decodeCol = (letters: string) => {
+    let n = 0;
+    for (let i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+    return n;
+  };
+  for (const mKey of modelMerges) {
+    const m = (ws as any)._merges[mKey];
+    const rng = m?.model;
+    if (rng) {
+      merges[`${rng.top}:${rng.left}`] = {
+        top: rng.top,
+        left: rng.left,
+        bottom: rng.bottom,
+        right: rng.right,
+      };
+    } else if (typeof mKey === 'string' && mKey.includes(':')) {
+      const [a, b] = mKey.split(':');
+      const ma = a.match(/^([A-Z]+)(\d+)$/);
+      const mb = b.match(/^([A-Z]+)(\d+)$/);
+      if (ma && mb) {
+        const left = decodeCol(ma[1]);
+        const top = parseInt(ma[2], 10);
+        const right = decodeCol(mb[1]);
+        const bottom = parseInt(mb[2], 10);
+        merges[`${top}:${left}`] = { top, left, bottom, right };
+      }
+    }
+  }
+
+  const covered = new Set<string>();
+  const argbToHex = (argb?: string) => {
+    if (!argb || argb.length < 6) return undefined;
+    const hex = argb.length === 8 ? argb.slice(2) : argb;
+    if (/^f{6}$/i.test(hex) || /^0{6}$/i.test(hex)) return undefined;
+    return `#${hex}`;
+  };
+
+  const out: PreviewCell[][] = [];
+  for (let r = startRow; r <= endRow; r++) {
+    const rowCells: PreviewCell[] = [];
+    for (let col = 1; col <= maxCol; col++) {
+      if (covered.has(`${r}:${col}`)) continue;
+      const mg = merges[`${r}:${col}`];
+      let colSpan = 1;
+      let rowSpan = 1;
+      if (mg) {
+        colSpan = Math.min(mg.right, maxCol) - mg.left + 1;
+        rowSpan = Math.min(mg.bottom, endRow) - mg.top + 1;
+        for (let rr = r; rr < r + rowSpan; rr++) {
+          for (let cc = col; cc < col + colSpan; cc++) {
+            if (rr !== r || cc !== col) covered.add(`${rr}:${cc}`);
+          }
+        }
+      }
+      const cell = ws.getRow(r).getCell(col);
+      let txt = cellText(cell.value);
+      // Format so dep cho weight / cbm
+      const rawVal =
+        typeof cell.value === 'object' && cell.value && 'result' in (cell.value as any)
+          ? (cell.value as any).result
+          : cell.value;
+      if (typeof rawVal === 'number') {
+        if (rawVal === 0) {
+          txt = '';
+        } else {
+          const nf = String(cell.numFmt || '');
+          if (nf.includes('0.000')) txt = rawVal.toFixed(3);
+          else if (nf.includes('0.00')) txt = rawVal.toFixed(2);
+        }
+      } else if (/^0(\.0+)?$/.test(txt.trim())) {
+        txt = '';
+      }
+      const fill = cell.fill as any;
+      const bg = fill?.fgColor?.argb ? argbToHex(fill.fgColor.argb) : undefined;
+      const fontColor = cell.font?.color?.argb ? argbToHex(cell.font.color.argb) : undefined;
+      const alignRaw = cell.alignment?.horizontal;
+      const align =
+        alignRaw === 'left' || alignRaw === 'right' || alignRaw === 'center'
+          ? alignRaw
+          : undefined;
+      rowCells.push({
+        text: txt,
+        colSpan,
+        rowSpan,
+        bg,
+        bold: !!cell.font?.bold,
+        italic: !!cell.font?.italic,
+        color: fontColor,
+        align,
+      });
+    }
+    const joinedRow = rowCells.map((cell) => cell.text.toLowerCase()).join(' ');
+    if (joinedRow.includes('details packing list') || joinedRow.includes('pair per carton')) break;
+    out.push(rowCells);
+  }
+  return out;
+}
+
 export default function PackingListPage() {
   const { hasPermission } = useAuth();
   const [rows, setRows] = useState<PackingListRow[]>([]);
@@ -411,6 +570,9 @@ export default function PackingListPage() {
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewTables, setPreviewTables] = useState<Record<string, PreviewCell[][] | 'loading' | 'error'>>({});
+
+  
   const [backfilling, setBackfilling] = useState(false);
 
   const [selStart, setSelStart] = useState<CellCoord | null>(null);
@@ -682,6 +844,25 @@ export default function PackingListPage() {
     [rows, selectedIds]
   );
 
+  useEffect(() => {
+    if (!previewOpen) return;
+    selectedRows.forEach(async (row) => {
+      if (!row.file_path || previewTables[row.id]) return;
+      setPreviewTables((prev) => ({ ...prev, [row.id]: 'loading' }));
+      try {
+        const { data, error } = await supabase.storage
+          .from('packing-lists')
+          .download(row.file_path);
+        if (error || !data) throw error || new Error('Download failed');
+        const buf = await data.arrayBuffer();
+        const tbl = await extractSummaryTableFromExcel(buf);
+        setPreviewTables((prev) => ({ ...prev, [row.id]: tbl || 'error' }));
+      } catch {
+        setPreviewTables((prev) => ({ ...prev, [row.id]: 'error' }));
+      }
+    });
+  }, [previewOpen, selectedRows]);
+
   const toggleSelectAll = () => {
     if (allFilteredSelected) {
       setSelectedIds([]);
@@ -711,55 +892,6 @@ export default function PackingListPage() {
     setSelectedFiles([]);
     if (fileInputRef.current) fileInputRef.current.value = '';
     setShowUpload(false);
-  };
-
-  const [syncingOld, setSyncingOld] = useState(false);
-
-  const handleSyncOldPkl = async () => {
-    const targets = rows.filter((r) => r.file_path && (!r.color || !r.qty || !r.nw || !r.gw));
-    if (targets.length === 0) {
-      showNotice('ok', 'Tất cả Packing List đã có đủ dữ liệu Color / QTY / N.W / G.W.');
-      return;
-    }
-    setSyncingOld(true);
-    let ok = 0;
-    let fail = 0;
-    try {
-      for (const r of targets) {
-        try {
-          const { data, error } = await supabase.storage
-            .from('packing-lists')
-            .download(r.file_path);
-          if (error || !data) throw error || new Error('Khong tai duoc file');
-          const buf = await data.arrayBuffer();
-          const parsed = await parsePackingListBuffer(buf);
-          const { error: upErr } = await supabase
-            .from('packing_lists')
-            .update({
-              color: parsed.color || '',
-              qty: parsed.qty ?? 0,
-              ctns: parsed.ctns ?? r.ctns ?? 0,
-              nw: parsed.nw ?? 0,
-              gw: parsed.gw ?? 0,
-              cbm: parsed.cbm ?? r.cbm ?? 0,
-              size_breakdown: parsed.size_breakdown,
-            })
-            .eq('id', r.id);
-          if (upErr) throw upErr;
-          ok++;
-        } catch (err) {
-          console.error('Sync old PKL failed:', r.file_name, err);
-          fail++;
-        }
-      }
-      await fetchRows();
-      showNotice(
-        fail === 0 ? 'ok' : 'err',
-        `Đã đồng bộ xong: ${ok} file thành công${fail > 0 ? `, ${fail} file lỗi` : ''}.`
-      );
-    } finally {
-      setSyncingOld(false);
-    }
   };
 
   const handleUpload = async (e: React.FormEvent) => {
@@ -1100,7 +1232,7 @@ export default function PackingListPage() {
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-slate-50 text-slate-900">
       <div className="bg-slate-900 text-white shadow shrink-0 z-20">
-        <div className="max-w-[96vw] mx-auto px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div className="max-w-[70vw] mx-auto px-5 py-4 flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-3 text-xs text-slate-300 mb-1">
               <Link href="/" className="hover:text-white underline-offset-2 hover:underline">
@@ -1224,14 +1356,6 @@ export default function PackingListPage() {
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={handleSyncOldPkl}
-                disabled={syncingOld}
-                className="px-3 h-7 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-medium shrink-0 inline-flex items-center justify-center"
-              >
-                {syncingOld ? 'Đang đồng bộ...' : 'Đồng bộ Color/SL cũ'}
-              </button>
               <div className="relative w-full sm:w-72">
               <input
                 type="text"
@@ -1503,7 +1627,7 @@ export default function PackingListPage() {
 
       {previewOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-5xl rounded-xl bg-white shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
+          <div className="w-fit min-w-[680px] max-w-[95vw] rounded-xl bg-white shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50">
               <div>
                 <h3 className="text-base font-semibold text-slate-900">Preview Packing List ({selectedRows.length} PO)</h3>
@@ -1518,48 +1642,73 @@ export default function PackingListPage() {
             </div>
             <div className="overflow-auto flex-1 p-4 space-y-3">
               {selectedRows.map((row) => {
+                const tableData = previewTables[row.id];
                 const sizes = (row.size_breakdown && typeof row.size_breakdown === 'object'
                   ? Object.entries(row.size_breakdown)
                   : []) as Array<[string, number]>;
                 return (
                   <div key={row.id} className="rounded-lg border border-slate-200 overflow-hidden">
-                    <div className="bg-slate-100 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div>
-                        <span className="font-bold text-slate-900 mr-2">{row.factory_po_number}</span>
-                        <span className="text-slate-600">{row.file_name}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50 border-b border-slate-200 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900">{row.factory_po_number || row.po_number}</span>
+                        <span className="text-slate-500">{row.file_name}</span>
                       </div>
-                      <div className="flex flex-wrap gap-3 font-medium text-slate-700">
-                        <span>Qty: <b>{row.qty ?? 0}</b></span>
-                        <span>CTNS: <b>{row.ctns ?? '-'}</b></span>
-                        <span>N.W: <b>{row.nw ?? '-'}</b></span>
-                        <span>G.W: <b>{row.gw ?? '-'}</b></span>
-                        <span>CBM: <b>{row.cbm ?? '-'}</b></span>
+                      <div className="flex items-center gap-3 text-slate-700">
+                        <span>Qty: <strong>{row.qty ?? '-'}</strong></span>
+                        <span>CTNS: <strong>{row.ctns ?? '-'}</strong></span>
+                        <span>N.W: <strong>{row.nw ?? '-'}</strong></span>
+                        <span>G.W: <strong>{row.gw ?? '-'}</strong></span>
+                        <span>CBM: <strong>{row.cbm ?? '-'}</strong></span>
                       </div>
                     </div>
-                    {sizes.length > 0 ? (
-                      <div className="p-2 overflow-x-auto">
-                        <table className="text-[11px] border-collapse">
-                          <thead>
-                            <tr className="bg-slate-50 text-slate-600">
-                              <th className="px-2 py-1 border border-slate-200 font-semibold">Size</th>
-                              {sizes.map(([sz]) => (
-                                <th key={sz} className="px-2 py-1 border border-slate-200 font-semibold text-center min-w-[36px]">{sz}</th>
-                              ))}
-                            </tr>
-                          </thead>
+                    <div className="p-2 overflow-x-auto bg-white">
+                      {tableData === 'loading' || !tableData ? (
+                        <div className="py-6 text-center text-xs text-slate-500">Đang tải bảng Summary từ file Excel gốc...</div>
+                      ) : Array.isArray(tableData) ? (
+                        <table className="border-collapse text-[10px] w-auto mx-auto">
+                          <tbody>
+                            {tableData.map((rCells, rIdx) => (
+                              <tr key={rIdx}>
+                                {rCells.map((cell, cIdx) => (
+                                  <td
+                                    key={cIdx}
+                                    colSpan={cell.colSpan}
+                                    rowSpan={cell.rowSpan}
+                                    style={{
+                                      backgroundColor: cell.bg || undefined,
+                                      color: cell.color || undefined,
+                                      fontWeight: cell.bold ? 700 : 400,
+                                      fontStyle: cell.italic ? 'italic' : 'normal',
+                                      textAlign: cell.align || 'center',
+                                    }}
+                                    className="border border-slate-300 px-[3px] py-0.5 whitespace-nowrap"
+                                  >
+                                    {/^0(\.0+)?$/.test((cell.text || '').trim()) ? '' : cell.text}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      ) : (
+                        <table className="border-collapse text-xs">
                           <tbody>
                             <tr>
-                              <td className="px-2 py-1 border border-slate-200 font-semibold text-slate-600">Qty</td>
+                              <th className="border border-slate-200 bg-slate-50 px-2 py-1 text-left">Size</th>
+                              {sizes.map(([sz]) => (
+                                <th key={sz} className="border border-slate-200 bg-slate-50 px-2 py-1">{sz}</th>
+                              ))}
+                            </tr>
+                            <tr>
+                              <td className="border border-slate-200 bg-slate-50 px-2 py-1 font-medium">Qty</td>
                               {sizes.map(([sz, q]) => (
-                                <td key={sz} className="px-2 py-1 border border-slate-200 text-center">{q}</td>
+                                <td key={sz} className="border border-slate-200 px-2 py-1 text-center">{q}</td>
                               ))}
                             </tr>
                           </tbody>
                         </table>
-                      </div>
-                    ) : (
-                      <div className="px-3 py-2 text-[11px] text-slate-500 italic">Chưa có chi tiết size_breakdown.</div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 );
               })}
