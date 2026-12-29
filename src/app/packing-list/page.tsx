@@ -411,6 +411,8 @@ type PreviewCell = {
   italic?: boolean;
   color?: string;
   align?: 'left' | 'center' | 'right';
+  isSizeCol?: boolean;
+  isTotalCol?: boolean;
 };
 
 async function extractSummaryTableFromExcel(buffer: ArrayBuffer): Promise<PreviewCell[][] | null> {
@@ -499,6 +501,27 @@ async function extractSummaryTableFromExcel(buffer: ArrayBuffer): Promise<Previe
     return `#${hex}`;
   };
 
+  let sizeStartCol = 0;
+  let sizeEndCol = 0;
+  for (let r = startRow; r <= endRow; r++) {
+    const row = ws.getRow(r);
+    let foundSz = 0;
+    let foundTot = 0;
+    for (let col = 1; col <= maxCol; col++) {
+      const t = cellText(row.getCell(col).value).toLowerCase().trim();
+      if (t === 'size') foundSz = col;
+      if (foundSz > 0 && col > foundSz && t === 'total') {
+        foundTot = col;
+        break;
+      }
+    }
+    if (foundSz > 0 && foundTot > 0) {
+      sizeStartCol = foundSz + 1;
+      sizeEndCol = foundTot - 1;
+      break;
+    }
+  }
+
   const out: PreviewCell[][] = [];
   for (let r = startRow; r <= endRow; r++) {
     const rowCells: PreviewCell[] = [];
@@ -551,6 +574,8 @@ async function extractSummaryTableFromExcel(buffer: ArrayBuffer): Promise<Previe
         italic: !!cell.font?.italic,
         color: fontColor,
         align,
+        isSizeCol: colSpan === 1 && sizeStartCol > 0 && col >= sizeStartCol && col <= sizeEndCol,
+        isTotalCol: colSpan === 1 && sizeEndCol > 0 && col === sizeEndCol + 1,
       });
     }
     const joinedRow = rowCells.map((cell) => cell.text.toLowerCase()).join(' ');
@@ -1680,6 +1705,9 @@ export default function PackingListPage() {
                                       fontWeight: cell.bold ? 700 : 400,
                                       fontStyle: cell.italic ? 'italic' : 'normal',
                                       textAlign: cell.align || 'center',
+                                      width: cell.isSizeCol ? '38px' : cell.isTotalCol ? '48px' : undefined,
+                                      minWidth: cell.isSizeCol ? '38px' : cell.isTotalCol ? '48px' : undefined,
+                                      maxWidth: cell.isSizeCol ? '38px' : cell.isTotalCol ? '48px' : undefined,
                                     }}
                                     className="border border-slate-300 px-[3px] py-0.5 whitespace-nowrap"
                                   >
