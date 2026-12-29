@@ -509,7 +509,7 @@ export default function LoadPlanPage() {
         if (
           lastSyncedUpdatedAtRef.current &&
           latestMeta?.updated_at &&
-          new Date(latestMeta.updated_at).getTime() > new Date(lastSyncedUpdatedAtRef.current).getTime() &&
+          latestMeta.updated_at !== lastSyncedUpdatedAtRef.current &&
           Array.isArray(latestMeta.rows)
         ) {
           const getMergeKey = (r: any, idx: number) =>
