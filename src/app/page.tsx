@@ -685,7 +685,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
   const cleanedCandidates = candidates.map((c) => norm(c)).filter(Boolean);
   if (cleanedCandidates.length === 0) return false;
 
-  if (q.includes('|') || /\s+/.test(q)) {
+  if (q.includes('|')) {
     const phrases = q
       .split(/[,;]+/)
       .map((p) => norm(p))
@@ -693,36 +693,14 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
     return phrases.some((phrase) => cleanedCandidates.some((v) => v.includes(phrase)));
   }
 
-  const tokens = q.split(/[,;]+/).map((t) => t.trim()).filter(Boolean);
+  if (cleanedCandidates.some((v) => v.includes(q))) return true;
+
+  const tokens = q.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean);
+  if (tokens.length === 0) return true;
   return tokens.some((tok) => cleanedCandidates.some((v) => v.includes(tok)));
 }
 
-function matchesExactPhrase(rawInput: string, candidates: string[]): boolean {
-  const norm = (s: string) =>
-    s.replace(/\s*\|\s*/g, ' | ').replace(/\s+/g, ' ').trim().toLowerCase();
 
-  const phrases = rawInput
-    .split(/\r?\n/)
-    .map((line) => norm(line))
-    .filter(Boolean);
-
-  if (phrases.length === 0) return true;
-
-  const vals = candidates.map((c) => norm(c)).filter(Boolean);
-  if (vals.length === 0) return false;
-
-  const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-  return phrases.some((phrase) => {
-    // Neu la tu don (khong co khoang trang va khong co '|'): khop tron tu / token, tranh "men" dinh vao "women"
-    if (!phrase.includes('|') && !/\s/.test(phrase)) {
-      const wordRe = new RegExp(`(^|[^a-z0-9_])(${escapeRegExp(phrase)})([^a-z0-9_]|$)`, 'i');
-      return vals.some((v) => wordRe.test(v));
-    }
-    // Neu la cum tu hoac co '|': khop nguyen cum
-    return vals.some((v) => v.includes(phrase));
-  });
-}
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -746,7 +724,7 @@ function matchesExactPhrase(rawInput: string, candidates: string[]): boolean {
           }
           return [String(val)];
         });
-        if (!matchesExactPhrase(search, rowValues)) return false;
+        if (!matchesSearchQuery(search, rowValues)) return false;
       }
       for (const [colIdxStr, allowedArr] of activeEntries) {
         const colIdx = Number(colIdxStr);
@@ -757,6 +735,41 @@ function matchesExactPhrase(rawInput: string, candidates: string[]): boolean {
       return true;
     });
   }, [tabRecords, search, colFilters, pastedPoList]);
+
+  // Tu dong nhay sang tab co ket qua neu tab hien tai khong tim thay
+  useEffect(() => {
+    const hasSearch = search.trim() !== '';
+    const hasPoList = pastedPoList.length > 0;
+    if (!hasSearch && !hasPoList) return;
+    if (filtered.length > 0) return;
+
+    const getTabForRecord = (r: any): 'summary' | 'shipped' | 'cancelled' => {
+      if (r.old_swed === 'Shipped') return 'shipped';
+      if (r.old_swed === 'Cancelled') return 'cancelled';
+      return 'summary';
+    };
+
+    const otherTabs = (['summary', 'shipped', 'cancelled'] as const).filter((t) => t !== activeTab);
+    for (const targetTab of otherTabs) {
+      const found = records.some((r: any) => {
+        if (getTabForRecord(r) !== targetTab) return false;
+        const rowValues = Object.values(r).map((v) => String(v ?? ''));
+        if (hasPoList) {
+          const okPo = pastedPoList.some((po) => {
+            const poLow = po.trim().toLowerCase();
+            return poLow && rowValues.some((v) => v.toLowerCase().includes(poLow));
+          });
+          if (!okPo) return false;
+        }
+        if (hasSearch && !matchesSearchQuery(search, rowValues)) return false;
+        return true;
+      });
+      if (found) {
+        setActiveTab(targetTab);
+        break;
+      }
+    }
+  }, [search, pastedPoList, filtered.length, activeTab, records]);
 
   const activeFilterCount = Object.keys(colFilters).length + (pastedPoList.length > 0 ? 1 : 0);
 
