@@ -1850,11 +1850,6 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
   }, [aspTrackingRows]);
 
   const overdueSyncItems: OverdueSyncItem[] = useMemo(() => {
-    let syncedSet = new Set<string>();
-    try {
-      const raw = typeof window !== 'undefined' ? localStorage.getItem('wsv_load_plan_synced_pos_v1') : null;
-      if (raw) syncedSet = new Set((JSON.parse(raw) as string[]).map((x) => String(x || '').trim().toUpperCase()));
-    } catch {}
     const now = new Date();
     const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const seen = new Set<string>();
@@ -1862,7 +1857,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     for (const r of aspTrackingRows) {
       if (r.status !== 'done') continue;
       const fpo = String(r.fpo || r.po_number || '').trim().toUpperCase();
-      if (!fpo || syncedSet.has(fpo) || seen.has(fpo)) continue;
+      if (!fpo || syncedFpos.has(fpo) || seen.has(fpo)) continue;
       const iso = String(getLastDnIso(r) || '').trim();
       const m = iso.match(/(\d{4})-(\d{2})-(\d{2})/);
       if (!m) continue;
@@ -1881,7 +1876,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
       }
     }
     return list;
-  }, [aspTrackingRows]);
+  }, [aspTrackingRows, syncedFpos]);
 
   const filteredAspRows = useMemo(() => {
     const rawQ = aspSearch.trim().toLowerCase();
