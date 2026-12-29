@@ -1458,7 +1458,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
   const handleSaveAndExport = async () => {
     const dnNo = await handleSaveDN();
     if (dnNo) {
-      await handleExportExcel();
+      // await handleExportExcel();
     await cleanupDraftsForInvoice(invoiceNo);
     }
   };
@@ -2183,13 +2183,6 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                  title={isVi ? 'Xuất phiếu' : 'Issue Note'}>
                   <Download className="w-3.5 h-3.5" />
                   <span>{saving ? (isVi ? 'Đang xử lý...' : 'Processing...') : editingDN ? (isVi ? 'Cập nhật & Xuất phiếu' : 'Update & Issue Note') : (isVi ? 'Xuất phiếu' : 'Issue Note')}</span></button>
-                <button
-                  onClick={() => handleExportExcel()}
-                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  {isVi ? 'Chỉ xuất bảng tính' : 'Export Excel Only'}
-                </button>
               </div>
             </div>
 
