@@ -48,7 +48,6 @@ const COLUMNS: ColumnDef[] = [
   { key: 'invoice_date', label: 'Invoice date', group: 'invoice', align: 'center', editable: true, type: 'date' },
   { key: 'nexus_invoice_status', label: 'Nexus Invoice status', group: 'invoice', align: 'center', editable: true },
   { key: 'pp_number', label: 'Packing Plan Number (PP#)', group: 'core', align: 'center', editable: true },
-  { key: 'sscc_scanning', label: 'SSCC scanning', group: 'invoice', align: 'center', editable: true },
   { key: 'deadline_booking', label: 'Deadline booking', group: 'invoice', align: 'center', editable: false, type: 'date' },
   { key: 'vb_status_warning', label: 'VB status warning', group: 'invoice', align: 'center', editable: false },
   { key: 'vendor_booking_no', label: 'Vendor Booking No. (PTS#)', group: 'invoice', align: 'center', editable: true },
@@ -62,6 +61,7 @@ const COLUMNS: ColumnDef[] = [
   { key: 'cutoff_time', label: "Cut off time (LSP's booking)", group: 'invoice', align: 'center', editable: true, type: 'date' },
   { key: 'shipment_status', label: 'Shipment status', group: 'invoice', align: 'center', editable: true },
   { key: 'nexus_pl_no', label: 'Nexus packing list no.', group: 'invoice', align: 'center', editable: true },
+  { key: 'document_folder_no', label: 'Document Folder No.', group: 'invoice', align: 'center', editable: true },
   { key: 'nexus_docs_upload', label: 'Nexus docs upload', group: 'invoice', align: 'center', editable: true },
   { key: 'fty_remark', label: 'FTY remark', group: 'invoice', align: 'center', editable: true },
 
@@ -223,7 +223,7 @@ export default function LoadPlanPage() {
         return typeof recalcRow === 'function' ? recalcRow(updated) : updated;
       })
     );
-    setBulkEditOpen(false);
+    setBulkEditOpen(false); setBulkEditColSearch('');
     setBulkEditValue('');
   };
   const { locale } = useLanguage();
@@ -313,6 +313,7 @@ export default function LoadPlanPage() {
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [bulkEditField, setBulkEditField] = useState('swed_month');
   const [bulkEditValue, setBulkEditValue] = useState('');
+  const [bulkEditColSearch, setBulkEditColSearch] = useState('');
   const [archiveModalOpen, setArchiveModalOpen] = useState(false);
   const [archiveReason, setArchiveReason] = useState('Shipment completed');
 
@@ -859,7 +860,7 @@ export default function LoadPlanPage() {
       }
       if (searchText.trim()) {
         const vals = COLUMNS.map((col) => String((r as any)[col.key] ?? ''));
-        if (!matchesExactPhrase(searchText, vals)) return false;
+        if (!matchesSearchQuery(searchText, vals)) return false;
       }
       for (const [k, allowed] of Object.entries(columnFilters)) {
         if (k === targetKey) continue;
@@ -934,7 +935,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
   const cleanedCandidates = candidates.map((c) => norm(c)).filter(Boolean);
   if (cleanedCandidates.length === 0) return false;
 
-  if (q.includes('|') || /\s+/.test(q)) {
+  if (q.includes('|')) {
     const phrases = q
       .split(/[,;]+/)
       .map((p) => norm(p))
@@ -942,36 +943,14 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
     return phrases.some((phrase) => cleanedCandidates.some((v) => v.includes(phrase)));
   }
 
-  const tokens = q.split(/[,;]+/).map((t) => t.trim()).filter(Boolean);
+  if (cleanedCandidates.some((v) => v.includes(q))) return true;
+
+  const tokens = q.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean);
+  if (tokens.length === 0) return true;
   return tokens.some((tok) => cleanedCandidates.some((v) => v.includes(tok)));
 }
 
-function matchesExactPhrase(rawInput: string, candidates: string[]): boolean {
-  const norm = (s: string) =>
-    s.replace(/\s*\|\s*/g, ' | ').replace(/\s+/g, ' ').trim().toLowerCase();
 
-  const phrases = rawInput
-    .split(/\r?\n/)
-    .map((line) => norm(line))
-    .filter(Boolean);
-
-  if (phrases.length === 0) return true;
-
-  const vals = candidates.map((c) => norm(c)).filter(Boolean);
-  if (vals.length === 0) return false;
-
-  const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-  return phrases.some((phrase) => {
-    // Neu la tu don (khong co khoang trang va khong co '|'): khop tron tu / token, tranh "men" dinh vao "women"
-    if (!phrase.includes('|') && !/\s/.test(phrase)) {
-      const wordRe = new RegExp(`(^|[^a-z0-9_])(${escapeRegExp(phrase)})([^a-z0-9_]|$)`, 'i');
-      return vals.some((v) => wordRe.test(v));
-    }
-    // Neu la cum tu hoac co '|': khop nguyen cum
-    return vals.some((v) => v.includes(phrase));
-  });
-}
 
   const filteredRows = useMemo(() => {
     return rows.filter((r) => {
@@ -989,7 +968,7 @@ function matchesExactPhrase(rawInput: string, candidates: string[]): boolean {
       }
       if (searchText.trim()) {
         const vals = COLUMNS.map((col) => String((r as any)[col.key] ?? ''));
-        if (!matchesExactPhrase(searchText, vals)) return false;
+        if (!matchesSearchQuery(searchText, vals)) return false;
       }
       for (const [k, allowed] of Object.entries(columnFilters)) {
         if (!allowed || allowed.length === 0) continue;
@@ -2190,14 +2169,40 @@ const table = tableRef.current;
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
                         Chọn cột cần cập nhật
                       </label>
+                      <input
+                        type="text"
+                        value={bulkEditColSearch}
+                        onChange={(e) => {
+                          const q = e.target.value;
+                          setBulkEditColSearch(q);
+                          const ql = q.trim().toLowerCase();
+                          if (ql) {
+                            const firstMatch = COLUMNS.find(
+                              (col) =>
+                                col.label.toLowerCase().includes(ql) ||
+                                col.key.toLowerCase().includes(ql)
+                            );
+                            if (firstMatch) setBulkEditField(firstMatch.key);
+                          }
+                        }}
+                        placeholder="Gõ tên cột để tìm nhanh..."
+                        className="w-full rounded-lg border border-slate-300 px-3 h-7 text-xs mb-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
                       <select
                         value={bulkEditField}
                         onChange={(e) => setBulkEditField(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 px-3 h-7 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 inline-flex items-center justify-center"
+                        className="w-full rounded-lg border border-slate-300 px-3 h-7 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       >
-                        {COLUMNS.map((col) => (
+                        {COLUMNS.filter((col) => {
+                          const ql = bulkEditColSearch.trim().toLowerCase();
+                          if (!ql) return true;
+                          return (
+                            col.label.toLowerCase().includes(ql) ||
+                            col.key.toLowerCase().includes(ql)
+                          );
+                        }).map((col) => (
                           <option key={col.key} value={col.key}>
-                            {col.label} ({col.key})
+                            {col.label}
                           </option>
                         ))}
                       </select>

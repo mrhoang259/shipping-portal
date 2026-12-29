@@ -10,7 +10,7 @@ export interface LoadPlanRow {
   invoice_date: string | null;
   nexus_invoice_status: string | null;
   pp_number: string | null;
-  sscc_scanning: string | null;
+  document_folder_no: string | null;
   deadline_booking: string | null;
   vb_status_warning: string | null;
   vendor_booking_no: string | null;
@@ -253,7 +253,7 @@ const KNOWN_FIELD_ALIASES: { field: keyof LoadPlanRow; aliases: string[] }[] = [
   { field: 'invoice_date', aliases: ['invoice date'] },
   { field: 'nexus_invoice_status', aliases: ['nexus invoice status'] },
   { field: 'pp_number', aliases: ['packing plan number (pp#)', 'packing plan'] },
-  { field: 'sscc_scanning', aliases: ['sscc scanning'] },
+  { field: 'document_folder_no', aliases: ['document folder no.', 'document folder no', 'sscc scanning'] },
   { field: 'deadline_booking', aliases: ['deadline booking'] },
   { field: 'vb_status_warning', aliases: ['vb status warning'] },
   { field: 'vendor_booking_no', aliases: ['vendor booking no. (pts#)', 'vendor booking'] },
@@ -565,7 +565,7 @@ export async function parseFinalLoadPlanWithSchema(
       invoice_date: toDateStr(g(row, cInvDate)),
       nexus_invoice_status: toStr(g(row, cNexInvStat)),
       pp_number: toStr(g(row, cPp)),
-      sscc_scanning: toStr(g(row, cSscc)),
+      document_folder_no: toStr(g(row, cSscc)),
       deadline_booking: deadline,
       vb_status_warning: calcVbWarning(deadline, ptsNo),
       vendor_booking_no: ptsNo,
@@ -916,7 +916,7 @@ export async function exportFinalLoadPlan(rows: LoadPlanRow[]) {
 
       const dRow = ws.addRow([
         r.swed_month ?? '', r.invoice_no ?? '', formatDateDisplay(r.invoice_date), r.nexus_invoice_status ?? '', r.pp_number ?? '',
-        r.sscc_scanning ?? '', formatDateDisplay(r.deadline_booking), r.vb_status_warning ?? '', r.vendor_booking_no ?? '', r.pts_status ?? '',
+        r.document_folder_no ?? '', formatDateDisplay(r.deadline_booking), r.vb_status_warning ?? '', r.vendor_booking_no ?? '', r.pts_status ?? '',
         formatDateDisplay(r.pts_created_date), r.nexus_booking_tp ?? '', r.forwarder_name ?? '', r.forwarder_booking_no ?? '', formatDateDisplay(r.fwd_booking_received_date),
         r.forwarder_bl_no ?? '', formatDateTimeDisplay(r.cutoff_time), r.shipment_status ?? '', r.nexus_pl_no ?? '', r.nexus_docs_upload ?? '',
         r.fty_remark ?? '', r.po_number ?? '', r.factory_po_number, r.buyer_item_number ?? '', r.color_description ?? '',

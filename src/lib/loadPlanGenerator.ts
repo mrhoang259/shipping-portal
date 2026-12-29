@@ -60,7 +60,7 @@ export interface GeneratedLoadPlanRow {
   total_fob_amount: number;
   nexus_invoice_amount: number;
   vendor_booking_no: string;
-  sscc_scanning: string;
+  document_folder_no: string;
   nexus_invoice_status: string;
   nexus_docs_upload: string;
   factory_remark: string;
@@ -278,7 +278,7 @@ function mapToDetailRow(r: SourceOrderRow, equipType: string, isCheck: boolean):
     total_fob_amount: totalFOB,
     nexus_invoice_amount: nexusInv,
     vendor_booking_no: bookingNo,
-    sscc_scanning: 'Not yet',
+    document_folder_no: '',
     nexus_invoice_status: 'Not yet',
     nexus_docs_upload: 'Not yet',
     factory_remark: '',
@@ -327,7 +327,7 @@ function makeTotalRow(
     total_fob_amount: items.reduce((s, r) => s + r.total_fob_amount, 0),
     nexus_invoice_amount: items.reduce((s, r) => s + r.nexus_invoice_amount, 0),
     vendor_booking_no: '',
-    sscc_scanning: '',
+    document_folder_no: '',
     nexus_invoice_status: '',
     nexus_docs_upload: '',
     factory_remark: warningText,
@@ -611,7 +611,7 @@ export async function exportGeneratedLoadPlanExcel(
       isTotal ? '' : r.invoice_date,
       isTotal ? '' : r.nexus_invoice_status,
       '',
-      isTotal ? '' : r.sscc_scanning,
+      isTotal ? '' : r.document_folder_no,
       isTotal ? '' : r.deadline_booking,
       isTotal ? '' : r.vb_status_warning,
       isTotal ? '' : r.vendor_booking_no,
