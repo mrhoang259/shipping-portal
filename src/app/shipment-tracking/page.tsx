@@ -1818,6 +1818,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     }
 
     const wb = new ExcelJS.Workbook();
+    wb.views = [{ x: 0, y: 0, width: 10000, height: 20000, firstSheet: 0, activeTab: 1, visibility: 'visible' }];
     const ws = wb.addWorksheet('Summary', {
       views: [{ state: 'frozen', xSplit: 11, ySplit: 6 }],
       pageSetup: {
@@ -1986,7 +1987,12 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
           : 'Not yet';
       const _stCell = ws.getCell(`AH${rOrder}`);
       _stCell.value = _poStatus;
-      _stCell.font = { name: 'Arial', size: 10, bold: false, color: { argb: 'FF000000' } };
+      if (_poStatus === 'Partial') {
+        _stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFED7AA' } };
+        _stCell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFC2410C' } };
+      } else {
+        _stCell.font = { name: 'Arial', size: 10, bold: false, color: { argb: 'FF000000' } };
+      }
       _stCell.alignment = { horizontal: 'center', vertical: 'middle' };
       ws.getCell(`AH${rOrder}`).border = { top: blackSolid, bottom: innerDot, left: blackSolid, right: blackSolid };
       ws.getCell(`AH${rDeliv}`).border = { top: innerDot, bottom: innerDot, left: blackSolid, right: blackSolid };
@@ -2105,7 +2111,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
 
     // === SHEET 2: Delivery_History (Theo dung template anh da chinh sua) ===
     const wsHist = wb.addWorksheet('Delivery_History', {
-      views: [{ state: 'frozen', xSplit: 0, ySplit: 4 }],
+      views: [{ state: 'frozen', xSplit: 0, ySplit: 4, activeCell: 'A1' }],
       pageSetup: {
         paperSize: 9,
         orientation: 'landscape',
@@ -2255,6 +2261,10 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
           if (i === 11 || (i === 12 && typeof v === 'number')) cell.numFmt = '#,##0';
         } else if (i === 10 || i === 13) {
           cell.alignment = { horizontal: 'center', vertical: 'middle' };
+          if (i === 13 && v === 'Partial') {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFED7AA' } };
+            cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFC2410C' } };
+          }
         } else {
           cell.alignment = { horizontal: 'left', vertical: 'middle' };
         }
@@ -2268,6 +2278,35 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
         from: { row: 4, column: 1 },
         to: { row: histCurRow - 1, column: 14 },
       };
+
+      const totalRowIdx = histCurRow;
+      const lastDataRow = histCurRow - 1;
+      const totRow = wsHist.getRow(totalRowIdx);
+      totRow.height = 24;
+
+      wsHist.mergeCells(`A${totalRowIdx}:K${totalRowIdx}`);
+      const labelCell = totRow.getCell(1);
+      labelCell.value = 'TOTAL';
+      labelCell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+      labelCell.alignment = { horizontal: 'right', vertical: 'middle' };
+
+      const qtyTotalCell = totRow.getCell(12);
+      qtyTotalCell.value = { formula: `SUM(L5:L${lastDataRow})` };
+      qtyTotalCell.numFmt = '#,##0';
+      qtyTotalCell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+      qtyTotalCell.alignment = { horizontal: 'right', vertical: 'middle' };
+
+      const ctnsTotalCell = totRow.getCell(13);
+      ctnsTotalCell.value = { formula: `SUM(M5:M${lastDataRow})` };
+      ctnsTotalCell.numFmt = '#,##0';
+      ctnsTotalCell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+      ctnsTotalCell.alignment = { horizontal: 'right', vertical: 'middle' };
+
+      for (let col = 1; col <= 14; col++) {
+        const cell = totRow.getCell(col);
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        cell.border = { top: blackSolid, bottom: blackSolid, left: blackSolid, right: blackSolid };
+      }
     }
 
     const histWidths = [10.7, 15.0, 18.1, 21.3, 16.5, 16.6, 22.5, 10.9, 8.7, 16.0, 13.0, 11.0, 8.7, 12.0];
