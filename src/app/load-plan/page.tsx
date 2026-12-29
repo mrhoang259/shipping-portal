@@ -452,6 +452,7 @@ export default function LoadPlanPage() {
 
   const cloudLoadedRef = useRef(false);
   const skipNextSaveRef = useRef(true);
+  const lastSyncedRowsRef = useRef<LoadPlanRow[]>([]);
   const lastSyncedUpdatedAtRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -467,7 +468,9 @@ export default function LoadPlanPage() {
           if ((data as any).updated_at) lastSyncedUpdatedAtRef.current = (data as any).updated_at;
           if (Array.isArray(data.rows) && data.rows.length > 0) {
             skipNextSaveRef.current = true;
-            setRows(data.rows.map(recalcRow));
+            const normalized = data.rows.map(recalcRow);
+            lastSyncedRowsRef.current = JSON.parse(JSON.stringify(normalized));
+            setRows(normalized);
           }
           if (Array.isArray(data.baseline_headers) && data.baseline_headers.length > 0) {
             setBaselineHeaders(data.baseline_headers);
@@ -497,19 +500,60 @@ export default function LoadPlanPage() {
       try {
         const { data: latestMeta } = await supabase
           .from('load_plan_state')
-          .select('updated_at')
+          .select('updated_at, rows')
           .eq('id', 'main')
           .maybeSingle();
+
+        let rowsToSave: LoadPlanRow[] = rows;
 
         if (
           lastSyncedUpdatedAtRef.current &&
           latestMeta?.updated_at &&
-          new Date(latestMeta.updated_at).getTime() > new Date(lastSyncedUpdatedAtRef.current).getTime()
+          new Date(latestMeta.updated_at).getTime() > new Date(lastSyncedUpdatedAtRef.current).getTime() &&
+          Array.isArray(latestMeta.rows)
         ) {
-          const msg = 'Cảnh báo: Dữ liệu Load Plan trên máy chủ vừa được cập nhật ở tab/máy khác. Hệ thống đã chặn lưu để tránh ghi đè mất dữ liệu! Vui lòng nhấn F5 tải lại trang trước khi sửa tiếp.';
-          setStatusMsg(msg);
-          if (typeof window !== 'undefined') window.alert(msg);
-          return;
+          const getMergeKey = (r: any, idx: number) =>
+            String(r?.id ?? '').trim() ||
+            `${String(r?.invoice_no ?? '').trim()}|${String(r?.factory_po_number ?? '').trim()}|${String(r?.po_number ?? '').trim()}|${idx}`;
+
+          const baseMap = new Map<string, any>();
+          lastSyncedRowsRef.current.forEach((r, i) => baseMap.set(getMergeKey(r, i), r));
+
+          const localMap = new Map<string, any>();
+          rows.forEach((r, i) => localMap.set(getMergeKey(r, i), r));
+
+          const serverMap = new Map<string, any>();
+          (latestMeta.rows as any[]).forEach((r, i) => serverMap.set(getMergeKey(r, i), r));
+
+          // Giu toan bo dong moi nhat tu server va chi ap dung dung cac o ma tab nay vua thay doi
+          const mergedList: LoadPlanRow[] = (latestMeta.rows as any[]).map((serverRow, idx) => {
+            const k = getMergeKey(serverRow, idx);
+            const baseRow = baseMap.get(k);
+            const localRow = localMap.get(k);
+            if (!localRow) return serverRow;
+            if (!baseRow) return { ...serverRow, ...localRow };
+
+            const mergedRow: any = { ...serverRow };
+            const allKeys = new Set([...Object.keys(baseRow), ...Object.keys(localRow)]);
+            for (const field of allKeys) {
+              const baseVal = JSON.stringify(baseRow[field] ?? null);
+              const localVal = JSON.stringify(localRow[field] ?? null);
+              if (localVal !== baseVal) {
+                mergedRow[field] = localRow[field];
+              }
+            }
+            return recalcRow(mergedRow);
+          });
+
+          // Them cac dong moi duoc tao o tab nay (chua co tren server)
+          rows.forEach((localRow, idx) => {
+            const k = getMergeKey(localRow, idx);
+            if (!serverMap.has(k) && !baseMap.has(k)) {
+              mergedList.push(localRow);
+            }
+          });
+
+          rowsToSave = mergedList;
         }
 
         const newUpdatedAt = new Date().toISOString();
