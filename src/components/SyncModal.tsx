@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 
 export interface SyncModalProps {
+  autoCloseSec?: number | null;
   open: boolean;
   mode: 'confirm_ls' | 'confirm_asp' | 'result';
   title: string;
@@ -22,6 +23,7 @@ export interface SyncModalProps {
 }
 
 export default function SyncModal({
+  autoCloseSec,
   open,
   mode,
   title,
@@ -193,7 +195,7 @@ export default function SyncModal({
                   ok ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
                 }`}
               >
-                Đóng
+                {autoCloseSec != null ? `Đóng (${autoCloseSec}s)` : 'Đóng'}
               </button>
             </>
           ) : (

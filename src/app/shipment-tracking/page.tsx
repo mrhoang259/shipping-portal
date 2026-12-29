@@ -471,6 +471,26 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     mode: 'confirm_asp',
     title: '',
   });
+  const [aspAutoCloseSec, setAspAutoCloseSec] = useState<number | null>(null);
+  useEffect(() => {
+    if (!aspModal.open || aspModal.mode !== 'result' || !aspModal.ok) {
+      setAspAutoCloseSec(null);
+      return;
+    }
+    setAspAutoCloseSec(10);
+    const interval = setInterval(() => {
+      setAspAutoCloseSec((prev) => {
+        if (prev === null || prev <= 1) {
+          clearInterval(interval);
+          setAspModal((m) => ({ ...m, open: false }));
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [aspModal.open, aspModal.mode, aspModal.ok]);
+
 
   const handleSyncASP = () => {
     const pos = Array.from(selectedAspFpos).map((s) => String(s || '').trim()).filter(Boolean);
@@ -513,7 +533,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
           deliveryDate: date,
           recipient: 'ASP',
           note,
-          commit: false,
+          commit: true,
         }),
       });
       const data = await res.json();
@@ -526,12 +546,21 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
           message: data.error || 'Không rõ lỗi',
         });
       } else {
+        const didRecord = String(data.output || '').includes('DA BAM RECORD DELIVERY');
+        if (didRecord) {
+          const nextSynced = new Set(syncedFpos);
+          pos.forEach((pItem: string) => {
+            const k = String(pItem || '').trim().toUpperCase();
+            if (k) nextSynced.add(k);
+          });
+          persistSyncedFpos(nextSynced);
+        }
         setAspModal({
           open: true,
           mode: 'result',
           ok: true,
-          title: 'SyncASP hoàn tất (Dry Run)',
-          message: 'Playwright đã điền xong thông tin và dừng trước nút Record delivery để anh kiểm tra.',
+          title: didRecord ? 'SyncASP hoàn tất (Đã Record)' : 'SyncASP hoàn tất (Dry Run)',
+          message: didRecord ? 'Đã tự động Record delivery thành công trên ASP và đánh dấu SYNC = Yes.' : 'Playwright đã điền xong thông tin và dừng trước nút Record delivery để anh kiểm tra.',
           output: data.output || '',
         });
       }
@@ -3534,6 +3563,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
         {...aspModal}
         loading={syncingASP}
         onClose={() => setAspModal((prev) => ({ ...prev, open: false }))}
+        autoCloseSec={aspAutoCloseSec}
         onConfirm={executeSyncASP}
       />
         </div>

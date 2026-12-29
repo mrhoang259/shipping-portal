@@ -121,6 +121,13 @@ try {
     if (!canRecord) throw new Error('Nut Record delivery dang bi khoa (disabled)!');
     await recordBtn.click();
     log('   -> DA BAM RECORD DELIVERY!');
+    try {
+      await dialog.waitFor({ state: 'hidden', timeout: 15000 });
+      log('   -> Popup da dong, ASP da luu thanh cong!');
+    } catch {
+      await page.waitForTimeout(3000);
+      log('   -> Da cho 3s sau khi bam Record delivery.');
+    }
   } else {
     log('   -> [DRY RUN] Dung truoc nut Record delivery de anh kiem tra. Dong trinh duyet sau 2 phut.');
     await page.waitForTimeout(120000);
