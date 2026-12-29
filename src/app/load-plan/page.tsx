@@ -30,6 +30,7 @@ import {
 } from '@/lib/loadPlanExcel';
 import { syncInvoicesToShippingSummary } from '@/lib/shippingSummarySync';
 import SyncModal, { type SyncModalProps } from '@/components/SyncModal';
+import SyncOverdueBanner, { OverdueSyncItem } from '@/components/SyncOverdueBanner';
 
 interface ColumnDef {
   key: keyof LoadPlanRow;
@@ -355,6 +356,34 @@ export default function LoadPlanPage() {
       if (raw) setSyncedLsPos(new Set(JSON.parse(raw) as string[]));
     } catch {}
   }, []);
+  const overdueLsItems: OverdueSyncItem[] = useMemo(() => {
+    const now = new Date();
+    const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const seen = new Set<string>();
+    const list: OverdueSyncItem[] = [];
+    for (const r of rows) {
+      const fpo = String(r.factory_po_number || (r as any).factory_po || (r as any).fpo || '').trim().toUpperCase();
+      if (!fpo || syncedLsPos.has(fpo) || seen.has(fpo)) continue;
+      const rawDate = String(r.exit_factory_datetime || '').trim();
+      if (!rawDate) continue;
+      const m = rawDate.match(/(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) continue;
+      const exitMs = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+      const diffDays = Math.floor((todayMs - exitMs) / 86400000);
+      if (diffDays > 2) {
+        seen.add(fpo);
+        list.push({
+          po: fpo,
+          invoice: String(r.invoice_no || '').trim() || undefined,
+          refDate: `${m[3]}/${m[2]}/${m[1]}`,
+          daysOverdue: diffDays,
+          reason: 'Quá hạn Exit Factory',
+        });
+      }
+    }
+    return list;
+  }, [rows, syncedLsPos]);
+
   const persistSyncedLsPos = (next: Set<string>) => {
     setSyncedLsPos(next);
     try {
@@ -2129,6 +2158,7 @@ const table = tableRef.current;
 
   return (
     <main className="flex-1 min-w-0 p-4 md:p-6">
+      <SyncOverdueBanner title="Cảnh báo Load Plan (Exit Factory)" items={overdueLsItems} />
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Load Plan &amp; Shipment Reports</h1>

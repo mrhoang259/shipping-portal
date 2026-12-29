@@ -31,6 +31,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
+import SyncOverdueBanner, { OverdueSyncItem } from '@/components/SyncOverdueBanner';
 
 // ── Cấu hình Size theo đúng Delivery note (template).xlsx (cột E -> Y = 21 size) ──
 const SIZE_COLUMNS = [
@@ -490,7 +491,6 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     }, 1000);
     return () => clearInterval(interval);
   }, [aspModal.open, aspModal.mode, aspModal.ok]);
-
 
   const handleSyncASP = () => {
     const pos = Array.from(selectedAspFpos).map((s) => String(s || '').trim()).filter(Boolean);
@@ -1849,9 +1849,44 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     });
   }, [aspTrackingRows]);
 
+  const overdueSyncItems: OverdueSyncItem[] = useMemo(() => {
+    let syncedSet = new Set<string>();
+    try {
+      const raw = typeof window !== 'undefined' ? localStorage.getItem('wsv_load_plan_synced_pos_v1') : null;
+      if (raw) syncedSet = new Set((JSON.parse(raw) as string[]).map((x) => String(x || '').trim().toUpperCase()));
+    } catch {}
+    const now = new Date();
+    const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const seen = new Set<string>();
+    const list: OverdueSyncItem[] = [];
+    for (const r of aspTrackingRows) {
+      if (r.status !== 'done') continue;
+      const fpo = String(r.fpo || r.po_number || '').trim().toUpperCase();
+      if (!fpo || syncedSet.has(fpo) || seen.has(fpo)) continue;
+      const iso = String(getLastDnIso(r) || '').trim();
+      const m = iso.match(/(\d{4})-(\d{2})-(\d{2})/);
+      if (!m) continue;
+      const dnMs = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+      const diffDays = Math.floor((todayMs - dnMs) / 86400000);
+      if (diffDays > 2) {
+        seen.add(fpo);
+        const inv = r.history && r.history.length > 0 ? String(r.history[r.history.length - 1].invoice_no || '').trim() : '';
+        list.push({
+          po: fpo,
+          invoice: inv || undefined,
+          refDate: `${m[3]}/${m[2]}/${m[1]}`,
+          daysOverdue: diffDays,
+          reason: 'PO Completed quá hạn Last DN Date',
+        });
+      }
+    }
+    return list;
+  }, [aspTrackingRows]);
+
   const filteredAspRows = useMemo(() => {
     const rawQ = aspSearch.trim().toLowerCase();
-    const tokens = rawQ
+
+  const tokens = rawQ
       ? rawQ
           .split(/[\n\r,;\t]+/)
           .map((s) => s.trim())
@@ -1946,7 +1981,6 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     );
   }, [filteredAspRows, aspDateFilter]);
 
-  
 
   // Tách DN nháp & DN đã phát hành + kiểm tra phiếu nháp quá 7 ngày
   const draftDNs = useMemo(() => savedDNs.filter((d) => d.status === 'Draft'), [savedDNs]);
@@ -2509,6 +2543,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
 
   return (
     <div className={mode === 'tracking' ? "min-h-screen flex flex-col bg-slate-50 p-4 md:p-6" : "min-h-screen bg-slate-50 p-4 md:p-6"}>
+      <SyncOverdueBanner title="Cảnh báo Shipment Tracking (Last DN Date)" items={overdueSyncItems} />
       {/* Toast thông báo góc phải */}
       {toast && (
         <div
@@ -2558,7 +2593,6 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
       {/* Tabs + Thông báo nhắc nhở DN nháp quá 7 ngày */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 mb-5">
         <div className="flex items-center gap-2">
-
 
         </div>
 
