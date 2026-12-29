@@ -713,6 +713,55 @@ export default function PackingListPage() {
     setShowUpload(false);
   };
 
+  const [syncingOld, setSyncingOld] = useState(false);
+
+  const handleSyncOldPkl = async () => {
+    const targets = rows.filter((r) => r.file_path && (!r.color || !r.qty || !r.nw || !r.gw));
+    if (targets.length === 0) {
+      showNotice('ok', 'Tất cả Packing List đã có đủ dữ liệu Color / QTY / N.W / G.W.');
+      return;
+    }
+    setSyncingOld(true);
+    let ok = 0;
+    let fail = 0;
+    try {
+      for (const r of targets) {
+        try {
+          const { data, error } = await supabase.storage
+            .from('packing-lists')
+            .download(r.file_path);
+          if (error || !data) throw error || new Error('Khong tai duoc file');
+          const buf = await data.arrayBuffer();
+          const parsed = await parsePackingListBuffer(buf);
+          const { error: upErr } = await supabase
+            .from('packing_lists')
+            .update({
+              color: parsed.color || '',
+              qty: parsed.qty ?? 0,
+              ctns: parsed.ctns ?? r.ctns ?? 0,
+              nw: parsed.nw ?? 0,
+              gw: parsed.gw ?? 0,
+              cbm: parsed.cbm ?? r.cbm ?? 0,
+              size_breakdown: parsed.size_breakdown,
+            })
+            .eq('id', r.id);
+          if (upErr) throw upErr;
+          ok++;
+        } catch (err) {
+          console.error('Sync old PKL failed:', r.file_name, err);
+          fail++;
+        }
+      }
+      await fetchRows();
+      showNotice(
+        fail === 0 ? 'ok' : 'err',
+        `Đã đồng bộ xong: ${ok} file thành công${fail > 0 ? `, ${fail} file lỗi` : ''}.`
+      );
+    } finally {
+      setSyncingOld(false);
+    }
+  };
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedFiles.length === 0) {
@@ -1175,6 +1224,14 @@ export default function PackingListPage() {
                 )}
               </div>
 
+              <button
+                type="button"
+                onClick={handleSyncOldPkl}
+                disabled={syncingOld}
+                className="px-3 h-7 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-medium shrink-0 inline-flex items-center justify-center"
+              >
+                {syncingOld ? 'Đang đồng bộ...' : 'Đồng bộ Color/SL cũ'}
+              </button>
               <div className="relative w-full sm:w-72">
               <input
                 type="text"
