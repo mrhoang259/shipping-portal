@@ -275,8 +275,8 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
   const [deliveryDate, setDeliveryDate] = useState('');
   const [deliveredBy, setDeliveredBy] = useState('');
   const [contTruckNo, setContTruckNo] = useState('');
-  const [seal1, setSeal1] = useState('');
-  const [seal2, setSeal2] = useState('');
+  const [seal1, setSeal1] = useState('WSV-');
+  const [seal2, setSeal2] = useState('WSV-');
   const [note, setNote] = useState('');
   const [items, setItems] = useState<DNLineItem[]>([]);
 
@@ -845,8 +845,8 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
         delivery_date: deliveryDate && deliveryDate.trim() ? deliveryDate.trim() : null,
         delivered_by: deliveredBy.trim() || null,
         cont_truck_no: contTruckNo.trim() || null,
-        seal_1: seal1.trim() || null,
-        seal_2: seal2.trim() || null,
+        seal_1: seal1.trim() === 'WSV-' ? '' : seal1.trim() || null,
+        seal_2: seal2.trim() === 'WSV-' ? '' : seal2.trim() || null,
         quantity_prs: grandTotalQty,
         ctns: grandTotalCtns,
         note: note.trim() || null,
@@ -984,8 +984,8 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
       setBuyerItem('');
       setDeliveredBy('');
       setContTruckNo('');
-      setSeal1('');
-      setSeal2('');
+      setSeal1('WSV-');
+      setSeal2('WSV-');
       setNote('');
       setItems([]);
       setMatchedInvoiceChoices([]);
@@ -1104,8 +1104,8 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     setBuyerItem('');
     setDeliveredBy('');
     setContTruckNo('');
-    setSeal1('');
-    setSeal2('');
+    setSeal1('WSV-');
+    setSeal2('WSV-');
     setNote('');
     setItems([]);
   };
