@@ -344,6 +344,70 @@ export default function LoadPlanPage() {
   }, [rows]);
   const [viewMode, setViewMode] = useState<'active' | 'archived'>('active');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [syncingLS, setSyncingLS] = useState(false);
+
+  const handleSyncLS = async () => {
+    if (selectedIds.length === 0 || syncingLS) return;
+
+    const pickedRows = rows.filter((r, i) => selectedIds.includes(getRowKey(r, i)));
+    const invoiceNos = Array.from(
+      new Set(pickedRows.map((r) => String(r.invoice_no || '').trim()).filter(Boolean))
+    );
+
+    if (invoiceNos.length === 0) {
+      alert('Các dòng đã chọn chưa có số Invoice number.');
+      return;
+    }
+
+    const invSet = new Set(invoiceNos);
+    const invoiceRows = rows.filter((r) => invSet.has(String(r.invoice_no || '').trim()));
+
+    const pos = Array.from(
+      new Set(invoiceRows.map((r) => String(r.factory_po_number || '').trim()).filter(Boolean))
+    );
+    const firstWithDate = invoiceRows.find((r) => String(r.exit_factory_datetime || '').trim());
+    const shipDate = firstWithDate ? String(firstWithDate.exit_factory_datetime).trim().slice(0, 10) : '';
+    const firstWithBk = invoiceRows.find((r) => String(r.vendor_booking_no || '').trim());
+    const bookingNo = firstWithBk ? String(firstWithBk.vendor_booking_no).trim() : '';
+
+    if (pos.length === 0) {
+      alert('Không tìm thấy Factory PO Number nào trong Invoice đã chọn.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(shipDate)) {
+      alert(`Chưa có hoặc sai định dạng ngày Exit Factory (cần YYYY-MM-DD): "${shipDate}"`);
+      return;
+    }
+
+    const ok = window.confirm(
+      `SyncLS (Dry Run - dừng trước nút Record)\n\n` +
+      `Invoice: ${invoiceNos.join(', ')}\n` +
+      `Factory PO (${pos.length}): ${pos.join(', ')}\n` +
+      `Ship date (Exit Factory): ${shipDate}\n` +
+      `Booking no. (PTS#): ${bookingNo || '(trống)'}\n\n` +
+      `Tiếp tục?`
+    );
+    if (!ok) return;
+
+    setSyncingLS(true);
+    try {
+      const res = await fetch('/api/sync-lightspray', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pos, shipDate, bookingNo, commit: false }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        alert(`SyncLS lỗi:\n${data.error || 'Không rõ lỗi'}`);
+      } else {
+        alert(`SyncLS hoàn tất (Dry Run)!\n\n${data.output || ''}`);
+      }
+    } catch (err) {
+      alert(`Lỗi gọi API SyncLS: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setSyncingLS(false);
+    }
+  };
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [bulkEditField, setBulkEditField] = useState('swed_month');
   const [bulkEditValue, setBulkEditValue] = useState('');
@@ -2133,6 +2197,14 @@ const table = tableRef.current;
                       </button>
                     )}
                     <button
+                        type="button"
+                        onClick={handleSyncLS}
+                        disabled={syncingLS}
+                        className="px-3 h-7 text-xs font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 shrink-0 inline-flex items-center justify-center"
+                      >
+                        {syncingLS ? 'Syncing...' : 'SyncLS'}
+                      </button>
+                      <button
                       type="button"
                       onClick={() => {
                         setArchiveReason('Shipment completed');

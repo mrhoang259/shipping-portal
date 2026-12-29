@@ -1,5 +1,6 @@
 ﻿'use client';
 
+import SyncModal, { type SyncModalProps } from '@/components/SyncModal';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { verifyAndConsumeSeals } from '@/lib/sealVerification';
 import * as XLSX from 'xlsx';
@@ -436,6 +437,116 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
   const [aspSearch, setAspSearch] = useState('');
   const [aspStatusFilter, setAspStatusFilter] = useState<'all' | 'partial' | 'unshipped' | 'done'>('all');
   const [selectedAspFpos, setSelectedAspFpos] = useState<Set<string>>(new Set());
+  const [syncingASP, setSyncingASP] = useState(false);
+  const [syncedFpos, setSyncedFpos] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem('asp_synced_fpos_v1');
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) setSyncedFpos(new Set(arr.map((x) => String(x).trim().toUpperCase())));
+      }
+    } catch {}
+  }, []);
+
+  const persistSyncedFpos = (next: Set<string>) => {
+    setSyncedFpos(next);
+    try {
+      window.localStorage.setItem('asp_synced_fpos_v1', JSON.stringify(Array.from(next)));
+    } catch {}
+  };
+
+  const toggleSyncedFpo = (fpo: string) => {
+    const key = String(fpo || '').trim().toUpperCase();
+    if (!key) return;
+    const next = new Set(syncedFpos);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    persistSyncedFpos(next);
+  };
+
+  const [aspModal, setAspModal] = useState<Omit<SyncModalProps, 'onClose' | 'onConfirm'>>({
+    open: false,
+    mode: 'confirm_asp',
+    title: '',
+  });
+
+  const handleSyncASP = () => {
+    const pos = Array.from(selectedAspFpos).map((s) => String(s || '').trim()).filter(Boolean);
+    if (pos.length === 0 || syncingASP) {
+      setAspModal({
+        open: true,
+        mode: 'result',
+        ok: false,
+        title: 'Chưa chọn PO ASP',
+        message: 'Vui lòng tick chọn ít nhất 1 PO của ASP trước khi bấm SyncASP.',
+      });
+      return;
+    }
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const defaultDate = (deliveryDate && /^\d{4}-\d{2}-\d{2}$/.test(deliveryDate.slice(0, 10)))
+      ? deliveryDate.slice(0, 10)
+      : todayIso;
+
+    setAspModal({
+      open: true,
+      mode: 'confirm_asp',
+      title: 'SyncASP — Xác nhận đồng bộ',
+      pos,
+      defaultDate,
+      recipient: 'ASP',
+    });
+  };
+
+  const executeSyncASP = async ({ date, note }: { date: string; note: string }) => {
+    const pos = aspModal.pos || [];
+    setSyncingASP(true);
+    setAspModal((prev) => ({ ...prev, loading: true }));
+    try {
+      const res = await fetch('/api/sync-lightspray-asp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pos,
+          deliveryDate: date,
+          recipient: 'ASP',
+          note,
+          commit: false,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setAspModal({
+          open: true,
+          mode: 'result',
+          ok: false,
+          title: 'SyncASP lỗi',
+          message: data.error || 'Không rõ lỗi',
+        });
+      } else {
+        setAspModal({
+          open: true,
+          mode: 'result',
+          ok: true,
+          title: 'SyncASP hoàn tất (Dry Run)',
+          message: 'Playwright đã điền xong thông tin và dừng trước nút Record delivery để anh kiểm tra.',
+          output: data.output || '',
+        });
+      }
+    } catch (err) {
+      setAspModal({
+        open: true,
+        mode: 'result',
+        ok: false,
+        title: 'Lỗi gọi API SyncASP',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setSyncingASP(false);
+    }
+  };
   // Chọn vùng chữ nhật kiểu Excel cho bảng ASP Tracking
   const [aspSelStart, setAspSelStart] = useState<{ r: number; c: number } | null>(null);
   const [aspSelEnd, setAspSelEnd] = useState<{ r: number; c: number } | null>(null);
@@ -469,7 +580,9 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
           const vals: string[] = [];
           for (let col = minC; col <= maxC; col++) {
             const cell = aspTableRef.current.querySelector(`[data-asp-r="${r}"][data-asp-c="${col}"]`) as HTMLElement | null;
-            vals.push((cell?.innerText || '').replace(/\r?\n/g, ' ').trim());
+            const copyEl = cell?.querySelector('[data-copy-text]') as HTMLElement | null;
+            const rawText = cell?.getAttribute('data-copy-text') || copyEl?.getAttribute('data-copy-text') || cell?.innerText || '';
+            vals.push(rawText.replace(/\r?\n/g, ' ').trim());
           }
           lines.push(vals.join('\t'));
         }
@@ -1700,8 +1813,8 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
       const [, mm, dd] = key.split('-');
       const short = `${dd}-${months[Number(mm) - 1]}`;
       let label = short;
-      if (key === yestIso) label = `Yesterday ${short}`;
-      else if (key === todayIso) label = `Today ${short}`;
+      if (key === yestIso) label = short;
+      else if (key === todayIso) label = 'Today';
       else if (key === tmrwIso) label = `Tomorrow ${short}`;
       return { key, label };
     });
@@ -1765,6 +1878,22 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
       });
     });
   }, [aspTrackingRows, aspSearch, aspStatusFilter, aspDateFilter]);
+
+  const overdueSyncFpos = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const twoDaysMs = 2 * 24 * 60 * 60 * 1000;
+    return aspTrackingRows.filter((r: any) => {
+      if (r.status !== 'Completed') return false;
+      const key = String(r.fpo || '').trim().toUpperCase();
+      if (syncedFpos.has(key)) return false;
+      const lastIso = getLastDnIso(r);
+      if (!lastIso) return false;
+      const dt = new Date(lastIso + 'T00:00:00');
+      if (Number.isNaN(dt.getTime())) return false;
+      return today.getTime() - dt.getTime() >= twoDaysMs;
+    });
+  }, [aspTrackingRows, syncedFpos]);
 
   const filteredAspTotals = useMemo(() => {
     return filteredAspRows.reduce(
@@ -2350,7 +2479,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
   }, [aspTrackingRows]);
 
   return (
-    <div className={mode === 'tracking' ? "h-[calc(100vh-56px)] overflow-hidden flex flex-col bg-slate-50 p-4 md:px-6 md:pt-4 md:pb-2" : "min-h-screen bg-slate-50 p-4 md:p-6"}>
+    <div className={mode === 'tracking' ? "min-h-screen flex flex-col bg-slate-50 p-4 md:p-6" : "min-h-screen bg-slate-50 p-4 md:p-6"}>
       {/* Toast thông báo góc phải */}
       {toast && (
         <div
@@ -2414,10 +2543,10 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
         )}
       </div>
 
-      {mode !== 'tracking' ? (
-        <div className="space-y-6">
+      {true ? (
+        <div className="space-y-3">
           {/* Card Tạo Delivery Note */}
-          {(showCreateForm || Boolean(editingDN)) && (canCreate || (canEdit && editingDN)) && (
+          {(
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 md:p-5 space-y-4">
             {editingDN && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 h-7 text-xs text-amber-900">
@@ -2433,771 +2562,198 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 </button>
               </div>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <input
-                    value={invoiceNo}
-                    onChange={(e) => setInvoiceNo(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleLookupInvoice()}
-                    placeholder="Gõ full số Invoice hoặc 4 số cuối..."
-                    className="pl-3 pr-3 py-2 text-sm border border-slate-300 rounded-lg w-64 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                  />
-                </div>
-                <button
-                  onClick={() => handleLookupInvoice()}
-                  className="inline-flex items-center gap-1.5 px-3.5 h-7 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
-                >
-                  <Search className="w-4 h-4" />
-                  {isVi ? 'Tra cứu hóa đơn' : 'Lookup Invoice'}
-                </button>
-
-                <div className="flex items-center rounded-lg border border-slate-300 overflow-hidden text-xs font-semibold ml-1">
-                  {(['ON', 'ASP'] as CustomerType[]).map((c) => (
-                    <button
-                      key={c}
-                      onClick={() => applyCustomerDefaults(c)}
-                      className={`px-3 py-2 transition ${
-                        customer === c ? 'bg-blue-600 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      {c}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".xlsx,.xls"
-                  onChange={handleImportASPExcel}
-                  className="hidden"
-                />
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-emerald-600 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  {isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import Shipment File (.xlsx)'}
-                </button>
-                <button
-                  onClick={() => { setPreviewDN(null); setShowPreview(true); }}
-                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  {isVi ? 'Xem trước' : 'Preview'}
-                </button>
-                {(invoiceNo.trim() !== '' || items.length > 0) && (
-                  <button
-                    onClick={handleCancelEdit}
-                    className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-normal not-italic text-slate-700"
-                    title="Xoá trắng để chọn lại Invoice khác"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    {isVi ? 'Quay lại' : 'Back'}
-                  </button>
-                )}
-                <button
-                  onClick={() => handleSaveDN('Draft')}
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-3.5 h-7 rounded-lg bg-amber-500 text-white hover:bg-amber-600 text-xs font-semibold disabled:opacity-60"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  {saving ? (isVi ? 'Đang lưu...' : 'Saving...') : (isVi ? 'Lưu nháp' : 'Save Draft')}
-                </button>
-                <button
-                  onClick={() => {
-                    if (!deliveryDate) {
-                      setToast({
-                        type: 'error',
-                        text: isVi
-                          ? 'Vui lòng chọn ngày Delivery Date trước khi xuất phiếu chính thức!'
-                          : 'Please select a Delivery Date before issuing the note!',
-                      });
-                      return;
-                    }
-                    handleSaveAndExport();
-                  }}
-                  disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-3.5 h-7 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold disabled:opacity-60"
-                 title={isVi ? 'Xuất phiếu' : 'Issue Note'}>
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{saving ? (isVi ? 'Đang xử lý...' : 'Processing...') : editingDN ? (isVi ? 'Cập nhật & Xuất phiếu' : 'Update & Issue Note') : (isVi ? 'Xuất phiếu' : 'Issue Note')}</span></button>
-                <button
-                  onClick={() => handleExportExcel()}
-                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  {isVi ? 'Chỉ xuất bảng tính' : 'Export Excel Only'}
-                </button>
-              </div>
-            </div>
-
-            {/* Danh sách Invoice khớp khi tìm thấy nhiều kết quả */}
-            {matchedInvoiceChoices.length > 1 && (
-              <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-xs font-semibold text-blue-800">
-                    Tìm thấy {matchedInvoiceChoices.length} Invoice phù hợp — bấm để chọn:
-                  </span>
-                  <button
-                    onClick={() => setMatchedInvoiceChoices([])}
-                    className="text-[11px] font-medium text-blue-600 hover:underline"
-                  >
-                    Đóng
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {matchedInvoiceChoices.map((inv) => (
-                    <button
-                      key={inv}
-                      onClick={() => handleLookupInvoice(inv)}
-                      className="px-3 h-7 rounded-md bg-white border border-blue-300 text-xs font-semibold text-blue-700 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition shadow-sm inline-flex items-center justify-center"
-                    >
-                      {inv}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Thông tin Header Delivery Note */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Consignee</label>
-                <input
-                  value={consignee}
-                  onChange={(e) => setConsignee(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Address</label>
-                <input
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder={customer === 'ON' ? 'Để trống cho khách ON' : ''}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Delivery Date</label>
-                <input
-                  type="date"
-                  value={deliveryDate}
-                  onChange={(e) => setDeliveryDate(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Country</label>
-                <input
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Style</label>
-                <input
-                  value={style}
-                  onChange={(e) => setStyle(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-                  Buyer Item (nhiều mã cách nhau dấu phẩy)
-                </label>
-                <input
-                  value={buyerItem}
-                  onChange={(e) => setBuyerItem(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Delivered By (Vận tải)</label>
-                <input
-                  type="text"
-                  value={deliveredBy}
-                  onChange={(e) => setDeliveredBy(e.target.value)}
-                  placeholder="AN NGUYÊN PHÁT / Fedex / UPS / DHL..."
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Cont / Truck No.</label>
-                <input
-                  value={contTruckNo}
-                  onChange={(e) => setContTruckNo(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">{isVi ? 'SỐ KẸP CHÌ 1' : 'SEAL 1'}</label>
-                <input
-                  value={seal1}
-                  onChange={(e) => setSeal1(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">{isVi ? 'SỐ KẸP CHÌ 2' : 'SEAL 2'}</label>
-                <input
-                  value={seal2}
-                  onChange={(e) => setSeal2(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">{isVi ? 'GHI CHÚ' : 'NOTE'}</label>
-                <input
-                  value={note}
-                  maxLength={200}
-                  onChange={(e) => setNote(e.target.value.slice(0, 200))}
-                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-md"
-                />
-              </div>
-            </div>
-
-            {/* Lưới Size chi tiết (sửa tay trực tiếp) */}
-            <div className="flex items-center justify-between pt-2">
-              <div className="text-xs font-semibold text-slate-600">
-                {isVi ? `Bảng chi tiết FPO & Size (${items.length} dòng) — Tổng SL:` : `FPO & Size Details (${items.length} rows) — Total Qty:`}{' '}
-                <span className="text-blue-700 font-bold">{grandTotalQty.toLocaleString()} PRS</span> | {isVi ? 'Tổng CTNS:' : 'Total CTNS:'}{' '}
-                <span className="text-blue-700 font-bold">{grandTotalCtns.toLocaleString()}</span>
-              </div>
-              <button
-                onClick={addEmptyRow}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-normal not-italic rounded border border-slate-300 hover:bg-slate-100"
-              >
-                <Plus className="w-3.5 h-3.5" /> {isVi ? 'Thêm dòng' : 'Add row'}
-              </button>
-            </div>
-
-            <div className="overflow-x-auto border border-slate-200 rounded-lg">
-              <table className="min-w-max w-full text-xs border-collapse">
-                <thead className="bg-slate-900 text-white">
-                  <tr>
-                    <th rowSpan={3} className="px-2 py-2 border border-slate-700 w-[110px] min-w-[105px]">Factory PO</th>
-                    <th rowSpan={3} className="px-2 py-2 border border-slate-700 w-[105px] min-w-[95px]">Customer PO</th>
-                    <th rowSpan={3} className="px-2 py-2 border border-slate-700 w-[95px] min-w-[85px]">Color</th>
-                    <th className="px-2 py-1 border border-slate-700 w-11 min-w-[44px] text-[10px] text-center">UK</th>
-                    {SIZE_COLUMNS.map((sc) => (
-                      <th key={sc.uk} className="px-1 py-1 border border-slate-700 w-11 text-center font-semibold">
-                        {sc.uk}
-                      </th>
-                    ))}
-                    <th rowSpan={3} className="px-2 py-2 border border-slate-700 w-[80px] min-w-[76px] text-center">Total Qty</th>
-                    <th rowSpan={3} className="px-2 py-2 border border-slate-700 w-[76px] min-w-[72px] text-center">CTNS</th>
-                    <th rowSpan={3} className="px-2 py-2 border border-slate-700 w-9"></th>
-                  </tr>
-                  <tr className="bg-slate-800 text-[10px]">
-                    <th rowSpan={2} className="px-2 py-1 border border-slate-700 w-11 min-w-[44px] text-center">US</th>
-                    {SIZE_COLUMNS.map((sc) => (
-                      <th key={`m-${sc.uk}`} className="px-1 py-0.5 border border-slate-700 font-normal">
-                        {sc.usM}
-                      </th>
-                    ))}
-                  </tr>
-                  <tr className="bg-slate-800 text-[10px] text-slate-300">
-                    {SIZE_COLUMNS.map((sc) => (
-                      <th key={`w-${sc.uk}`} className="px-1 py-0.5 border border-slate-700 font-normal">
-                        {sc.usW}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.length === 0 ? (
-                    <tr>
-                      <td colSpan={27} className="py-10 text-center text-slate-400">
-                        Nhập số Invoice rồi bấm <b>{isVi ? 'Tra cứu hóa đơn' : 'Lookup Invoice'}</b> hoặc bấm <b>{isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import Shipment File (.xlsx)'}</b>.
-                      </td>
-                    </tr>
-                  ) : (
-                    items.map((it, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50">
-                        <td className="border border-slate-200 p-1">
-                          <input
-                            value={it.fpo}
-                            onChange={(e) => updateItemField(idx, 'fpo', e.target.value)}
-                            className="w-full px-1.5 py-1 text-xs font-medium rounded border border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none"
-                          />
-                        </td>
-                        <td className="border border-slate-200 p-1">
-                          <input
-                            value={it.po_number}
-                            onChange={(e) => updateItemField(idx, 'po_number', e.target.value)}
-                            className="w-full px-1.5 py-1 text-xs rounded border border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none"
-                          />
-                        </td>
-                        <td className="border border-slate-200 p-1">
-                          <input
-                            value={it.color}
-                            onChange={(e) => updateItemField(idx, 'color', e.target.value)}
-                            className="w-full px-1.5 py-1 text-xs rounded border border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none"
-                          />
-                        </td>
-                        <td className="border border-slate-200 bg-slate-50 text-center text-[10px] font-medium text-slate-500 w-11 min-w-[44px] px-1">
-                          QTY
-                        </td>
-                        {SIZE_COLUMNS.map((sc) => (
-                          <td key={sc.uk} className="border border-slate-200 p-0.5">
-                            <input
-                              type="number"
-                              min={0}
-                              value={it.sizes[sc.uk] || ''}
-                              onChange={(e) => updateSizeValue(idx, sc.uk, e.target.value)}
-                              className="w-full min-w-[40px] text-center py-1 text-xs rounded border border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                            />
-                          </td>
-                        ))}
-                        <td className="border border-slate-200 px-2 py-1 text-right font-bold text-slate-900 bg-slate-50">
-                          {it.quantity_prs.toLocaleString()}
-                        </td>
-                        <td className="border border-slate-200 p-0.5">
-                          <input
-                            type="number"
-                            min={0}
-                            value={it.ctns === 0 ? '' : it.ctns}
-                            placeholder="0"
-                            onChange={(e) => updateItemField(idx, 'ctns', e.target.value === '' ? 0 : Math.max(0, Number(e.target.value) || 0))}
-                            className="w-full min-w-[52px] text-right pr-2 py-1 text-xs font-semibold rounded border border-transparent hover:border-slate-300 focus:border-blue-500 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                          />
-                        </td>
-                        <td className="border border-slate-200 text-center">
-                          <button
-                            onClick={() => removeRow(idx)}
-                            className="p-1 text-slate-400 hover:text-rose-600"
-                            title="Xoá dòng"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-                {items.length > 0 && (
-                  <tfoot className="bg-slate-100 font-bold text-slate-900">
-                    <tr>
-                      <td colSpan={4} className="border border-slate-200 px-3 py-2 text-center uppercase tracking-wide">
-                        TOTAL
-                      </td>
-                      {SIZE_COLUMNS.map((sc) => {
-                        const sumSize = items.reduce((acc, it) => acc + (Number(it.sizes?.[sc.uk]) || 0), 0);
-                        return (
-                          <td key={`tot-${sc.uk}`} className="border border-slate-200 px-1 py-2 text-center text-xs">
-                            {sumSize > 0 ? sumSize.toLocaleString() : '-'}
-                          </td>
-                        );
-                      })}
-                      <td className="border border-slate-200 px-2 py-2 text-right text-xs">
-                        {items.reduce((acc, it) => acc + (Number(it.quantity_prs) || 0), 0).toLocaleString()}
-                      </td>
-                      <td className="border border-slate-200 px-2 py-2 text-right text-xs">
-                        {items.reduce((acc, it) => acc + (Number(it.ctns) || 0), 0).toLocaleString()}
-                      </td>
-                      <td className="border border-slate-200" />
-                    </tr>
-                  </tfoot>
-                )}
-              </table>
-            </div>
-          </div>
-
-          )}
-
-          {/* Khu vực DN nháp (chờ ngày xuất hàng) */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-slate-500" />
-                {isVi ? 'Danh sách phiếu giao hàng nháp' : 'Draft Delivery Notes'} ({draftDNs.length})
-              </h2>
-              <span className="text-[11px] text-slate-500">{isVi ? 'Phiếu tạo sẵn chờ ngày xuất hàng — cảnh báo nếu quá 7 ngày' : 'Prepared notes awaiting shipment date — alert after 7 days'}</span>
-            </div>
-            <div className="overflow-x-auto print:overflow-visible">
-              <table ref={aspTableRef} className="w-full text-xs text-left select-none">
-                <thead className="bg-slate-700 text-white uppercase">
-                  <tr>
-                    <th className="px-3 py-2.5">Mã DN</th>
-                    <th className="px-3 py-2.5">Invoice No.</th>
-                    <th className="px-3 py-2.5">Khách</th>
-                    <th className="px-3 py-2.5">Ngày tạo / dự kiến</th>
-                    <th className="px-3 py-2.5">Consignee</th>
-                    <th className="px-3 py-2.5 text-right">Số Factory PO</th>
-                    <th className="px-3 py-2.5 text-right">Tổng SL</th>
-                    <th className="px-3 py-2.5 text-right">CTNS</th>
-                    <th className="px-3 py-2.5 text-center">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {draftDNs.length === 0 ? (
-                    <tr>
-                      <td colSpan={17} className="py-6 text-center text-slate-400">
-                        Chưa có phiếu DN nháp nào.
-                      </td>
-                    </tr>
-                  ) : (
-                    draftDNs.map((dn) => {
-                      const daysOld = Math.floor(
-                        (Date.now() - new Date(dn.created_at || dn.delivery_date).getTime()) / (1000 * 60 * 60 * 24)
-                      );
-                      const isOverdue = daysOld > 7;
-                      return (
-                        <tr key={dn.id} className={isOverdue ? 'bg-rose-50/60 hover:bg-rose-50' : 'hover:bg-slate-50'}>
-                          <td className="px-3 py-2.5 font-semibold text-slate-700">
-                            {dn.dn_number}
-                            {isOverdue && (
-                              <span className="ml-1.5 px-1.5 py-0.5 text-[10px] rounded bg-rose-100 text-rose-700 font-bold">
-                                Quá {daysOld} ngày
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-3 py-2.5 font-medium">{dn.invoice_no}</td>
-                          <td className="px-3 py-2.5">{dn.customer}</td>
-                          <td className="px-3 py-2.5">{formatDateDisplay(dn.delivery_date)}</td>
-                          <td className="px-3 py-2.5 max-w-[220px] truncate">{dn.consignee || '—'}</td>
-                          <td className="px-3 py-2.5 text-right">{(dn.items || []).length}</td>
-                          <td className="px-3 py-2.5 text-right font-semibold">{(dn.quantity_prs || 0).toLocaleString()}</td>
-                          <td className="px-3 py-2.5 text-right">{(dn.ctns || 0).toLocaleString()}</td>
-                          <td className="px-3 py-2.5 text-center">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                onClick={() => { setPreviewDN(dn); setShowPreview(true); }}
-                                className="p-1 text-slate-600 hover:bg-slate-100 rounded"
-                                title="Xem trước"
-                              >
-                                <Eye className="w-4 h-4" />
-                              </button>
-                              {canEdit && (<button
-                                onClick={() => handleEditDN(dn)}
-                                className="p-1 text-amber-600 hover:bg-amber-100 rounded"
-                                title="Mở chỉnh sửa / {isVi ? 'Phát hành phiếu' : 'Issue Note'}"
-                              >
-                                <Pencil className="w-4 h-4" />
-                              </button>)}
-                              {canDelete && (<button
-                                onClick={() => handleDeleteDN(dn)}
-                                className="p-1 text-rose-600 hover:bg-rose-50 rounded"
-                                title="Xoá phiếu nháp"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>)}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Lịch sử các phiếu DN đã lưu */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">{isVi ? 'Lịch sử phiếu giao hàng đã phát hành' : 'Issued Delivery Note History'}</h2>
-            </div>
-            <div className="overflow-x-auto print:overflow-visible">
-              <table ref={aspTableRef} className="w-full text-xs text-left select-none">
-                <thead className="bg-slate-900 text-white uppercase">
-                  <tr>
-                    <th className="px-3 py-2.5">Mã DN</th>
-                    <th className="px-3 py-2.5">Invoice No.</th>
-                    <th className="px-3 py-2.5">Khách</th>
-                    <th className="px-3 py-2.5">{isVi ? 'Ngày xuất' : 'Ship Date'}</th>
-                    <th className="px-3 py-2.5">Consignee</th>
-                    <th className="px-3 py-2.5 text-right">Số Factory PO</th>
-                    <th className="px-3 py-2.5 text-right">Tổng SL</th>
-                    <th className="px-3 py-2.5 text-right">CTNS</th>
-                    <th className="px-3 py-2.5 text-center">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {issuedDNs.length === 0 ? (
-                    <tr>
-                      <td colSpan={17} className="py-8 text-center text-slate-400">
-                        {isVi ? 'Chưa có phiếu giao hàng nào được lưu.' : 'No issued delivery notes found.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    issuedDNs.map((dn) => (
-                      <tr key={dn.id} className="hover:bg-slate-50">
-                        <td className="px-3 py-2.5 font-semibold text-blue-700">{dn.dn_number}{dn.status === 'Draft' && <span className="ml-1.5 px-1.5 py-0.5 text-[10px] rounded bg-slate-200 text-slate-700">Nháp</span>}</td>
-                        <td className="px-3 py-2.5 font-medium">{dn.invoice_no}</td>
-                        <td className="px-3 py-2.5">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                              dn.customer === 'ASP'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-blue-100 text-blue-800'
-                            }`}
-                          >
-                            {dn.customer}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2.5">{formatDateDisplay(dn.delivery_date)}</td>
-                        <td className="px-3 py-2.5 max-w-[240px] truncate">{dn.consignee || '—'}</td>
-                        <td className="px-3 py-2.5 text-right">{(dn.items || []).length}</td>
-                        <td className="px-3 py-2.5 text-right font-semibold">
-                          {(dn.quantity_prs || 0).toLocaleString()}
-                        </td>
-                        <td className="px-3 py-2.5 text-right">{(dn.ctns || 0).toLocaleString()}</td>
-                        <td className="px-3 py-2.5 text-center">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              onClick={() => {
-                                setPreviewDN(dn);
-                                setShowPreview(true);
-                              }}
-                              className="p-1 text-slate-600 hover:bg-slate-100 rounded"
-                              title="Xem trước (View)"
-                            >
-                              <Eye className="w-4 h-4" />
-                            </button>
-                            {canEdit && (<button
-                              onClick={() => handleEditDN(dn)}
-                              className="p-1 text-amber-600 hover:bg-amber-50 rounded"
-                              title="Chỉnh sửa (Edit)"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>)}
-                            <button
-                              onClick={() =>
-                                handleExportExcel({
-                                  dnNumber: dn.dn_number,
-                                  invoiceNo: dn.invoice_no,
-                                  consignee: dn.consignee || '',
-                                  address: dn.address || '',
-                                  country: dn.country || '',
-                                  style: dn.style || '',
-                                  buyerItem: dn.buyer_item_number || '',
-                                  deliveryDate: dn.delivery_date,
-                                  deliveredBy: dn.delivered_by || '',
-      contTruckNo: dn.cont_truck_no || '',
-                                  seal1: dn.seal_1 || '',
-                                  seal2: dn.seal_2 || '',
-                                  items: (dn.items || []).map((x) => ({
-                                    fpo: x.fpo,
-                                    po_number: x.po_number || '',
-                                    color: x.color || '',
-                                    sizes: x.sizes_json || {},
-                                    quantity_prs: x.quantity_prs || 0,
-                                    ctns: x.ctns || 0,
-                                  })),
-                                })
-                              }
-                              className="p-1 text-blue-600 hover:bg-blue-50 rounded"
-                              title="Tải lại Excel"
-                            >
-                              <Download className="w-4 h-4" />
-                            </button>
-                            {canDelete && (<button
-                              onClick={() => handleDeleteDN(dn)}
-                              className="p-1 text-rose-600 hover:bg-rose-50 rounded"
-                              title="Xoá phiếu"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>)}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      ) : (
-        /* Tab {isVi ? 'Theo dõi xuất hàng ASP' : 'ASP Shipment Tracking'} */
-        <div className="flex-1 min-h-0 flex flex-col gap-4">
-          {/* Dynamic Customer Tabs */}
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div className="flex flex-wrap items-center gap-2">
+                      {/* Tab nhóm khách hàng (ASP / Custom / Other customer / + Add Customer) */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
                   setTrackingGroup('ASP');
                   setAspStatusFilter('all');
+                  setAspDateFilter('ALL');
                 }}
-                className={`px-4 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                className={`px-3.5 h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   trackingGroup === 'ASP'
-                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 ASP
               </button>
 
-              {customCustomers.length === 0 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTrackingGroup('OTHER');
-                    setAspStatusFilter('all');
-                  }}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                    trackingGroup === 'OTHER'
-                      ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                      : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
-                  }`}
-                >
-                  Other customer
-                </button>
-              ) : (
-                customCustomers.map((c) => (
-                  <div
-                    key={c.id}
-                    className={`inline-flex items-center rounded-lg border transition overflow-hidden ${
-                      trackingGroup === c.code
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
-                    }`}
-                  >
+              {customCustomers.map((cust) => {
+                const active = trackingGroup === cust.code;
+                return (
+                  <div key={cust.id} className="inline-flex items-center group">
                     <button
                       type="button"
                       onClick={() => {
-                        setTrackingGroup(c.code);
+                        setTrackingGroup(cust.code);
                         setAspStatusFilter('all');
+                        setAspDateFilter('ALL');
                       }}
-                      title={c.name}
-                      className="px-3.5 py-1.5 text-xs font-semibold"
+                      className={`px-3.5 h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                        active
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
                     >
-                      {c.code}
+                      <span>{cust.code}</span>
+                      {isAdmin && (
+                        <>
+                          <Pencil
+                            className={`w-3 h-3 opacity-70 hover:opacity-100 ${active ? 'text-white' : 'text-slate-500'}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditCustomerModal(cust);
+                            }}
+                          />
+                          <Trash2
+                            className={`w-3 h-3 opacity-70 hover:opacity-100 ${active ? 'text-rose-200' : 'text-rose-500'}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteTrackingCustomer(cust);
+                            }}
+                          />
+                        </>
+                      )}
                     </button>
-                    {isAdmin && (
-                      <div className={`flex items-center gap-0.5 pr-1.5 pl-0.5 border-l ${
-                        trackingGroup === c.code ? 'border-blue-400/50' : 'border-slate-200'
-                      }`}>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openEditCustomerModal(c);
-                          }}
-                          title={isVi ? 'Sửa khách hàng' : 'Edit customer'}
-                          className={`p-1 rounded text-[11px] leading-none transition ${
-                            trackingGroup === c.code
-                              ? 'text-blue-100 hover:text-white hover:bg-blue-700'
-                              : 'text-slate-400 hover:text-blue-600 hover:bg-blue-50'
-                          }`}
-                        >
-                          &#9998;
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteTrackingCustomer(c);
-                          }}
-                          title={isVi ? 'Xóa khách hàng' : 'Delete customer'}
-                          className={`p-1 rounded text-[11px] leading-none transition ${
-                            trackingGroup === c.code
-                              ? 'text-blue-100 hover:text-red-200 hover:bg-blue-700'
-                              : 'text-slate-400 hover:text-red-600 hover:bg-red-50'
-                          }`}
-                        >
-                          &#10005;
-                        </button>
-                      </div>
-                    )}
                   </div>
-                ))
-              )}
-            </div>
+                );
+              })}
 
-            {isAdmin && (
               <button
                 type="button"
-                onClick={openAddCustomerModal}
-                className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg text-xs font-normal not-italic border border-dashed border-blue-400 text-blue-600 bg-blue-50/50 hover:bg-blue-50 transition"
+                onClick={() => {
+                  setTrackingGroup('OTHER');
+                  setAspStatusFilter('all');
+                  setAspDateFilter('ALL');
+                }}
+                className={`px-3.5 h-8 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  trackingGroup === 'OTHER'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
               >
-                <Plus className="w-3.5 h-3.5" />
-                {isVi ? 'Thêm khách hàng' : 'Add Customer'}
+                Other customer
               </button>
-            )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedAspFpos.size > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSyncASP}
+                  disabled={syncingASP}
+                  className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                  title="Đồng bộ các PO ASP đang tick chọn"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingASP ? 'animate-spin' : ''}`} />
+                  SyncASP ({selectedAspFpos.size})
+                </button>
+              )}
+
+              {canAspTracking && (
+                <button
+                  type="button"
+                  onClick={handleExportAspTracking}
+                  className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Export Excel
+                </button>
+              )}
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={openAddCustomerModal}
+                  className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg border border-dashed border-blue-400 bg-blue-50/40 text-blue-700 hover:bg-blue-50 text-xs font-semibold cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add Customer
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* KPI Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-start gap-3">
-              <div className="p-2.5 rounded-lg bg-slate-100 text-slate-700">
-                <Package className="w-5 h-5" />
+          {/* 4 thẻ KPI tổng quan (bản gọn tối ưu diện tích cho bảng PO) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            <div className="bg-white rounded-lg border border-slate-200 px-3 py-2 flex items-center gap-2.5 shadow-xs">
+              <div className="w-8 h-8 rounded-md bg-slate-100 flex items-center justify-center text-slate-600 shrink-0">
+                <Package className="w-4 h-4" />
               </div>
-              <div>
-                <div className="text-xs font-medium text-slate-500">{isVi ? 'Tổng SL đơn (lấy từ SS)' : 'Total Order Qty (from SS)'}</div>
-                <div className="text-2xl font-bold text-slate-900 mt-0.5">
-                  {aspKpi.totalOrder.toLocaleString()} <span className="text-sm font-medium text-slate-500">PRS</span>
+              <div className="min-w-0 leading-tight">
+                <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                  <span>Order (SS)</span>
+                  <span className="text-slate-400">· {aspKpi.countAll} FPO {activeGroupLabel}</span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">{aspKpi.countAll} FPO khách hàng {activeGroupLabel}</div>
+                <div className="text-base font-bold text-slate-900">
+                  {aspKpi.totalOrder.toLocaleString('en-US')}{' '}
+                  <span className="text-[11px] font-medium text-slate-500">PRS</span>
+                </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-start gap-3 shadow-xs">
-              <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 text-xs font-bold">
+            <div className="bg-white rounded-lg border border-slate-200 px-3 py-2 flex items-center gap-2.5 shadow-xs">
+              <div className="w-8 h-8 rounded-md bg-indigo-50 flex items-center justify-center text-indigo-700 font-bold text-[11px] shrink-0">
                 B/S
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-medium text-slate-500">Bulk / Sample</div>
-                <div className="text-sm font-bold text-slate-900 mt-1 space-y-0.5">
-                  <div>
-                    Bulk: <span className="text-indigo-700">{aspKpi.bulkOrder.toLocaleString()}</span>{' '}
-                    <span className="text-[11px] font-normal text-slate-500">PRS ({aspKpi.bulkCount} FPO)</span>
-                  </div>
-                  <div>
-                    Sample: <span className="text-amber-600">{aspKpi.sampleOrder.toLocaleString()}</span>{' '}
-                    <span className="text-[11px] font-normal text-slate-500">PRS ({aspKpi.sampleCount} FPO)</span>
-                  </div>
+              <div className="min-w-0 text-[11px] leading-snug">
+                <div className="truncate">
+                  <span className="text-slate-500">Bulk:</span>{' '}
+                  <b className="text-indigo-700">{aspKpi.bulkOrder.toLocaleString('en-US')}</b>{' '}
+                  <span className="text-slate-400">({aspKpi.bulkCount})</span>
+                </div>
+                <div className="truncate">
+                  <span className="text-slate-500">Sample:</span>{' '}
+                  <b className="text-amber-600">{aspKpi.sampleOrder.toLocaleString('en-US')}</b>{' '}
+                  <span className="text-slate-400">({aspKpi.sampleCount})</span>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-start gap-3">
-              <div className="p-2.5 rounded-lg bg-emerald-50 text-emerald-600">
-                <Truck className="w-5 h-5" />
+            <div className="bg-white rounded-lg border border-slate-200 px-3 py-2 flex items-center gap-2.5 shadow-xs">
+              <div className="w-8 h-8 rounded-md bg-emerald-50 flex items-center justify-center text-emerald-600 shrink-0">
+                <Truck className="w-4 h-4" />
               </div>
-              <div>
-                <div className="text-xs font-medium text-slate-500">{isVi ? 'Đã xuất' : 'Shipped'}</div>
-                <div className="text-2xl font-bold text-emerald-700 mt-0.5 flex items-center gap-2">
-                  <span>{aspKpi.totalShipped.toLocaleString()}</span>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+              <div className="min-w-0 leading-tight">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] text-slate-500">Shipped</span>
+                  <span className="px-1.5 py-0 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
                     {aspKpi.pct}%
                   </span>
+                  <span className="text-[10px] text-slate-400 truncate">
+                    B: <b className="text-emerald-700">{aspKpi.bulkShipped.toLocaleString('en-US')}</b> · S:{' '}
+                    <b className="text-emerald-700">{aspKpi.sampleShipped.toLocaleString('en-US')}</b>
+                  </span>
                 </div>
-                <div className="text-[11px] text-slate-500 mt-0.5">
-                  Bulk: <span className="font-semibold text-emerald-700">{aspKpi.bulkShipped.toLocaleString()}</span> · Sample: <span className="font-semibold text-emerald-700">{aspKpi.sampleShipped.toLocaleString()}</span>
+                <div className="text-base font-bold text-emerald-600">
+                  {aspKpi.totalShipped.toLocaleString('en-US')}{' '}
+                  <span className="text-[11px] font-medium text-emerald-600/80">PRS</span>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-start gap-3">
-              <div className="p-2.5 rounded-lg bg-amber-50 text-amber-600">
-                <RefreshCw className="w-5 h-5" />
+            <div className="bg-white rounded-lg border border-slate-200 px-3 py-2 flex items-center gap-2.5 shadow-xs">
+              <div className="w-8 h-8 rounded-md bg-amber-50 flex items-center justify-center text-amber-600 shrink-0">
+                <RotateCcw className="w-4 h-4" />
               </div>
-              <div>
-                <div className="text-xs font-medium text-slate-500">{isVi ? 'Còn lại chưa xuất' : 'Remaining Qty'}</div>
-                <div className="text-2xl font-bold text-slate-900 mt-0.5">
-                  {aspKpi.totalRemaining.toLocaleString()}{' '}
-                  <span className="text-sm font-medium text-slate-500">PRS</span>
+              <div className="min-w-0 leading-tight">
+                <div className="text-[11px] text-slate-500">Remaining Qty</div>
+                <div className="text-base font-bold text-slate-900">
+                  {aspKpi.totalRemaining.toLocaleString('en-US')}{' '}
+                  <span className="text-[11px] font-medium text-slate-500">PRS</span>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">{isVi ? 'Tổng SL (SS) − Đã xuất' : 'Total Order (SS) − Shipped'}</div>
               </div>
             </div>
-
           </div>
 
-          {/* Filter Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          {/* 1 DÒNG DUY NHẤT: Search box (+60px) + Quick Date/Status Filters + Totals + SyncASP + Export Excel */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="relative shrink-0">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2" />
                 <input
                   value={aspSearch}
                   onChange={(e) => setAspSearch(e.target.value)}
@@ -3214,91 +2770,141 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                     }
                   }}
                   placeholder={isVi ? 'Tìm mọi cột hoặc dán DS (PO, FPO, Item...)' : 'Search any column or paste list (PO, FPO, Item...)'}
-                  className="pl-9 pr-9 py-2 text-xs border border-slate-300 rounded-lg bg-white w-72 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  className="pl-9 pr-8 h-8 text-xs border border-slate-300 rounded-lg bg-white w-[408px] focus:ring-2 focus:ring-blue-500 focus:outline-none"
                 />
                 {aspSearch && (
                   <button
                     type="button"
                     onClick={() => setAspSearch('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-5 h-5 flex items-center justify-center rounded-full bg-slate-200/80 text-slate-600 hover:bg-slate-300 hover:text-slate-900 font-bold text-sm leading-none transition-colors"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-5 h-5 flex items-center justify-center rounded-full bg-slate-200/80 text-slate-600 hover:bg-slate-300 hover:text-slate-900 font-bold text-sm leading-none transition-colors cursor-pointer"
                     title={isVi ? 'Xóa tìm kiếm' : 'Clear search'}
                   >
                     ×
                   </button>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                {[
-                  { key: 'all', label: isVi ? `Tất cả (${aspKpi.countAll})` : `All (${aspKpi.countAll})` },
-                  { key: 'partial', label: isVi ? `Đang xuất dở (${aspKpi.countPartial})` : `Partial (${aspKpi.countPartial})` },
-                  { key: 'unshipped', label: isVi ? `Chưa xuất (${aspKpi.countUnshipped})` : `Not yet (${aspKpi.countUnshipped})` },
-                  { key: 'done', label: isVi ? `Hoàn tất (${aspKpi.countDone})` : `Completed (${aspKpi.countDone})` },
-                ].map((b) => (
-                  <button
-                    key={b.key}
-                    onClick={() => setAspStatusFilter(b.key as any)}
-                    className={`px-3 py-1.5 rounded-full border font-medium transition ${
-                      aspStatusFilter === b.key
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
-                    }`}
-                  >
-                    {b.label}
-                  </button>
-                ))}
+
+              {(() => {
+                const sumShipped = (rows: any[]) =>
+                  rows.reduce((acc, r) => acc + (Number(r.shipped_qty ?? r.shipped ?? 0) || 0), 0);
+
+                const allCount = aspTrackingRows.length;
+                const doneCount = aspTrackingRows.filter((r: any) => r.status === 'done').length;
+                const partialCount = aspTrackingRows.filter((r: any) => r.status === 'partial').length;
+                const unshippedCount = aspTrackingRows.filter((r: any) => r.status !== 'done' && r.status !== 'partial').length;
+                const isAllActive = aspDateFilter === 'ALL' && aspStatusFilter === 'all';
+
+                return (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAspDateFilter('ALL');
+                        setAspStatusFilter('all');
+                      }}
+                      className={`px-2.5 h-7 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                        isAllActive
+                          ? 'bg-slate-900 border-slate-900 text-white'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      All ({allCount})
+                    </button>
+
+                    {aspQuickDates.map((d) => {
+                      const dCount = aspTrackingRows.filter((r: any) => getLastDnIso(r) === d.key).length;
+                      const active = aspDateFilter === d.key && aspStatusFilter === 'all';
+                      return (
+                        <button
+                          key={d.key}
+                          type="button"
+                          onClick={() => {
+                            setAspDateFilter(d.key);
+                            setAspStatusFilter('all');
+                          }}
+                          className={`px-2.5 h-7 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-slate-900 border-slate-900 text-white'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {d.label} ({dCount})
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAspStatusFilter('done');
+                        setAspDateFilter('ALL');
+                      }}
+                      className={`px-2.5 h-7 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                        aspStatusFilter === 'done'
+                          ? 'bg-slate-900 border-slate-900 text-white'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      Completed ({doneCount})
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAspStatusFilter('partial');
+                        setAspDateFilter('ALL');
+                      }}
+                      className={`px-2.5 h-7 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                        aspStatusFilter === 'partial'
+                          ? 'bg-slate-900 border-slate-900 text-white'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      Partial ({partialCount})
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAspStatusFilter('unshipped');
+                        setAspDateFilter('ALL');
+                      }}
+                      className={`px-2.5 h-7 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                        aspStatusFilter === 'unshipped'
+                          ? 'bg-slate-900 border-slate-900 text-white'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      Not yet ({unshippedCount})
+                    </button>
+                  </>
+                );
+              })()}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 ml-auto">
+              <div className="text-xs text-slate-500 flex items-center">
+                <span>Shipped: <b className="text-emerald-700">{filteredAspTotals.shipped.toLocaleString('en-US')}</b></span>
               </div>
             </div>
-            <button
-              onClick={handleExportAspTracking}
-              className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-normal not-italic"
-            >
-              <Download className="w-3.5 h-3.5" />
-              {isVi ? 'Xuất file' : 'Export Excel'}
-            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
-            <span className="font-medium text-slate-600 mr-1">Quick Filter Last DN Date:</span>
-            <button
-              type="button"
-              onClick={() => setAspDateFilter('ALL')}
-              className={`px-2.5 h-7 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
-                aspDateFilter === 'ALL'
-                  ? 'bg-slate-900 border-slate-900 text-white'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              All ({aspTrackingRows.length})
-            </button>
-            {aspQuickDates.map((d) => {
-              const cnt = aspTrackingRows.filter((r: any) => getLastDnIso(r) === d.key).length;
-              const active = aspDateFilter === d.key;
-              return (
-                <button
-                  key={d.key}
-                  type="button"
-                  onClick={() => setAspDateFilter(d.key)}
-                  className={`px-2.5 h-7 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
-                    active
-                      ? 'bg-slate-900 border-slate-900 text-white'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {d.label} ({cnt})
-                </button>
-              );
-            })}
-            <div className="ml-auto flex flex-wrap items-center gap-3 text-xs text-slate-600 pl-2 border-l border-slate-200">
-              <span>PO: <strong className="text-slate-900">{filteredAspRows.length}</strong></span>
-              <span>Order: <strong className="text-slate-900">{filteredAspTotals.order.toLocaleString('en-US')}</strong></span>
-              <span>Shipped: <strong className="text-emerald-700">{filteredAspTotals.shipped.toLocaleString('en-US')}</strong></span>
-              <span>Balance: <strong className="text-amber-700">{filteredAspTotals.balance.toLocaleString('en-US')}</strong></span>
+            {overdueSyncFpos.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span className="font-semibold">
+                Có {overdueSyncFpos.length} PO đã xuất xong quá 2 ngày nhưng chưa Sync:
+              </span>
+              <span className="text-amber-800">
+                {overdueSyncFpos.slice(0, 5).map((r: any) => r.fpo).join(', ')}
+                {overdueSyncFpos.length > 5 ? ` (+${overdueSyncFpos.length - 5} PO khác)` : ''}
+              </span>
             </div>
-          </div>
+          )}
 
           {/* Bảng theo dõi ASP */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex-1 min-h-0 flex flex-col">
-            <div className="flex-1 overflow-auto print:overflow-visible">
+            <div className="overflow-auto max-h-[65vh] w-full print:overflow-visible print:max-h-none">
               <table ref={aspTableRef} className="w-full text-xs text-left select-none">
                 <thead className="bg-slate-900 text-white uppercase text-[11px] whitespace-nowrap sticky top-0 z-10">
                   <tr>
@@ -3333,12 +2939,13 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                     <th data-asp-r={-1} data-asp-c={12} onMouseDown={() => { setAspSelStart({ r: -1, c: 12 }); setAspSelEnd({ r: -1, c: 12 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 12 }); }} className={`px-2.5 py-2.5 text-center cursor-cell ${isAspCellSelected(-1, 12) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Last DN Date</th>
                     <th data-asp-r={-1} data-asp-c={13} onMouseDown={() => { setAspSelStart({ r: -1, c: 13 }); setAspSelEnd({ r: -1, c: 13 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 13 }); }} className={`px-2.5 py-2.5 cursor-cell ${isAspCellSelected(-1, 13) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>DN No.</th>
                     <th data-asp-r={-1} data-asp-c={14} onMouseDown={() => { setAspSelStart({ r: -1, c: 14 }); setAspSelEnd({ r: -1, c: 14 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 14 }); }} className={`px-2.5 py-2.5 text-center cursor-cell ${isAspCellSelected(-1, 14) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Status</th>
+                                      <th className="px-2.5 py-2.5 text-center whitespace-nowrap">Sync</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {filteredAspRows.length === 0 ? (
                     <tr>
-                      <td colSpan={17} className="py-10 text-center text-slate-400">
+                      <td colSpan={18} className="py-10 text-center text-slate-400">
                         No matching {activeGroupLabel} orders found.
                       </td>
                     </tr>
@@ -3409,15 +3016,21 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                             <td data-asp-r={rowIdx} data-asp-c={11} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 11 }); setAspSelEnd({ r: rowIdx, c: 11 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 11 }); }} className={`${isAspCellSelected(rowIdx, 11) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center text-slate-600 whitespace-nowrap`}>{row.ship_date ? formatDateDisplay(row.ship_date) : '—'}</td>
                             <td data-asp-r={rowIdx} data-asp-c={12} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 12 }); setAspSelEnd({ r: rowIdx, c: 12 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 12 }); }} className={`${isAspCellSelected(rowIdx, 12) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center text-slate-600 whitespace-nowrap`}>{row.history.length > 0 ? formatDateDisplay(row.history.map((h) => h.delivery_date).sort().slice(-1)[0]) : '—'}</td>
                             <td data-asp-r={rowIdx} data-asp-c={13} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 13 }); setAspSelEnd({ r: rowIdx, c: 13 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 13 }); }} className={`${isAspCellSelected(rowIdx, 13) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 font-medium text-slate-700 whitespace-nowrap`}>
-                              {row.history.length === 0 ? '—' : (
-                                <div className="flex flex-wrap gap-1.5">
-                                  {Array.from(new Set(row.history.map((h) => h.dn_number))).map((dnNo) => (
+                              {row.history.length === 0 ? '—' : (() => {
+                                const dnList = Array.from(new Set(row.history.map((h) => h.dn_number)));
+                                const firstDn = dnList[0];
+                                const extraCount = dnList.length - 1;
+                                return (
+                                  <div
+                                    className="inline-flex items-center gap-1 whitespace-nowrap"
+                                    title={dnList.join('\n')}
+                                    data-copy-text={dnList.join(', ')}
+                                  >
                                     <button
-                                      key={dnNo}
                                       type="button"
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        const found = savedDNs.find((d) => d.dn_number === dnNo);
+                                        const found = savedDNs.find((d) => d.dn_number === firstDn);
                                         if (found) {
                                           setPreviewDN(found);
                                           setShowPreview(true);
@@ -3425,11 +3038,19 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                                       }}
                                       className="text-blue-700 hover:underline font-semibold"
                                     >
-                                      {dnNo}
+                                      {firstDn}
                                     </button>
-                                  ))}
-                                </div>
-                              )}
+                                    {extraCount > 0 && (
+                                      <span
+                                        className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600 text-[10px] font-semibold cursor-help"
+                                        title={dnList.join('\n')}
+                                      >
+                                        +{extraCount}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </td>
                             <td data-asp-r={rowIdx} data-asp-c={14} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 14 }); setAspSelEnd({ r: rowIdx, c: 14 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 14 }); }} className={`${isAspCellSelected(rowIdx, 14) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center whitespace-nowrap`}>
                               {row.status === 'done' && (
@@ -3448,10 +3069,41 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                                 </span>
                               )}
                             </td>
+                            <td className="px-2.5 py-2 text-center whitespace-nowrap">
+                              {(() => {
+                                const isSynced = syncedFpos.has(String(row.fpo || '').trim().toUpperCase());
+                                const isOverdue = overdueSyncFpos.some((o: any) => o.fpo === row.fpo);
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      toggleSyncedFpo(row.fpo);
+                                    }}
+                                    title={
+                                      isSynced
+                                        ? 'Đã sync (bấm để bỏ đánh dấu)'
+                                        : isOverdue
+                                        ? 'Đã xuất xong >= 2 ngày nhưng chưa sync (bấm để đánh dấu Yes)'
+                                        : 'Chưa sync (bấm để đánh dấu Yes)'
+                                    }
+                                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
+                                      isSynced
+                                        ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                                        : isOverdue
+                                        ? 'bg-rose-100 text-rose-700 border border-rose-300 hover:bg-rose-200'
+                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    {isSynced ? 'Yes' : 'No'}
+                                  </button>
+                                );
+                              })()}
+                            </td>
                           </tr>
                           {isExp && (
                             <tr className="bg-slate-50/70">
-                              <td colSpan={17} className="px-10 py-3">
+                              <td colSpan={18} className="px-10 py-3">
                                 {row.history.length === 0 ? (
                                   <div className="text-slate-400 italic">
                                     Chưa có đợt giao hàng nào cho FPO này.
@@ -3511,8 +3163,8 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
             </div>
           </div>
         </div>
-      )}
-              {/* Modal {isVi ? 'Xem trước' : 'Preview'} Delivery Note chuẩn A4 ngang */}
+            )}
+              {/* Modal Preview Delivery Note chuan A4 ngang */}
       {showPreview && (() => {
         const pvInvoice = previewDN ? previewDN.invoice_no : invoiceNo;
         const pvConsignee = previewDN ? (previewDN.consignee || '') : consignee;
@@ -3878,6 +3530,14 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
           </div>
         </div>
       )}
+      <SyncModal
+        {...aspModal}
+        loading={syncingASP}
+        onClose={() => setAspModal((prev) => ({ ...prev, open: false }))}
+        onConfirm={executeSyncASP}
+      />
+        </div>
+      ) : null}
     </div>
   );
 }
