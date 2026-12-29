@@ -1103,7 +1103,12 @@ export default function LoadPlanPage() {
 
     const counter = new Map<string, { label: string; count: number }>();
     for (const r of baseFiltered) {
-      const tok = rawFilterToken(r[targetKey], colDef);
+      const tok = String(targetKey) === 'sync_ls'
+        ? (() => {
+            const fpoKey = String(r.factory_po_number || (r as any).factory_po || (r as any).fpo || r.po_number || '').trim().toUpperCase();
+            return fpoKey && syncedLsPos.has(fpoKey) ? 'Yes' : 'No';
+          })()
+        : (String(targetKey) === 'sync_ls' ? (() => { const fk = String(r.factory_po_number || (r as any).factory_po || (r as any).fpo || r.po_number || '').trim().toUpperCase(); return fk && syncedLsPos.has(fk) ? 'Yes' : 'No'; })() : rawFilterToken(r[targetKey], colDef));
       const label = tok === BLANKS_TOKEN ? '(Trống / Blank)' : tok;
       const cur = counter.get(tok);
       if (cur) cur.count += 1;
