@@ -1726,6 +1726,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     }
 
     const wb = new ExcelJS.Workbook();
+    wb.views = [{ x: 0, y: 0, width: 10000, height: 20000, firstSheet: 0, activeTab: 1, visibility: 'visible' }];
     const ws = wb.addWorksheet('Summary', {
       views: [{ state: 'frozen', xSplit: 11, ySplit: 6 }],
       pageSetup: {
@@ -1781,6 +1782,14 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     });
 
     ws.mergeCells('AG4:AG6');
+    ws.mergeCells('AH4:AH6');
+    const stHdr = ws.getCell('AH4');
+    stHdr.value = 'Status';
+    stHdr.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+    stHdr.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    for (let r = 4; r <= 6; r++) {
+      ws.getCell(`AH${r}`).border = { top: blackSolid, bottom: blackSolid, left: blackSolid, right: blackSolid };
+    }
     ws.getCell('AG4').value = 'Total QTY';
 
     SIZE_COLUMNS.forEach((sc, idx) => {
@@ -1866,6 +1875,26 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
       ws.getCell(`K${rOrder}`).value = 'Orders';
       ws.getCell(`K${rDeliv}`).value = 'Delivery';
       ws.getCell(`K${rBal}`).value = 'Balance';
+      const _ordQty = Number((row as any).ss_qty ?? 0) || 0;
+      const _shpQty = Number((row as any).shipped_qty ?? 0) || 0;
+      const _poStatus =
+        _shpQty >= _ordQty && _ordQty > 0
+          ? 'Completed'
+          : _shpQty > 0
+          ? 'Partial'
+          : 'Not yet';
+      const _stCell = ws.getCell(`AH${rOrder}`);
+      _stCell.value = _poStatus;
+      if (_poStatus === 'Partial') {
+        _stCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFED7AA' } };
+        _stCell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFC2410C' } };
+      } else {
+        _stCell.font = { name: 'Arial', size: 10, bold: false, color: { argb: 'FF000000' } };
+      }
+      _stCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      ws.getCell(`AH${rOrder}`).border = { top: blackSolid, bottom: innerDot, left: blackSolid, right: blackSolid };
+      ws.getCell(`AH${rDeliv}`).border = { top: innerDot, bottom: innerDot, left: blackSolid, right: blackSolid };
+      ws.getCell(`AH${rBal}`).border = { top: innerDot, bottom: blackSolid, left: blackSolid, right: blackSolid };
 
       SIZE_COLUMNS.forEach((sc, idx) => {
         const colNum = 12 + idx;
@@ -1976,6 +2005,212 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     ws.getColumn(11).width = 11;
     for (let col = 12; col <= 32; col++) ws.getColumn(col).width = 6.8;
     ws.getColumn(33).width = 11;
+    ws.getColumn(34).width = 13;
+
+    // === SHEET 2: Delivery_History (Theo dung template anh da chinh sua) ===
+    const wsHist = wb.addWorksheet('Delivery_History', {
+      views: [{ state: 'frozen', xSplit: 0, ySplit: 4, activeCell: 'A1' }],
+      pageSetup: {
+        paperSize: 9,
+        orientation: 'landscape',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+        margins: { left: 0.25, right: 0.25, top: 0.3, bottom: 0.3, header: 0.15, footer: 0.15 },
+      },
+    });
+
+    wsHist.mergeCells('A1:N1');
+    const histTitle = wsHist.getCell('A1');
+    histTitle.value = 'DELIVERY HISTORY (DETAILED BY BATCH / DN)';
+    histTitle.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF000000' } };
+    histTitle.alignment = { horizontal: 'left', vertical: 'middle' };
+    wsHist.getRow(1).height = 24;
+
+    wsHist.mergeCells('A2:N2');
+    const histSub = wsHist.getCell('A2');
+    histSub.value = `Updated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-')}`;
+    histSub.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
+    histSub.alignment = { horizontal: 'left', vertical: 'middle' };
+    wsHist.getRow(2).height = 18;
+
+    const histHeaders = [
+      'PO Category',
+      'Invoice No.',
+      'Factory PO',
+      'Customer PO',
+      'Buyer Item',
+      'Color',
+      'MODEL',
+      'Gender',
+      'Batch #',
+      'DN No.',
+      'Actual Ship Date',
+      'Shipped Qty (prs)',
+      'CTNS',
+      'PO Status',
+    ];
+
+    const hRow = wsHist.getRow(4);
+    hRow.height = 33.5;
+    histHeaders.forEach((h, i) => {
+      const cell = hRow.getCell(i + 1);
+      cell.value = h;
+      cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.border = { top: blackSolid, bottom: blackSolid, left: blackSolid, right: blackSolid };
+    });
+
+    // Gom tat ca dong giao hang de sap xep theo Actual Ship Date -> DN No. -> Factory PO
+    const allHistEntries: Array<{
+      poCategory: string;
+      invoiceNo: string;
+      fpo: string;
+      customerPo: string;
+      buyerItem: string;
+      color: string;
+      model: string;
+      gender: string;
+      batchNo: number;
+      dnNo: string;
+      actualShipDate: string;
+      shippedQty: number;
+      ctns: number | string;
+      poStatus: string;
+    }> = [];
+
+    for (const row of rowsToExport as any[]) {
+      const historyList: any[] = Array.isArray(row.history) ? row.history : [];
+      if (historyList.length === 0) continue;
+
+      const fpoKey = String(row.fpo || '').trim().toUpperCase();
+      const ssMeta = metaByFpo.get(fpoKey) || {};
+      const orderQty = Number(row.ss_qty ?? 0) || 0;
+      const shippedTotal = Number(row.shipped_qty ?? 0) || 0;
+      const poStatus =
+        shippedTotal >= orderQty && orderQty > 0
+          ? 'Completed'
+          : shippedTotal > 0
+          ? 'Partial'
+          : 'Not yet';
+
+      const sortedPerPo = [...historyList].sort((a, b) =>
+        String(a?.delivery_date || '').localeCompare(String(b?.delivery_date || ''))
+      );
+
+      sortedPerPo.forEach((h, bIdx) => {
+        allHistEntries.push({
+          poCategory: pickField(ssMeta, ['PO Category', 'po_category', 'category']) || 'Bulk',
+          invoiceNo: String(h?.invoice_no || h?.invoice_number || ''),
+          fpo: String(row.fpo || ''),
+          customerPo: String(row.po_number || getSSPo(ssMeta) || ''),
+          buyerItem: String(row.buyer_item_number || getSSBuyerItem(ssMeta) || ''),
+          color: String(getSSColor(ssMeta) || ''),
+          model: String(getSSStyle(ssMeta) || ''),
+          gender: String(pickField(ssMeta, ['Gender', 'gender']) || ''),
+          batchNo: bIdx + 1,
+          dnNo: String(h?.dn_no || h?.dn_number || ''),
+          actualShipDate: String(h?.delivery_date || '').slice(0, 10),
+          shippedQty: Number(h?.qty ?? h?.shipped_qty ?? 0) || 0,
+          ctns: Number(h?.ctns ?? h?.cartons ?? 0) || '',
+          poStatus,
+        });
+      });
+    }
+
+    allHistEntries.sort((a, b) => {
+      const cmpDate = a.actualShipDate.localeCompare(b.actualShipDate);
+      if (cmpDate !== 0) return cmpDate;
+      const cmpDn = a.dnNo.localeCompare(b.dnNo);
+      if (cmpDn !== 0) return cmpDn;
+      return a.fpo.localeCompare(b.fpo);
+    });
+
+    let histCurRow = 5;
+    for (const item of allHistEntries) {
+      const r = wsHist.getRow(histCurRow);
+      r.height = 20;
+
+      const vals = [
+        item.poCategory,
+        item.invoiceNo,
+        item.fpo,
+        item.customerPo,
+        item.buyerItem,
+        item.color,
+        item.model,
+        item.gender,
+        item.batchNo,
+        item.dnNo,
+        item.actualShipDate,
+        item.shippedQty,
+        item.ctns,
+        item.poStatus,
+      ];
+
+      vals.forEach((v, i) => {
+        const cell = r.getCell(i + 1);
+        cell.value = v;
+        cell.font = { name: 'Arial', size: 10 };
+        cell.border = { top: innerDot, bottom: innerDot, left: blackSolid, right: blackSolid };
+        if (i === 8 || i === 11 || i === 12) {
+          cell.alignment = { horizontal: 'right', vertical: 'middle' };
+          if (i === 11 || (i === 12 && typeof v === 'number')) cell.numFmt = '#,##0';
+        } else if (i === 10 || i === 13) {
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+          if (i === 13 && v === 'Partial') {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFED7AA' } };
+            cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFC2410C' } };
+          }
+        } else {
+          cell.alignment = { horizontal: 'left', vertical: 'middle' };
+        }
+      });
+
+      histCurRow++;
+    }
+
+    if (histCurRow > 5) {
+      wsHist.autoFilter = {
+        from: { row: 4, column: 1 },
+        to: { row: histCurRow - 1, column: 14 },
+      };
+
+      const totalRowIdx = histCurRow;
+      const lastDataRow = histCurRow - 1;
+      const totRow = wsHist.getRow(totalRowIdx);
+      totRow.height = 24;
+
+      wsHist.mergeCells(`A${totalRowIdx}:K${totalRowIdx}`);
+      const labelCell = totRow.getCell(1);
+      labelCell.value = 'TOTAL';
+      labelCell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+      labelCell.alignment = { horizontal: 'right', vertical: 'middle' };
+
+      const qtyTotalCell = totRow.getCell(12);
+      qtyTotalCell.value = { formula: `SUM(L5:L${lastDataRow})` };
+      qtyTotalCell.numFmt = '#,##0';
+      qtyTotalCell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+      qtyTotalCell.alignment = { horizontal: 'right', vertical: 'middle' };
+
+      const ctnsTotalCell = totRow.getCell(13);
+      ctnsTotalCell.value = { formula: `SUM(M5:M${lastDataRow})` };
+      ctnsTotalCell.numFmt = '#,##0';
+      ctnsTotalCell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+      ctnsTotalCell.alignment = { horizontal: 'right', vertical: 'middle' };
+
+      for (let col = 1; col <= 14; col++) {
+        const cell = totRow.getCell(col);
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        cell.border = { top: blackSolid, bottom: blackSolid, left: blackSolid, right: blackSolid };
+      }
+    }
+
+    const histWidths = [10.7, 15.0, 18.1, 21.3, 16.5, 16.6, 22.5, 10.9, 8.7, 16.0, 13.0, 11.0, 8.7, 12.0];
+    histWidths.forEach((w, i) => {
+      wsHist.getColumn(i + 1).width = w;
+    });
 
     const buffer = await wb.xlsx.writeBuffer();
     const blob = new Blob([buffer], {
