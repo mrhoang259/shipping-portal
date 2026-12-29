@@ -241,15 +241,49 @@ export default function LoadPlanPage() {
 
     const base = new Date();
     base.setHours(0, 0, 0, 0);
-    const days = [-2, -1, 0, 1, 2, 3, 4, 5].map((offset) => {
-      const d = new Date(base);
-      d.setDate(base.getDate() + offset);
+    const parseExitDateKey = (val: unknown): string => {
+      const s = String(val ?? '').trim();
+      if (!s) return '';
+      // Lay phan ngay YYYY-MM-DD (bo qua phan gio)
+      const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (iso) return `${iso[1]}-${pad(Number(iso[2]))}-${pad(Number(iso[3]))}`;
+      const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+      if (dmy) return `${dmy[3]}-${pad(Number(dmy[2]))}-${pad(Number(dmy[1]))}`;
+      const dt = new Date(s);
+      if (!Number.isNaN(dt.getTime())) return toKey(dt);
+      return '';
+    };
+
+    const todayKey = toKey(base);
+    const yestD = new Date(base); yestD.setDate(base.getDate() - 1);
+    const tmrwD = new Date(base); tmrwD.setDate(base.getDate() + 1);
+    const yestKey = toKey(yestD);
+    const tmrwKey = toKey(tmrwD);
+
+    const dateSet = new Set<string>();
+    (rows || []).forEach((r: any) => {
+      const k = parseExitDateKey(r?.exit_factory_datetime);
+      if (k) dateSet.add(k);
+    });
+
+    const sortedDates = Array.from(dateSet).sort();
+    const pastDates = sortedDates.filter((k) => k < todayKey).slice(-2); // 2 ngay gan nhat truoc hom nay
+    const futureDates = sortedDates.filter((k) => k > todayKey).slice(0, 5); // 5 ngay gan nhat trong tuong lai
+    const finalKeys = [...pastDates, todayKey, ...futureDates];
+
+    const days = finalKeys.map((key) => {
+      const [yy, mm, dd] = key.split('-').map(Number);
+      const d = new Date(yy, mm - 1, dd);
+      const label = fmtLabel(d);
+      const isYest = key === yestKey;
+      const isToday = key === todayKey;
+      const isTmrw = key === tmrwKey;
       return {
-        id: `D${offset}`,
-        key: toKey(d),
-        label: fmtLabel(d),
-        titleVi: offset === -2 ? 'Hôm kia' : offset === -1 ? 'Hôm qua' : offset === 0 ? 'Hôm nay' : offset === 1 ? 'Ngày mai' : fmtLabel(d),
-        titleEn: offset === -2 ? fmtLabel(d) : offset === -1 ? 'Yesterday' : offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : fmtLabel(d),
+        id: `D_${key}`,
+        key,
+        label,
+        titleVi: isYest ? 'Hôm qua' : isToday ? 'Hôm nay' : isTmrw ? 'Ngày mai' : label,
+        titleEn: isYest ? 'Yesterday' : isToday ? 'Today' : isTmrw ? 'Tomorrow' : label,
       };
     });
 
