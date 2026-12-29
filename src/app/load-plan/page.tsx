@@ -451,6 +451,7 @@ export default function LoadPlanPage() {
   const filterPopoverRef = useRef<HTMLDivElement>(null);
 
   const cloudLoadedRef = useRef(false);
+  const skipNextSaveRef = useRef(true);
   const lastSyncedUpdatedAtRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -465,6 +466,7 @@ export default function LoadPlanPage() {
         if (!error && data && active) {
           if ((data as any).updated_at) lastSyncedUpdatedAtRef.current = (data as any).updated_at;
           if (Array.isArray(data.rows) && data.rows.length > 0) {
+            skipNextSaveRef.current = true;
             setRows(data.rows.map(recalcRow));
           }
           if (Array.isArray(data.baseline_headers) && data.baseline_headers.length > 0) {
@@ -484,6 +486,13 @@ export default function LoadPlanPage() {
 
   useEffect(() => {
     if (!hydrated || !cloudLoadedRef.current || rows.length === 0) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    if (!lastSyncedUpdatedAtRef.current) {
+      return;
+    }
     const timer = setTimeout(async () => {
       try {
         const { data: latestMeta } = await supabase
@@ -497,7 +506,9 @@ export default function LoadPlanPage() {
           latestMeta?.updated_at &&
           new Date(latestMeta.updated_at).getTime() > new Date(lastSyncedUpdatedAtRef.current).getTime()
         ) {
-          setStatusMsg('Cảnh báo: Dữ liệu trên máy chủ vừa được cập nhật ở tab/thiết bị khác. Vui lòng F5 tải lại trước khi lưu tiếp để tránh ghi đè!');
+          const msg = 'Cảnh báo: Dữ liệu Load Plan trên máy chủ vừa được cập nhật ở tab/máy khác. Hệ thống đã chặn lưu để tránh ghi đè mất dữ liệu! Vui lòng nhấn F5 tải lại trang trước khi sửa tiếp.';
+          setStatusMsg(msg);
+          if (typeof window !== 'undefined') window.alert(msg);
           return;
         }
 
