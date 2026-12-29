@@ -1670,23 +1670,42 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const base = new Date();
     base.setHours(0, 0, 0, 0);
-    const items: { key: string; label: string }[] = [];
-    for (let offset = -2; offset <= 5; offset++) {
-      const d = new Date(base);
-      d.setDate(base.getDate() + offset);
+    const toIso = (d: Date) => {
       const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      const key = `${y}-${m}-${day}`;
-      const short = `${day}-${months[d.getMonth()]}`;
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${y}-${mm}-${dd}`;
+    };
+    const todayIso = toIso(base);
+    const yestDate = new Date(base); yestDate.setDate(base.getDate() - 1);
+    const tmrwDate = new Date(base); tmrwDate.setDate(base.getDate() + 1);
+    const yestIso = toIso(yestDate);
+    const tmrwIso = toIso(tmrwDate);
+
+    // Gom tat ca cac ngay co phat sinh trong history cua DN
+    const dateSet = new Set<string>();
+    (aspTrackingRows || []).forEach((r: any) => {
+      (r.history || []).forEach((h: any) => {
+        const d = String(h.delivery_date || '').slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d)) dateSet.add(d);
+      });
+    });
+
+    const allDates = Array.from(dateSet).sort();
+    const pastDates = allDates.filter((d) => d < todayIso).slice(-5); // 5 ngay gan nhat truoc hom nay
+    const futureDates = allDates.filter((d) => d > todayIso).slice(0, 2); // 2 ngay gan nhat sau hom nay
+    const finalDates = [...pastDates, todayIso, ...futureDates];
+
+    return finalDates.map((key) => {
+      const [, mm, dd] = key.split('-');
+      const short = `${dd}-${months[Number(mm) - 1]}`;
       let label = short;
-      if (offset === -1) label = `Yesterday ${short}`;
-      else if (offset === 0) label = `Today ${short}`;
-      else if (offset === 1) label = `Tomorrow ${short}`;
-      items.push({ key, label });
-    }
-    return items;
-  }, []);
+      if (key === yestIso) label = `Yesterday ${short}`;
+      else if (key === todayIso) label = `Today ${short}`;
+      else if (key === tmrwIso) label = `Tomorrow ${short}`;
+      return { key, label };
+    });
+  }, [aspTrackingRows]);
 
   const filteredAspRows = useMemo(() => {
     const rawQ = aspSearch.trim().toLowerCase();
