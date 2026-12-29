@@ -664,7 +664,8 @@ export async function parsePackingListWithSizes(file: File): Promise<PackingList
   }
 }
 
-export function exportShippingSummary(records: ShippingRecord[], format: 'xlsx' | 'csv' = 'xlsx') {
+export function exportShippingSummary(records: ShippingRecord[], format: 'xlsx' | 'csv' = 'xlsx',
+  historyRows?: Array<Record<string, any>>) {
   const headers = [
     'SWED month', 'Invoice number', 'Invoice date', 'Customer PO Number', 'Factory PO Number',
     'Buyer Item Number', 'Color Description', 'Destination Country', 'Warehouse Code', 'Shipment method',
@@ -722,6 +723,78 @@ export function exportShippingSummary(records: ShippingRecord[], format: 'xlsx' 
   if (format === 'csv') {
     XLSX.writeFile(wb, `Shipping_Summary_${today}.csv`, { bookType: 'csv' });
   } else {
+    // === SHEET 2: Delivery_History (giong chuan Shipment Tracking) ===
+    const histHeaders = [
+      'PO Category',
+      'Invoice No.',
+      'Factory PO',
+      'Customer PO',
+      'Buyer Item',
+      'Color',
+      'MODEL',
+      'Gender',
+      'Batch #',
+      'DN No.',
+      'Actual Ship Date',
+      'Shipped Qty (prs)',
+      'CTNS',
+      'PO Status',
+    ];
+
+    const histDataRows: any[][] = (Array.isArray(historyRows) ? historyRows : []).map((h, idx) => [
+      h.poCategory ?? h.po_category ?? 'Bulk',
+      h.invoiceNo ?? h.invoice_no ?? '',
+      h.fpo ?? h.factory_po ?? '',
+      h.customerPo ?? h.po_number ?? '',
+      h.buyerItem ?? h.buyer_item_number ?? '',
+      h.color ?? '',
+      h.model ?? h.style ?? '',
+      h.gender ?? '',
+      h.batchNo ?? h.batch_no ?? idx + 1,
+      h.dnNo ?? h.dn_no ?? '',
+      String(h.actualShipDate ?? h.delivery_date ?? '').slice(0, 10),
+      Number(h.shippedQty ?? h.qty ?? 0) || 0,
+      h.ctns !== undefined && h.ctns !== null && h.ctns !== '' ? Number(h.ctns) || '' : '',
+      h.poStatus ?? h.status ?? '',
+    ]);
+
+    const histAoa: any[][] = [
+      ['DELIVERY HISTORY (DETAILED BY BATCH / DN)'],
+      [`Updated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-')}`],
+      [],
+      histHeaders,
+      ...histDataRows,
+    ];
+
+    if (histDataRows.length > 0) {
+      const lastDataRow = 4 + histDataRows.length;
+      histAoa.push([
+        'TOTAL',
+        '', '', '', '', '', '', '', '', '', '',
+        { t: 'n', f: `SUM(L5:L${lastDataRow})` },
+        { t: 'n', f: `SUM(M5:M${lastDataRow})` },
+        '',
+      ]);
+    }
+
+    const wsHist = XLSX.utils.aoa_to_sheet(histAoa);
+    wsHist['!merges'] = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: 13 } },
+      { s: { r: 1, c: 0 }, e: { r: 1, c: 13 } },
+    ];
+    if (histDataRows.length > 0) {
+      const totalRow0 = 4 + histDataRows.length;
+      wsHist['!merges'].push({ s: { r: totalRow0, c: 0 }, e: { r: totalRow0, c: 10 } });
+      wsHist['!autofilter'] = { ref: `A4:N${totalRow0}` };
+    }
+    wsHist['!cols'] = [
+      { wch: 12 }, { wch: 15 }, { wch: 18 }, { wch: 21 },
+      { wch: 16 }, { wch: 16 }, { wch: 22 }, { wch: 11 },
+      { wch: 9 },  { wch: 16 }, { wch: 13 }, { wch: 14 },
+      { wch: 9 },  { wch: 12 },
+    ];
+
+    XLSX.utils.book_append_sheet(wb, wsHist, 'Delivery_History');
     XLSX.writeFile(wb, `Shipping_Summary_${today}.xlsx`);
   }
 }
