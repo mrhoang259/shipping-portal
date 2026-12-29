@@ -29,6 +29,7 @@ import {
   exportWeeklyLoadingPlan,
 } from '@/lib/loadPlanExcel';
 import { syncInvoicesToShippingSummary } from '@/lib/shippingSummarySync';
+import SyncModal, { type SyncModalProps } from '@/components/SyncModal';
 
 interface ColumnDef {
   key: keyof LoadPlanRow;
@@ -43,6 +44,7 @@ interface ColumnDef {
 
 const SHIPMENT_STATUS_OPTIONS = ['SHIPPED', 'GOT BC', 'WAIT BC', 'WAIT APPROVAL', 'CHECKING'];
 const COLUMNS: ColumnDef[] = [
+  { key: 'sync_ls' as keyof LoadPlanRow, label: 'SYNC', group: 'invoice', align: 'center', editable: false },
   { key: 'swed_month', label: 'SWED month', group: 'invoice', align: 'center', editable: false },
   { key: 'invoice_no', label: 'Invoice number', group: 'invoice', align: 'center', editable: true },
   { key: 'invoice_date', label: 'Invoice date', group: 'invoice', align: 'center', editable: true, type: 'date' },
@@ -344,7 +346,52 @@ export default function LoadPlanPage() {
   }, [rows]);
   const [viewMode, setViewMode] = useState<'active' | 'archived'>('active');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const SYNCED_LS_KEY = 'wsv_load_plan_synced_pos_v1';
+  const [syncedLsPos, setSyncedLsPos] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(SYNCED_LS_KEY);
+      if (raw) setSyncedLsPos(new Set(JSON.parse(raw) as string[]));
+    } catch {}
+  }, []);
+  const persistSyncedLsPos = (next: Set<string>) => {
+    setSyncedLsPos(next);
+    try {
+      localStorage.setItem(SYNCED_LS_KEY, JSON.stringify(Array.from(next)));
+    } catch {}
+  };
   const [syncingLS, setSyncingLS] = useState(false);
+  const [lsModal, setLsModal] = useState<Omit<SyncModalProps, 'onClose' | 'onConfirm'>>({
+    open: false,
+    mode: 'confirm_ls',
+    title: '',
+  });
+  const [lsAutoCloseSec, setLsAutoCloseSec] = useState<number | null>(null);
+  const [pendingLsPayload, setPendingLsPayload] = useState<{
+    pos: string[];
+    invoiceNos: string[];
+    shipDate: string;
+    bookingNo: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!lsModal.open || lsModal.mode !== 'result' || !lsModal.ok) {
+      setLsAutoCloseSec(null);
+      return;
+    }
+    setLsAutoCloseSec(10);
+    const interval = setInterval(() => {
+      setLsAutoCloseSec((prev) => {
+        if (prev === null || prev <= 1) {
+          clearInterval(interval);
+          setLsModal((m) => ({ ...m, open: false }));
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [lsModal.open, lsModal.mode, lsModal.ok]);
 
   const handleSyncLS = async () => {
     if (selectedIds.length === 0 || syncingLS) return;
@@ -379,28 +426,56 @@ export default function LoadPlanPage() {
       return;
     }
 
-    const ok = window.confirm(
-      `SyncLS (Dry Run - dừng trước nút Record)\n\n` +
-      `Invoice: ${invoiceNos.join(', ')}\n` +
-      `Factory PO (${pos.length}): ${pos.join(', ')}\n` +
-      `Ship date (Exit Factory): ${shipDate}\n` +
-      `Booking no. (PTS#): ${bookingNo || '(trống)'}\n\n` +
-      `Tiếp tục?`
-    );
-    if (!ok) return;
+    setPendingLsPayload({ pos, invoiceNos, shipDate, bookingNo });
+    setLsModal({
+      open: true,
+      mode: 'confirm_ls',
+      title: 'Xác nhận SyncLS (Auto Record)',
+      pos,
+      defaultDate: shipDate,
+    });
+    return;
+  };
+
+  const executeSyncLS = async ({ date, note }: { date: string; note: string }) => {
+    if (!pendingLsPayload) return;
+    const { pos } = pendingLsPayload;
+    const shipDate = date;
+    const bookingNo = (note || pendingLsPayload.bookingNo || '').trim();
+    setLsModal((prev) => ({ ...prev, loading: true }));
 
     setSyncingLS(true);
     try {
       const res = await fetch('/api/sync-lightspray', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pos, shipDate, bookingNo, commit: false }),
+        body: JSON.stringify({ pos, shipDate, bookingNo, commit: true }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        alert(`SyncLS lỗi:\n${data.error || 'Không rõ lỗi'}`);
+        setLsModal({
+          open: true,
+          mode: 'result',
+          ok: false,
+          title: 'SyncLS thất bại',
+          output: String(data?.output || ''),
+        });
       } else {
-        alert(`SyncLS hoàn tất (Dry Run)!\n\n${data.output || ''}`);
+        if (String(data.output || '').includes('DA BAM RECORD!')) {
+          const nextSynced = new Set(syncedLsPos);
+          pos.forEach((pItem: string) => {
+            const k = String(pItem || '').trim().toUpperCase();
+            if (k) nextSynced.add(k);
+          });
+          persistSyncedLsPos(nextSynced);
+        }
+        setLsModal({
+          open: true,
+          mode: 'result',
+          ok: true,
+          title: 'SyncLS thành công!',
+          output: String(data.output || ''),
+        });
       }
     } catch (err) {
       alert(`Lỗi gọi API SyncLS: ${err instanceof Error ? err.message : String(err)}`);
@@ -1775,6 +1850,31 @@ const table = tableRef.current;
   displayRowsRef.current = displayRows;
 
   const renderCellContent = (r: LoadPlanRow, col: ColumnDef, rowIdx: number) => {
+    if (String(col.key) === 'sync_ls') {
+      const fpoKey = String((r as any).factory_po || (r as any).fpo || r.po_number || '').trim().toUpperCase();
+      const isSynced = Boolean(fpoKey && syncedLsPos.has(fpoKey));
+      return (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (!fpoKey) return;
+            const next = new Set(syncedLsPos);
+            if (isSynced) next.delete(fpoKey);
+            else next.add(fpoKey);
+            persistSyncedLsPos(next);
+          }}
+          title={isSynced ? 'Đã Sync LightSpray (bấm để đổi)' : 'Chưa Sync (bấm để đổi)'}
+          className={
+            isSynced
+              ? 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200 hover:bg-emerald-200'
+              : 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500 border border-slate-200 hover:bg-slate-200'
+          }
+        >
+          {isSynced ? 'Yes' : 'No'}
+        </button>
+      );
+    }
     const isEditing = editingCell?.rowIdx === rowIdx && editingCell?.key === col.key;
     if (isEditing) {
       if (col.key === 'shipment_status') {
@@ -3350,8 +3450,15 @@ const table = tableRef.current;
               </button>
             </div>
           </div>
-        </div>
+                      </div>
       )}
+      <SyncModal
+        {...lsModal}
+        loading={syncingLS}
+        autoCloseSec={lsAutoCloseSec}
+        onClose={() => setLsModal((prev) => ({ ...prev, open: false }))}
+        onConfirm={executeSyncLS}
+      />
     </main>
   );
 }

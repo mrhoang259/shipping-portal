@@ -129,6 +129,13 @@ try {
     }
     await recordBtn.click();
     log('   -> DA BAM RECORD!');
+    try {
+      await dialog.waitFor({ state: 'hidden', timeout: 15000 });
+      log('   -> Popup da dong, LightSpray da luu thanh cong!');
+    } catch {
+      await page.waitForTimeout(3000);
+      log('   -> Da cho 3s sau khi bam Record.');
+    }
   } else {
     log('   -> [DRY RUN] Dung truoc nut Record de anh kiem tra. Dong trinh duyet sau 2 phut.');
     await page.waitForTimeout(120000);
