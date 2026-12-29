@@ -1851,7 +1851,7 @@ const table = tableRef.current;
 
   const renderCellContent = (r: LoadPlanRow, col: ColumnDef, rowIdx: number) => {
     if (String(col.key) === 'sync_ls') {
-      const fpoKey = String((r as any).factory_po || (r as any).fpo || r.po_number || '').trim().toUpperCase();
+      const fpoKey = String(r.factory_po_number || (r as any).factory_po || (r as any).fpo || r.po_number || '').trim().toUpperCase();
       const isSynced = Boolean(fpoKey && syncedLsPos.has(fpoKey));
       return (
         <button
