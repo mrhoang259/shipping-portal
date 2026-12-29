@@ -1654,6 +1654,40 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
       });
   }, [ssRows, savedDNs, trackingGroup, customCustomers]);
 
+  const [aspDateFilter, setAspDateFilter] = useState<string>('ALL');
+
+  const getLastDnIso = (r: any): string => {
+    if (!r.history || r.history.length === 0) return '';
+    const last = r.history
+      .map((h: any) => String(h.delivery_date || '').slice(0, 10))
+      .filter(Boolean)
+      .sort()
+      .slice(-1)[0];
+    return last || '';
+  };
+
+  const aspQuickDates = useMemo(() => {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const base = new Date();
+    base.setHours(0, 0, 0, 0);
+    const items: { key: string; label: string }[] = [];
+    for (let offset = -2; offset <= 5; offset++) {
+      const d = new Date(base);
+      d.setDate(base.getDate() + offset);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const key = `${y}-${m}-${day}`;
+      const short = `${day}-${months[d.getMonth()]}`;
+      let label = short;
+      if (offset === -1) label = `Yesterday ${short}`;
+      else if (offset === 0) label = `Today ${short}`;
+      else if (offset === 1) label = `Tomorrow ${short}`;
+      items.push({ key, label });
+    }
+    return items;
+  }, []);
+
   const filteredAspRows = useMemo(() => {
     const rawQ = aspSearch.trim().toLowerCase();
     const tokens = rawQ
@@ -1664,6 +1698,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
       : [];
 
     return aspTrackingRows.filter((r) => {
+      if (aspDateFilter !== 'ALL' && getLastDnIso(r) !== aspDateFilter) return false;
       if (aspStatusFilter !== 'all' && r.status !== aspStatusFilter) return false;
       if (tokens.length === 0) return true;
 
@@ -1710,7 +1745,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
         return haystack.includes(tok);
       });
     });
-  }, [aspTrackingRows, aspSearch, aspStatusFilter]);
+  }, [aspTrackingRows, aspSearch, aspStatusFilter, aspDateFilter]);
 
   // Tách DN nháp & DN đã phát hành + kiểm tra phiếu nháp quá 7 ngày
   const draftDNs = useMemo(() => savedDNs.filter((d) => d.status === 'Draft'), [savedDNs]);
@@ -2942,6 +2977,39 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
               <Download className="w-3.5 h-3.5" />
               {isVi ? 'Xuất file' : 'Export Excel'}
             </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+            <span className="font-medium text-slate-600 mr-1">Quick Filter Last DN Date:</span>
+            <button
+              type="button"
+              onClick={() => setAspDateFilter('ALL')}
+              className={`px-2.5 h-7 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                aspDateFilter === 'ALL'
+                  ? 'bg-slate-900 border-slate-900 text-white'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              All ({aspTrackingRows.length})
+            </button>
+            {aspQuickDates.map((d) => {
+              const cnt = aspTrackingRows.filter((r: any) => getLastDnIso(r) === d.key).length;
+              const active = aspDateFilter === d.key;
+              return (
+                <button
+                  key={d.key}
+                  type="button"
+                  onClick={() => setAspDateFilter(d.key)}
+                  className={`px-2.5 h-7 rounded-full border text-xs font-medium cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-slate-900 border-slate-900 text-white'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {d.label} ({cnt})
+                </button>
+              );
+            })}
           </div>
 
           {/* Bảng theo dõi ASP */}
