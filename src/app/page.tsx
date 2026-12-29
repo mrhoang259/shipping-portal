@@ -1930,7 +1930,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
             )}
             {hasPermission('orders_summary', 'export_excel') && (
                 <button
-                  onClick={() => {
+                  onClick={async () => {
                     if (checkedPOs.size === 0) {
                       setStatusMsg({ type: 'err', text: 'Chưa có dòng nào được chọn để xuất file.' });
                       return;
@@ -1940,7 +1940,167 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                       setStatusMsg({ type: 'err', text: 'Chưa có dòng nào được chọn để xuất file.' });
                       return;
                     }
-                    exportShippingSummary(selectedRows, 'xlsx');
+                    // === LUONG XUAT DELIVERY HISTORY CHUAN (ON tu Orders Summary, ASP tu DN, loc <= today) ===
+                    const allSsRows: any[] = Array.isArray(records) && records.length > 0 ? records : selectedRows;
+                    const poMetaMap = new Map<string, any>();
+                    for (const r of allSsRows) {
+                      const k = String(r.factory_po_number ?? r.fpo ?? '').trim().toUpperCase();
+                      if (k && !poMetaMap.has(k)) poMetaMap.set(k, r);
+                    }
+
+                    const todayStr = new Date().toISOString().slice(0, 10);
+
+                    const pickNum = (obj: any, keys: string[]): number => {
+                      if (!obj) return 0;
+                      for (const k of keys) {
+                        const v = obj[k];
+                        if (v !== undefined && v !== null && v !== '') {
+                          const n = Number(String(v).replace(/,/g, ''));
+                          if (!Number.isNaN(n) && n !== 0) return n;
+                        }
+                      }
+                      return 0;
+                    };
+
+                    const pickStr = (obj: any, keys: string[]): string => {
+                      if (!obj) return '';
+                      for (const k of keys) {
+                        const v = obj[k];
+                        if (v !== undefined && v !== null && String(v).trim() !== '') {
+                          return String(v).trim();
+                        }
+                      }
+                      return '';
+                    };
+
+                    const qtyKeys = [
+                      'total_qty', 'total_prs', 'total_pairs', 'qty_prs', 'quantity_prs',
+                      'quantity', 'qty', 'shipped_qty', 'shipped_prs', 'shipped_pairs',
+                      'delivered_qty', 'pairs', 'prs', 'order_qty', 'ss_qty', 'po_qty',
+                    ];
+                    const colorKeys = ['color_description', 'Color Description', 'color', 'color_way', 'colorway', 'colour', 'col'];
+                    const modelKeys = [
+                      'style_description', 'Style Description', 'model', 'model_name', 'style', 'style_name', 'style_code',
+                      'article_name', 'article', 'product_name', 'item_name', 'description',
+                    ];
+
+                    const isAspOrder = (meta: any, dnInfo?: any): boolean => {
+                      const buyer = pickStr(meta, ['buyer_name', 'buyer', 'customer']).toUpperCase();
+                      const inv = pickStr(dnInfo, ['invoice_no', 'invoice_number']).toUpperCase() || pickStr(meta, ['invoice_number', 'invoice_no']).toUpperCase();
+                      return buyer.includes('ASP') || inv.startsWith('ASP');
+                    };
+
+                    const [{ data: dnRows }, { data: dnItems }] = await Promise.all([
+                      supabase.from('delivery_notes').select('*'),
+                      supabase.from('delivery_note_items').select('*'),
+                    ]);
+
+                    // Log 1 ban ghi mau ra Console (F12) de doi chieu nhanh ten cot that neu can
+                    if (allSsRows.length > 0) console.log('[Export] SS sample keys:', Object.keys(allSsRows[0]), allSsRows[0]);
+                    if ((dnItems || []).length > 0) console.log('[Export] DN item sample keys:', Object.keys((dnItems as any[])[0]), (dnItems as any[])[0]);
+
+                    const activeDnMap = new Map<string, any>();
+                    for (const dn of (dnRows || []) as any[]) {
+                      if (dn.status === 'Draft' || dn.status === 'Cancelled') continue;
+                      activeDnMap.set(String(dn.id), dn);
+                    }
+
+                    const dnGroupedByFpo = new Map<string, any[]>();
+                    for (const item of (dnItems || []) as any[]) {
+                      const dnId = String(item.dn_id ?? item.delivery_note_id ?? '');
+                      const dnInfo = activeDnMap.get(dnId);
+                      if (!dnInfo) continue;
+
+                      const shipDate = String(dnInfo.delivery_date ?? '').slice(0, 10);
+                      if (shipDate && shipDate > todayStr) continue; // Loc tu dau den ngay hien tai
+
+                      const fpoKey = pickStr(item, ['fpo', 'factory_po', 'factory_po_number', 'po_number']).toUpperCase();
+                      if (!fpoKey) continue;
+
+                      const list = dnGroupedByFpo.get(fpoKey) || [];
+                      list.push({ item, dnInfo, shipDate });
+                      dnGroupedByFpo.set(fpoKey, list);
+                    }
+
+                    const historyRows: Array<Record<string, any>> = [];
+                    const seenAspFpo = new Set<string>();
+
+                    // 1) Don hang ASP: do qua trang DN, lay toan bo cac ngay giao hang <= today
+                    for (const [fpoKey, entries] of dnGroupedByFpo.entries()) {
+                      const meta = poMetaMap.get(fpoKey) || {};
+                      if (!isAspOrder(meta, entries[0]?.dnInfo)) continue;
+
+                      seenAspFpo.add(fpoKey);
+                      const orderQty = pickNum(meta, qtyKeys);
+                      const shippedTotal = entries.reduce((sum, e) => sum + pickNum(e.item, qtyKeys), 0);
+                      const metaStatus = String(meta.old_swed || '').trim().toLowerCase();
+                      const poStatus =
+                        metaStatus === 'shipped' || (orderQty > 0 && shippedTotal >= orderQty)
+                          ? 'Completed'
+                          : shippedTotal > 0
+                          ? 'Partial'
+                          : 'Not yet';
+
+                      entries.sort((a, b) => String(a.shipDate).localeCompare(String(b.shipDate)));
+
+                      entries.forEach((e, idx) => {
+                        historyRows.push({
+                          poCategory: pickStr(meta, ['po_category', 'category']) || pickStr(e.item, ['po_category', 'category']) || 'Bulk',
+                          invoiceNo: pickStr(e.dnInfo, ['invoice_no', 'invoice_number']) || pickStr(meta, ['invoice_number', 'invoice_no']),
+                          fpo: pickStr(meta, ['factory_po_number', 'fpo']) || fpoKey,
+                          customerPo: pickStr(meta, ['customer_po_number', 'po_number']) || pickStr(e.item, ['customer_po', 'po_number']),
+                          buyerItem: pickStr(meta, ['buyer_item_number', 'buyer_item']) || pickStr(e.item, ['buyer_item_number', 'buyer_item']),
+                          color: pickStr(meta, colorKeys) || pickStr(e.item, colorKeys),
+                          model: pickStr(meta, modelKeys) || pickStr(e.item, modelKeys),
+                          gender: pickStr(meta, ['gender']) || pickStr(e.item, ['gender']),
+                          batchNo: idx + 1,
+                          dnNo: pickStr(e.dnInfo, ['dn_number', 'dn_no']),
+                          actualShipDate: e.shipDate,
+                          shippedQty: pickNum(e.item, qtyKeys),
+                          ctns: e.item.ctns ?? e.item.cartons ?? e.item.total_ctns ?? '',
+                          poStatus,
+                        });
+                      });
+                    }
+
+                    // 2) Don hang ON (va cac PO Shipped khac tren Orders Summary khong phai ASP)
+                    for (const r of allSsRows) {
+                      if (String(r.old_swed || '').trim() !== 'Shipped') continue;
+                      const fpoKey = String(r.factory_po_number ?? r.fpo ?? '').trim().toUpperCase();
+                      if (!fpoKey || seenAspFpo.has(fpoKey)) continue;
+
+                      const shipDate = String(r.actual_ship_date ?? r.invoice_date ?? '').slice(0, 10);
+                      if (shipDate && shipDate > todayStr) continue; // Loc tu dau den ngay hien tai
+
+                      const dnList = dnGroupedByFpo.get(fpoKey) || [];
+                      historyRows.push({
+                        poCategory: pickStr(r, ['po_category', 'category']) || 'Bulk',
+                        invoiceNo: pickStr(r, ['invoice_number', 'invoice_no']),
+                        fpo: pickStr(r, ['factory_po_number', 'fpo']) || fpoKey,
+                        customerPo: pickStr(r, ['customer_po_number', 'po_number']),
+                        buyerItem: pickStr(r, ['buyer_item_number', 'buyer_item']),
+                        color: pickStr(r, colorKeys),
+                        model: pickStr(r, modelKeys),
+                        gender: pickStr(r, ['gender']),
+                        batchNo: 1,
+                        dnNo: dnList.length > 0 ? pickStr(dnList[0].dnInfo, ['dn_number', 'dn_no']) : '',
+                        actualShipDate: shipDate,
+                        shippedQty: pickNum(r, qtyKeys),
+                        ctns: r.ctns ?? r.cartons ?? (dnList[0]?.item?.ctns ?? ''),
+                        poStatus: 'Completed',
+                      });
+                    }
+
+                    // 3) Sort theo Actual Ship Date tang dan -> DN No. -> Factory PO
+                    historyRows.sort((a, b) => {
+                      const d = String(a.actualShipDate).localeCompare(String(b.actualShipDate));
+                      if (d !== 0) return d;
+                      const dn = String(a.dnNo).localeCompare(String(b.dnNo));
+                      if (dn !== 0) return dn;
+                      return String(a.fpo).localeCompare(String(b.fpo));
+                    });
+
+                    exportShippingSummary(selectedRows, 'xlsx', historyRows);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
                 >
