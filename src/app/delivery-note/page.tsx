@@ -564,20 +564,21 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     for (const dn of prevIssuedDNs) {
       const dnItems = Array.isArray((dn as any).items) ? (dn as any).items : [];
       for (const it of dnItems) {
-        const fKey = String(it.fpo || '').trim().toLowerCase();
+        const fKey = String(it.fpo ?? it.factory_po ?? it.factory_po_number ?? it.wsv_po ?? it.fpo_no ?? '').trim().toLowerCase();
         if (!fKey) continue;
         const prev = shippedByFpo.get(fKey) || { sizes: {}, qty: 0, ctns: 0 };
         prev.qty += Number(it.quantity_prs) || 0;
         prev.ctns += Number(it.ctns) || 0;
-        if (it.sizes && typeof it.sizes === 'object') {
-          for (const [sk, sv] of Object.entries(it.sizes)) {
+        const rawSizes = it.sizes_json ?? it.sizes;
+        const sizeObj = typeof rawSizes === 'string' ? JSON.parse(rawSizes || '{}') : rawSizes;
+        if (sizeObj && typeof sizeObj === 'object') {
+          for (const [sk, sv] of Object.entries(sizeObj)) {
             prev.sizes[sk] = (prev.sizes[sk] || 0) + (Number(sv) || 0);
           }
         }
         shippedByFpo.set(fKey, prev);
       }
     }
-
     const remainingItems: DNLineItem[] = builtItems
       .map((item) => {
         const fKey = String(item.fpo || '').trim().toLowerCase();
