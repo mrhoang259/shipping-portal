@@ -2079,6 +2079,136 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     for (let col = 12; col <= 32; col++) ws.getColumn(col).width = 6.8;
     ws.getColumn(33).width = 11;
 
+    // === SHEET 2: Delivery_History (Chi tiet tung lan giao / tung phieu DN) ===
+    const wsHist = wb.addWorksheet('Delivery_History', {
+      views: [{ state: 'frozen', xSplit: 0, ySplit: 4 }],
+      pageSetup: {
+        paperSize: 9,
+        orientation: 'landscape',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+        margins: { left: 0.25, right: 0.25, top: 0.3, bottom: 0.3, header: 0.15, footer: 0.15 },
+      },
+    });
+
+    wsHist.mergeCells('A1:N1');
+    const histTitle = wsHist.getCell('A1');
+    histTitle.value = 'DELIVERY HISTORY (DETAILED BY BATCH / DN)';
+    histTitle.font = { name: 'Arial', size: 14, bold: true, color: { argb: 'FF000000' } };
+    histTitle.alignment = { horizontal: 'left', vertical: 'middle' };
+    wsHist.getRow(1).height = 24;
+
+    wsHist.mergeCells('A2:N2');
+    const histSub = wsHist.getCell('A2');
+    histSub.value = `Updated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, '-')}`;
+    histSub.font = { name: 'Arial', size: 10, italic: true, color: { argb: 'FF475569' } };
+    histSub.alignment = { horizontal: 'left', vertical: 'middle' };
+    wsHist.getRow(2).height = 18;
+
+    const histHeaders = [
+      'PO Category',
+      'Factory PO',
+      'Customer PO',
+      'Buyer Item',
+      'Color',
+      'MODEL',
+      'Gender',
+      'Batch #',
+      'DN No.',
+      'Ship Date',
+      'Invoice No.',
+      'CTNS',
+      'Shipped Qty (prs)',
+      'PO Status',
+    ];
+
+    const hRow = wsHist.getRow(4);
+    hRow.height = 28;
+    histHeaders.forEach((h, i) => {
+      const cell = hRow.getCell(i + 1);
+      cell.value = h;
+      cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      cell.border = { top: blackSolid, bottom: blackSolid, left: blackSolid, right: blackSolid };
+    });
+
+    let histCurRow = 5;
+    for (const row of rowsToExport as any[]) {
+      const historyList: any[] = Array.isArray(row.history) ? row.history : [];
+      if (historyList.length === 0) continue;
+
+      const fpoKey = String(row.fpo || '').trim().toUpperCase();
+      const ssMeta = metaByFpo.get(fpoKey) || {};
+      const orderQty = Number(row.ss_qty ?? 0) || 0;
+      const shippedTotal = Number(row.shipped_qty ?? 0) || 0;
+      const poStatus =
+        shippedTotal >= orderQty && orderQty > 0
+          ? 'Completed'
+          : shippedTotal > 0
+          ? 'Partial'
+          : 'Not yet';
+
+      const sortedHist = [...historyList].sort((a, b) =>
+        String(a?.delivery_date || '').localeCompare(String(b?.delivery_date || ''))
+      );
+
+      sortedHist.forEach((h, bIdx) => {
+        const dStr = String(h?.delivery_date || '').slice(0, 10);
+        const r = wsHist.getRow(histCurRow);
+        r.height = 20;
+
+        const vals = [
+          pickField(ssMeta, ['PO Category', 'po_category', 'category']) || 'Bulk',
+          row.fpo,
+          row.po_number || getSSPo(ssMeta),
+          row.buyer_item_number || getSSBuyerItem(ssMeta),
+          getSSColor(ssMeta),
+          getSSStyle(ssMeta),
+          pickField(ssMeta, ['Gender', 'gender']),
+          bIdx + 1,
+          h?.dn_no || h?.dn_number || '',
+          dStr,
+          h?.invoice_no || h?.invoice_number || '',
+          Number(h?.ctns ?? h?.cartons ?? 0) || '',
+          Number(h?.qty ?? h?.shipped_qty ?? 0) || 0,
+          poStatus,
+        ];
+
+        vals.forEach((v, i) => {
+          const cell = r.getCell(i + 1);
+          cell.value = v;
+          cell.font = { name: 'Arial', size: 10 };
+          cell.border = { top: innerDot, bottom: innerDot, left: blackSolid, right: blackSolid };
+          if (i === 7 || i === 11 || i === 12) {
+            cell.alignment = { horizontal: 'right', vertical: 'middle' };
+            if (i === 12 || (i === 11 && typeof v === 'number')) cell.numFmt = '#,##0';
+          } else if (i === 9 || i === 13) {
+            cell.alignment = { horizontal: 'center', vertical: 'middle' };
+          } else {
+            cell.alignment = { horizontal: 'left', vertical: 'middle' };
+          }
+        });
+
+        histCurRow++;
+      });
+    }
+
+    // Bat AutoFilter cho bang Delivery_History
+    if (histCurRow > 5) {
+      wsHist.autoFilter = {
+        from: { row: 4, column: 1 },
+        to: { row: histCurRow - 1, column: 14 },
+      };
+    }
+
+    // Do rong cot Sheet 2
+    const histWidths = [12, 15, 16, 15, 15, 18, 9, 9, 16, 13, 15, 9, 16, 12];
+    histWidths.forEach((w, i) => {
+      wsHist.getColumn(i + 1).width = w;
+    });
+
     const buffer = await wb.xlsx.writeBuffer();
     const blob = new Blob([buffer], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
