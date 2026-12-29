@@ -44,7 +44,6 @@ interface ColumnDef {
 
 const SHIPMENT_STATUS_OPTIONS = ['SHIPPED', 'GOT BC', 'WAIT BC', 'WAIT APPROVAL', 'CHECKING'];
 const COLUMNS: ColumnDef[] = [
-  { key: 'sync_ls' as keyof LoadPlanRow, label: 'SYNC', group: 'invoice', align: 'center', editable: false },
   { key: 'swed_month', label: 'SWED month', group: 'invoice', align: 'center', editable: false },
   { key: 'invoice_no', label: 'Invoice number', group: 'invoice', align: 'center', editable: true },
   { key: 'invoice_date', label: 'Invoice date', group: 'invoice', align: 'center', editable: true, type: 'date' },
@@ -119,6 +118,7 @@ const COLUMNS: ColumnDef[] = [
   { key: 'actual_fi_date', label: 'Actual FI Date', group: 'vessel', align: 'center', editable: true, type: 'date' },
   { key: 'inspection_status', label: 'Inspection Status', group: 'vessel', align: 'center', editable: true },
   { key: 'no_of_micro_pak', label: 'No. of Micro pak (strip)', group: 'vessel', align: 'right', editable: true, type: 'number', decimals: 0 },
+  { key: 'sync_ls' as keyof LoadPlanRow, label: 'SYNC', group: 'invoice', align: 'center', editable: false },
 ];
 
 const STORAGE_KEY = 'wsv_load_plan_state_v1';
