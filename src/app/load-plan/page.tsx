@@ -559,7 +559,7 @@ export default function LoadPlanPage() {
         const newUpdatedAt = new Date().toISOString();
         const { error: saveErr } = await supabase.from('load_plan_state').upsert({
           id: 'main',
-          rows,
+          rows: rowsToSave,
           baseline_headers: baselineHeaders,
           updated_at: newUpdatedAt,
         });
