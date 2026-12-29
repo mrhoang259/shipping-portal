@@ -2076,27 +2076,6 @@ const table = tableRef.current;
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1.5 w-60 sm:w-72">
-            <input
-              type="text"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              placeholder={isVi ? 'Tìm bất kỳ thông tin...' : 'Search...'}
-              className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500"
-            />
-            {(searchText.trim() || (poFilterList && poFilterList.length > 0)) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchText('');
-                  setPoFilterList(null);
-                }}
-                className="px-2 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition shrink-0"
-              >
-                Xóa lọc
-              </button>
-            )}
-          </div>
           <div className="relative">
             <button
               type="button"
@@ -2368,10 +2347,29 @@ const table = tableRef.current;
         })()}
 
         {/* Hàng lọc nhanh Exit Factory trực tiếp trên bảng chính */}
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          <span className="text-xs font-medium text-slate-500">
-            {isVi ? 'Lọc nhanh Exit Factory:' : 'Quick Filter Exit Factory:'}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
+          <div className="flex items-center gap-1.5 w-full sm:w-[calc(25%-0.5rem)] shrink-0">
+            <input
+              type="text"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder={isVi ? 'Tìm bất kỳ thông tin...' : 'Search...'}
+              className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500"
+            />
+            {(searchText.trim() || (poFilterList && poFilterList.length > 0)) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchText('');
+                  setPoFilterList(null);
+                }}
+                className="px-2 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition shrink-0"
+              >
+                Xóa lọc
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={() => setExitDayTab('ALL')}
@@ -2398,6 +2396,7 @@ const table = tableRef.current;
               <span>{(() => { const t = (isVi ? d.titleVi : d.titleEn) || ''; const l = d.label || ''; return t && l && t !== l && !t.includes(l) ? t + ' ' + l : (t || l); })()} ({d.count})</span>
             </button>
           ))}
+          </div>
         </div>
       </div>
 
