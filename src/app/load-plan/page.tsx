@@ -45,7 +45,7 @@ interface ColumnDef {
 
 const SHIPMENT_STATUS_OPTIONS = ['SHIPPED', 'GOT BC', 'WAIT BC', 'WAIT APPROVAL', 'CHECKING'];
 const COLUMNS: ColumnDef[] = [
-  { key: 'swed_month', label: 'SWED month', group: 'invoice', align: 'center', editable: false },
+  { key: 'swed_month', label: 'SWED month', group: 'invoice', align: 'center', editable: true },
   { key: 'invoice_no', label: 'Invoice number', group: 'invoice', align: 'center', editable: true },
   { key: 'invoice_date', label: 'Invoice date', group: 'invoice', align: 'center', editable: true, type: 'date' },
   { key: 'nexus_invoice_status', label: 'Nexus Invoice status', group: 'invoice', align: 'center', editable: true },
@@ -159,7 +159,7 @@ const PO_SPECIFIC_KEYS = new Set<keyof LoadPlanRow>([
 ]);
 
 function recalcRow(r: LoadPlanRow): LoadPlanRow {
-  const swedMonth = calcSwedMonth(r.swed) || r.swed_month || '';
+  const swedMonth = r.swed_month || calcSwedMonth(r.swed) || '';
   const deadline = calcDeadlineBooking(r.swed, r.order_type);
   const vbWarn = calcVbWarning(deadline, r.vendor_booking_no);
   const qty = Number(r.quantity_prs) || 0;
