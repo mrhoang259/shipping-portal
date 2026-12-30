@@ -1,5 +1,5 @@
+'use client';
 import { printWorkbookAsA4Pdf } from '@/lib/print-inv-pkl';
-﻿'use client';
 import { useAuth } from '@/components/AuthProvider';
 
 import { normalizeLoadPlanRow } from '@/lib/rowAdapters';
