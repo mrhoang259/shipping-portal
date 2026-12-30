@@ -37,6 +37,7 @@ interface SummaryRow {
 
 interface PackingListRow {
   factory_po_number?: string | null;
+  qty?: number | string | null;
   quantity_prs?: number | string | null;
   quantity?: number | string | null;
   status?: string | null;
@@ -464,7 +465,7 @@ export default function DashboardPage() {
     for (const pl of plRows) {
       const fpo = String(pl.factory_po_number ?? '').trim().toLowerCase();
       if (!fpo) continue;
-      const q = toNum(pl.quantity_prs) || toNum(pl.quantity);
+      const q = toNum(pl.qty) || toNum(pl.quantity_prs) || toNum(pl.quantity);
       plMap.set(fpo, (plMap.get(fpo) || 0) + q);
     }
     const list: Array<{
