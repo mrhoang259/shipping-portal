@@ -460,6 +460,7 @@ export default function LoadPlanPage() {
     invoiceNos: string[];
     shipDate: string;
     bookingNo: string;
+    groups?: Array<{ invoiceNo: string; bookingNo: string; shipDate: string; pos: string[] }>;
   } | null>(null);
 
   useEffect(() => {
@@ -514,7 +515,19 @@ export default function LoadPlanPage() {
       return;
     }
 
-    setPendingLsPayload({ pos, invoiceNos, shipDate, bookingNo });
+    const groups = invoiceNos.map((invNo) => {
+      const invRows = invoiceRows.filter((r) => String(r.invoice_no || '').trim() === invNo);
+      const invPos = Array.from(
+        new Set(invRows.map((r) => String(r.factory_po_number || '').trim()).filter(Boolean))
+      );
+      const dRow = invRows.find((r) => String(r.exit_factory_datetime || '').trim());
+      const invShipDate = dRow ? String(dRow.exit_factory_datetime).trim().slice(0, 10) : shipDate;
+      const bRow = invRows.find((r) => String(r.vendor_booking_no || '').trim());
+      const invBookingNo = bRow ? String(bRow.vendor_booking_no).trim() : '';
+      return { invoiceNo: invNo, bookingNo: invBookingNo, shipDate: invShipDate, pos: invPos };
+    }).filter((g) => g.pos.length > 0);
+
+    setPendingLsPayload({ pos, invoiceNos, shipDate, bookingNo, groups });
     setLsModal({
       open: true,
       mode: 'confirm_ls',
@@ -537,7 +550,17 @@ export default function LoadPlanPage() {
       const res = await fetch('/api/sync-lightspray', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pos, shipDate, bookingNo, commit: true }),
+        body: JSON.stringify({
+          pos,
+          shipDate,
+          bookingNo,
+          groups: (pendingLsPayload.groups || []).map((g) => ({
+            ...g,
+            shipDate: date || g.shipDate,
+            bookingNo: g.bookingNo || (note || '').trim(),
+          })),
+          commit: true,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
