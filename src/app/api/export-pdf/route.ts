@@ -83,7 +83,6 @@ export async function POST(req: NextRequest) {
           data: new Uint8Array(pdfBuf),
           useSystemFonts: true,
           disableFontFace: true,
-          isEvalSupported: false,
         });
         const pdfjsDoc = await loadingTask.promise;
 
