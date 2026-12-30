@@ -159,7 +159,7 @@ const PO_SPECIFIC_KEYS = new Set<keyof LoadPlanRow>([
 ]);
 
 function recalcRow(r: LoadPlanRow): LoadPlanRow {
-  const swedMonth = calcSwedMonth(r.swed);
+  const swedMonth = calcSwedMonth(r.swed) || r.swed_month || '';
   const deadline = calcDeadlineBooking(r.swed, r.order_type);
   const vbWarn = calcVbWarning(deadline, r.vendor_booking_no);
   const qty = Number(r.quantity_prs) || 0;
@@ -3573,7 +3573,7 @@ const table = tableRef.current;
             id: 'gen-' + Date.now() + '-' + i,
             invoice_no: r.invoice_number || '',
             invoice_number: r.invoice_number || '',
-            swed_month: r.swed_month || (r.swed ? new Date(r.swed).toLocaleString('en-US', { month: 'short', year: 'numeric' }).replace(' ', '-') : ''),
+            swed_month: r.swed ? (() => { const d = new Date(r.swed); return isNaN(d.getTime()) ? (r.swed_month || '') : String(d.getMonth() + 1).padStart(2, '0') + '.' + d.getFullYear(); })() : (r.swed_month || ''),
             wsv_po_number: r.factory_po_number,
             ship_window_end_date: r.swed,
             requested_ready_date: r.rtd,
