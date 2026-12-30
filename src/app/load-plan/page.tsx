@@ -3419,7 +3419,13 @@ const table = tableRef.current;
         )}
         onExportExcel={(genRows: GeneratedLoadPlanRow[]) => { exportGeneratedLoadPlanExcel(genRows); }}
         onApply={(genRows: GeneratedLoadPlanRow[]) => {
-          const mapped = genRows.map((r, i) => ({
+          const dataOnlyRows = genRows.filter((r: any) => {
+            if (r?.isTotal || r?.is_total || r?.isSubtotal || r?.is_subtotal) return false;
+            const eq = String(r?.equip_type ?? '').trim().toUpperCase();
+            if (eq.startsWith('TOTAL')) return false;
+            return true;
+          });
+          const mapped = dataOnlyRows.map((r, i) => ({
             ...r,
             id: 'gen-' + Date.now() + '-' + i,
             wsv_po_number: r.factory_po_number,
