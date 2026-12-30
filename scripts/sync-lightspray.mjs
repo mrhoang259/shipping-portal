@@ -47,9 +47,15 @@ try {
       .or(page.getByRole('button', { name: /Employee ID/i }))
       .or(page.getByText('Employee ID', { exact: true }))
       .first();
-    if ((await empTab.count()) > 0) await empTab.click();
+    await empTab.waitFor({ state: 'visible', timeout: 10000 });
+    await empTab.click();
 
-    await page.getByPlaceholder(/A001/i).or(page.locator('input[type="text"]')).first().fill(USERNAME);
+    await page
+      .getByPlaceholder(/A001/i)
+      .or(page.locator('input[type="text"], input[type="email"]'))
+      .or(page.locator('form input').first())
+      .first()
+      .fill(USERNAME);
     await page
       .locator('input[type="password"], input[type="tel"], input[inputmode="numeric"]')
       .or(page.locator('form input').nth(1))
