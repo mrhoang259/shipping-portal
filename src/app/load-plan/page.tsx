@@ -384,11 +384,61 @@ export default function LoadPlanPage() {
     return list;
   }, [rows, syncedLsPos]);
 
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('sync_po_status')
+          .select('po_key, is_synced')
+          .eq('module_key', 'load_plan');
+        if (!active || error || !Array.isArray(data)) return;
+        setSyncedLsPos((prev) => {
+          const merged = new Set(prev);
+          for (const row of data) {
+            const key = String(row.po_key || '').trim().toUpperCase();
+            if (!key) continue;
+            if (row.is_synced) merged.add(key);
+            else merged.delete(key);
+          }
+          try {
+            window.localStorage.setItem('wsv_load_plan_synced_pos_v1', JSON.stringify(Array.from(merged)));
+          } catch {}
+          return merged;
+        });
+      } catch {}
+    })();
+    return () => { active = false; };
+  }, []);
+
   const persistSyncedLsPos = (next: Set<string>) => {
+    const prevSet = syncedLsPos;
     setSyncedLsPos(next);
     try {
-      localStorage.setItem(SYNCED_LS_KEY, JSON.stringify(Array.from(next)));
+      window.localStorage.setItem('wsv_load_plan_synced_pos_v1', JSON.stringify(Array.from(next)));
     } catch {}
+    void (async () => {
+      try {
+        const nowIso = new Date().toISOString();
+        const added = Array.from(next).filter((k) => !prevSet.has(k));
+        const removed = Array.from(prevSet).filter((k) => !next.has(k));
+        if (added.length > 0) {
+          await supabase.from('sync_po_status').upsert(
+            added.map((po_key) => ({ module_key: 'load_plan', po_key, is_synced: true, updated_at: nowIso })),
+            { onConflict: 'module_key,po_key' }
+          );
+        }
+        if (removed.length > 0) {
+          await supabase
+            .from('sync_po_status')
+            .delete()
+            .eq('module_key', 'load_plan')
+            .in('po_key', removed);
+        }
+      } catch (e) {
+        console.error('Save load_plan sync status to Supabase error:', e);
+      }
+    })();
   };
   const [syncingLS, setSyncingLS] = useState(false);
   const [lsModal, setLsModal] = useState<Omit<SyncModalProps, 'onClose' | 'onConfirm'>>({

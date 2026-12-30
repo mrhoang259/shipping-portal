@@ -451,11 +451,61 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
     } catch {}
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('sync_po_status')
+          .select('po_key, is_synced')
+          .eq('module_key', 'shipment_tracking');
+        if (!active || error || !Array.isArray(data)) return;
+        setSyncedFpos((prev) => {
+          const merged = new Set(prev);
+          for (const row of data) {
+            const key = String(row.po_key || '').trim().toUpperCase();
+            if (!key) continue;
+            if (row.is_synced) merged.add(key);
+            else merged.delete(key);
+          }
+          try {
+            window.localStorage.setItem('asp_synced_fpos_v1', JSON.stringify(Array.from(merged)));
+          } catch {}
+          return merged;
+        });
+      } catch {}
+    })();
+    return () => { active = false; };
+  }, []);
+
   const persistSyncedFpos = (next: Set<string>) => {
+    const prevSet = syncedFpos;
     setSyncedFpos(next);
     try {
       window.localStorage.setItem('asp_synced_fpos_v1', JSON.stringify(Array.from(next)));
     } catch {}
+    void (async () => {
+      try {
+        const nowIso = new Date().toISOString();
+        const added = Array.from(next).filter((k) => !prevSet.has(k));
+        const removed = Array.from(prevSet).filter((k) => !next.has(k));
+        if (added.length > 0) {
+          await supabase.from('sync_po_status').upsert(
+            added.map((po_key) => ({ module_key: 'shipment_tracking', po_key, is_synced: true, updated_at: nowIso })),
+            { onConflict: 'module_key,po_key' }
+          );
+        }
+        if (removed.length > 0) {
+          await supabase
+            .from('sync_po_status')
+            .delete()
+            .eq('module_key', 'shipment_tracking')
+            .in('po_key', removed);
+        }
+      } catch (e) {
+        console.error('Save shipment_tracking sync status to Supabase error:', e);
+      }
+    })();
   };
 
   const toggleSyncedFpo = (fpo: string) => {
