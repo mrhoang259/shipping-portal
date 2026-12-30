@@ -392,51 +392,59 @@ export default function LoadPlanPage() {
           .from('sync_po_status')
           .select('po_key, is_synced')
           .eq('module_key', 'load_plan');
-        if (!active || error || !Array.isArray(data)) return;
-        setSyncedLsPos((prev) => {
-          const merged = new Set(prev);
-          for (const row of data) {
-            const key = String(row.po_key || '').trim().toUpperCase();
-            if (!key) continue;
-            if (row.is_synced) merged.add(key);
-            else merged.delete(key);
-          }
-          try {
-            window.localStorage.setItem('wsv_load_plan_synced_pos_v1', JSON.stringify(Array.from(merged)));
-          } catch {}
-          return merged;
-        });
-      } catch {}
+        if (error) {
+          console.error('[sync_po_status] Load error (load_plan):', error.message || error);
+          return;
+        }
+        if (!active || !Array.isArray(data)) return;
+        const dbSynced = new Set<string>();
+        for (const row of data) {
+          const key = String(row.po_key || '').trim().toUpperCase();
+          if (!key) continue;
+          if (row.is_synced) dbSynced.add(key);
+        }
+        try {
+          window.localStorage.setItem('wsv_load_plan_synced_pos_v1', JSON.stringify(Array.from(dbSynced)));
+        } catch {}
+        if (active) {
+          setSyncedLsPos(dbSynced);
+        }
+      } catch (e) {
+        console.error('[sync_po_status] Load exception (load_plan):', e);
+      }
     })();
     return () => { active = false; };
   }, []);
 
   const persistSyncedLsPos = (next: Set<string>) => {
     const prevSet = syncedLsPos;
-    setSyncedLsPos(next);
+    const normalizedNext = new Set(Array.from(next).map((k) => String(k || '').trim().toUpperCase()).filter(Boolean));
+    setSyncedLsPos(normalizedNext);
     try {
-      window.localStorage.setItem('wsv_load_plan_synced_pos_v1', JSON.stringify(Array.from(next)));
+      window.localStorage.setItem('wsv_load_plan_synced_pos_v1', JSON.stringify(Array.from(normalizedNext)));
     } catch {}
     void (async () => {
       try {
         const nowIso = new Date().toISOString();
-        const added = Array.from(next).filter((k) => !prevSet.has(k));
-        const removed = Array.from(prevSet).filter((k) => !next.has(k));
+        const added = Array.from(normalizedNext).filter((k) => !prevSet.has(k));
+        const removed = Array.from(prevSet).filter((k) => !normalizedNext.has(k));
         if (added.length > 0) {
-          await supabase.from('sync_po_status').upsert(
+          const { error } = await supabase.from('sync_po_status').upsert(
             added.map((po_key) => ({ module_key: 'load_plan', po_key, is_synced: true, updated_at: nowIso })),
             { onConflict: 'module_key,po_key' }
           );
+          if (error) console.error('[sync_po_status] Upsert error (load_plan):', error.message || error);
         }
         if (removed.length > 0) {
-          await supabase
+          const { error } = await supabase
             .from('sync_po_status')
             .delete()
             .eq('module_key', 'load_plan')
             .in('po_key', removed);
+          if (error) console.error('[sync_po_status] Delete error (load_plan):', error.message || error);
         }
       } catch (e) {
-        console.error('Save load_plan sync status to Supabase error:', e);
+        console.error('[sync_po_status] Save exception (load_plan):', e);
       }
     })();
   };

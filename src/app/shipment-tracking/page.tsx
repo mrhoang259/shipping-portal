@@ -459,51 +459,59 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
           .from('sync_po_status')
           .select('po_key, is_synced')
           .eq('module_key', 'shipment_tracking');
-        if (!active || error || !Array.isArray(data)) return;
-        setSyncedFpos((prev) => {
-          const merged = new Set(prev);
-          for (const row of data) {
-            const key = String(row.po_key || '').trim().toUpperCase();
-            if (!key) continue;
-            if (row.is_synced) merged.add(key);
-            else merged.delete(key);
-          }
-          try {
-            window.localStorage.setItem('asp_synced_fpos_v1', JSON.stringify(Array.from(merged)));
-          } catch {}
-          return merged;
-        });
-      } catch {}
+        if (error) {
+          console.error('[sync_po_status] Load error (shipment_tracking):', error.message || error);
+          return;
+        }
+        if (!active || !Array.isArray(data)) return;
+        const dbSynced = new Set<string>();
+        for (const row of data) {
+          const key = String(row.po_key || '').trim().toUpperCase();
+          if (!key) continue;
+          if (row.is_synced) dbSynced.add(key);
+        }
+        try {
+          window.localStorage.setItem('asp_synced_fpos_v1', JSON.stringify(Array.from(dbSynced)));
+        } catch {}
+        if (active) {
+          setSyncedFpos(dbSynced);
+        }
+      } catch (e) {
+        console.error('[sync_po_status] Load exception (shipment_tracking):', e);
+      }
     })();
     return () => { active = false; };
   }, []);
 
   const persistSyncedFpos = (next: Set<string>) => {
     const prevSet = syncedFpos;
-    setSyncedFpos(next);
+    const normalizedNext = new Set(Array.from(next).map((k) => String(k || '').trim().toUpperCase()).filter(Boolean));
+    setSyncedFpos(normalizedNext);
     try {
-      window.localStorage.setItem('asp_synced_fpos_v1', JSON.stringify(Array.from(next)));
+      window.localStorage.setItem('asp_synced_fpos_v1', JSON.stringify(Array.from(normalizedNext)));
     } catch {}
     void (async () => {
       try {
         const nowIso = new Date().toISOString();
-        const added = Array.from(next).filter((k) => !prevSet.has(k));
-        const removed = Array.from(prevSet).filter((k) => !next.has(k));
+        const added = Array.from(normalizedNext).filter((k) => !prevSet.has(k));
+        const removed = Array.from(prevSet).filter((k) => !normalizedNext.has(k));
         if (added.length > 0) {
-          await supabase.from('sync_po_status').upsert(
+          const { error } = await supabase.from('sync_po_status').upsert(
             added.map((po_key) => ({ module_key: 'shipment_tracking', po_key, is_synced: true, updated_at: nowIso })),
             { onConflict: 'module_key,po_key' }
           );
+          if (error) console.error('[sync_po_status] Upsert error (shipment_tracking):', error.message || error);
         }
         if (removed.length > 0) {
-          await supabase
+          const { error } = await supabase
             .from('sync_po_status')
             .delete()
             .eq('module_key', 'shipment_tracking')
             .in('po_key', removed);
+          if (error) console.error('[sync_po_status] Delete error (shipment_tracking):', error.message || error);
         }
       } catch (e) {
-        console.error('Save shipment_tracking sync status to Supabase error:', e);
+        console.error('[sync_po_status] Save exception (shipment_tracking):', e);
       }
     })();
   };
