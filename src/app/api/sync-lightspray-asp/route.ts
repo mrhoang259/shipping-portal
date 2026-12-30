@@ -93,7 +93,7 @@ export async function POST(req: Request) {
         : body.poNumber
           ? [String(body.poNumber)]
           : [];
-    const poNumbers = rawPos.map((p) => String(p).trim()).filter(Boolean);
+    const poNumbers = Array.from(new Set(rawPos.map((p) => String(p).trim()).filter(Boolean)));
     const deliveryDate = normalizeDate(String(body.deliveryDate || body.shipDate || ''));
     const recipient = String(body.recipient || 'ASP').trim();
     const note = String(body.note || '').trim();
@@ -111,7 +111,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: msg, output: msg }, { status: 500 });
     }
 
-    // 1. Login to LightSpray via Next.js Server Action
+    // 1. Login once for the whole batch
     const loginFd = new FormData();
     loginFd.append('_1_employeeCode', user);
     loginFd.append('_1_pin', pass);
@@ -135,7 +135,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: msg, output: msg }, { status: 401 });
     }
 
-    // 2. Fetch /shipments HTML (contains RSC JSON with poId/sizeId/available)
+    // 2. Fetch /shipments HTML once
     const pageRes = await fetch(`${BASE_URL}/shipments`, {
       headers: { cookie: cookieHeader },
       cache: 'no-store',
@@ -146,9 +146,10 @@ export async function POST(req: Request) {
     }
     const html = await pageRes.text();
 
-    // 3. Extract POs and build lines from available qty
-    const lines: Array<{ poId: string; sizeId: string; qty: string }> = [];
+    // 3. Group lines separately per PO
+    const poGroups: Array<{ poNo: string; lines: Array<{ poId: string; sizeId: string; qty: string }>; totalPairs: number }> = [];
     const missingPos: string[] = [];
+    const emptyPos: string[] = [];
 
     for (const poNo of poNumbers) {
       const po = extractPoByNumber(html, poNo);
@@ -156,6 +157,7 @@ export async function POST(req: Request) {
         missingPos.push(poNo);
         continue;
       }
+      const lines: Array<{ poId: string; sizeId: string; qty: string }> = [];
       for (const cell of po.cells || []) {
         const avail = Number(cell.available ?? 0);
         if (avail > 0) {
@@ -166,6 +168,12 @@ export async function POST(req: Request) {
           });
         }
       }
+      const totalPairs = lines.reduce((sum, l) => sum + Number(l.qty), 0);
+      if (totalPairs === 0) {
+        emptyPos.push(poNo);
+        continue;
+      }
+      poGroups.push({ poNo, lines, totalPairs });
     }
 
     if (missingPos.length > 0) {
@@ -173,67 +181,108 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: msg, output: msg }, { status: 404 });
     }
 
-    const totalPairs = lines.reduce((sum, l) => sum + Number(l.qty), 0);
-    if (totalPairs === 0) {
+    if (poGroups.length === 0) {
       const msg = `PO ${poNumbers.join(', ')} không còn số lượng available (đã giao hết trên LightSpray).`;
       return NextResponse.json({ ok: false, error: msg, output: msg }, { status: 400 });
     }
 
+    const grandTotalPairs = poGroups.reduce((sum, g) => sum + g.totalPairs, 0);
+
     // Dry run mode
     if (!commit) {
-      const msg = `[DRY RUN] Sẵn sàng tạo upper delivery (${recipient}) cho ${poNumbers.join(', ')} (${totalPairs} prs, ngày ${deliveryDate}${note ? `, note: ${note}` : ''}).`;
+      const detailLines = poGroups.map((g) => `- ${g.poNo}: ${g.totalPairs} prs`);
+      const msg = `[DRY RUN] Sẵn sàng tạo ${poGroups.length} phiếu riêng (${recipient}, ngày ${deliveryDate}):\n${detailLines.join('\n')}\nTổng: ${grandTotalPairs} prs`;
       return NextResponse.json({
         ok: true,
         mode: 'dry-run',
-        poNumbers,
+        poNumbers: poGroups.map((g) => g.poNo),
         deliveryDate,
         recipient,
-        totalPairs,
-        linesCount: lines.length,
+        totalPairs: grandTotalPairs,
         message: msg,
         output: msg,
       });
     }
 
-    // 4. Commit mode: call Record delivery Server Action
-    const recordFd = new FormData();
-    recordFd.append('_1_plantId', PLANT_ID);
-    recordFd.append('_1_lines', JSON.stringify(lines));
-    recordFd.append('_1_deliveryPartyId', ASP_DELIVERY_PARTY_ID);
-    recordFd.append('_1_shippedOn', deliveryDate);
-    recordFd.append('_1_note', note);
-    recordFd.append('0', '[{},"$K1"]');
+    // 4. Commit mode: send 1 Record delivery request per PO
+    const results: Array<{ poNo: string; ok: boolean; totalPairs: number; error?: string }> = [];
 
-    const recordRes = await fetch(`${BASE_URL}/shipments`, {
-      method: 'POST',
-      headers: {
-        accept: 'text/x-component',
-        cookie: cookieHeader,
-        'next-action': RECORD_ACTION_ID,
-        origin: BASE_URL,
-        referer: `${BASE_URL}/shipments`,
-      },
-      body: recordFd,
-    });
+    for (const group of poGroups) {
+      const recordFd = new FormData();
+      recordFd.append('_1_plantId', PLANT_ID);
+      recordFd.append('_1_lines', JSON.stringify(group.lines));
+      recordFd.append('_1_deliveryPartyId', ASP_DELIVERY_PARTY_ID);
+      recordFd.append('_1_shippedOn', deliveryDate);
+      recordFd.append('_1_note', note);
+      recordFd.append('0', '[{},"$K1"]');
 
-    const recordText = await recordRes.text();
-    if (!recordRes.ok) {
-      const msg = `Gọi Record delivery (ASP) thất bại (status ${recordRes.status}): ${recordText.slice(0, 300)}`;
-      return NextResponse.json({ ok: false, error: msg, output: msg }, { status: 502 });
+      const recordRes = await fetch(`${BASE_URL}/shipments`, {
+        method: 'POST',
+        headers: {
+          accept: 'text/x-component',
+          cookie: cookieHeader,
+          'next-action': RECORD_ACTION_ID,
+          origin: BASE_URL,
+          referer: `${BASE_URL}/shipments`,
+        },
+        body: recordFd,
+      });
+
+      const recordText = await recordRes.text();
+      if (!recordRes.ok) {
+        results.push({
+          poNo: group.poNo,
+          ok: false,
+          totalPairs: group.totalPairs,
+          error: `HTTP ${recordRes.status}: ${recordText.slice(0, 150)}`,
+        });
+      } else {
+        results.push({
+          poNo: group.poNo,
+          ok: true,
+          totalPairs: group.totalPairs,
+        });
+      }
     }
 
-    const msg = `DA BAM RECORD DELIVERY!\nPO: ${poNumbers.join(', ')}\nRecipient: ${recipient}\nTổng số lượng: ${totalPairs} prs\nDelivery date: ${deliveryDate}${note ? `\nNote: ${note}` : ''}\nASP đã lưu thành công trên LightSpray.`;
-    return NextResponse.json({
-      ok: true,
-      mode: 'commit',
-      poNumbers,
-      deliveryDate,
-      recipient,
-      totalPairs,
-      linesCount: lines.length,
-      message: msg,
-      output: msg,
-    });
+    const succeeded = results.filter((r) => r.ok);
+    const failed = results.filter((r) => !r.ok);
+    const okTotalPairs = succeeded.reduce((sum, r) => sum + r.totalPairs, 0);
+
+    const logLines: string[] = [];
+    if (succeeded.length > 0) {
+      logLines.push('DA BAM RECORD DELIVERY!');
+    }
+    logLines.push(`Recipient: ${recipient} | Delivery date: ${deliveryDate}${note ? ` | Note: ${note}` : ''}`);
+    for (const r of succeeded) {
+      logLines.push(`OK - ${r.poNo}: ${r.totalPairs} prs (phiếu riêng)`);
+    }
+    for (const r of failed) {
+      logLines.push(`LOI - ${r.poNo}: ${r.error}`);
+    }
+    if (emptyPos.length > 0) {
+      logLines.push(`BO QUA (hết available): ${emptyPos.join(', ')}`);
+    }
+    logLines.push(`Tổng đã ghi nhận: ${okTotalPairs} prs (${succeeded.length}/${results.length} PO)`);
+
+    const msg = logLines.join('\n');
+    const allFailed = succeeded.length === 0;
+
+    return NextResponse.json(
+      {
+        ok: !allFailed,
+        mode: 'commit',
+        poNumbers: succeeded.map((r) => r.poNo),
+        failedPos: failed.map((r) => r.poNo),
+        deliveryDate,
+        recipient,
+        totalPairs: okTotalPairs,
+        message: msg,
+        output: msg,
+        ...(allFailed ? { error: msg } : {}),
+      },
+      { status: allFailed ? 502 : 200 }
+    );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ ok: false, error: message, output: message }, { status: 500 });
