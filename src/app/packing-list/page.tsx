@@ -1204,6 +1204,54 @@ export default function PackingListPage() {
     }
   };
 
+  const handleConvertPklDetails = async () => {
+    if (!hasPermission('packing_list', 'export')) return;
+    if (selectedRows.length === 0) return;
+    setBusyAction(true);
+    let okCount = 0;
+    const errors: string[] = [];
+    try {
+      for (const row of selectedRows) {
+        try {
+          if (!row.file_path) throw new Error(`PO ${row.po_number || row.id}: thiếu đường dẫn file gốc`);
+          const res = await fetch('/api/packing-list/export-details', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              storagePath: row.file_path,
+              po_number: row.po_number || '',
+            }),
+          });
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData?.error || `HTTP ${res.status}`);
+          }
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          const safePo = String(row.po_number || 'PO').replace(/[^a-zA-Z0-9_-]/g, '_');
+          a.download = `PKL_Details_${safePo}.xlsx`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          okCount++;
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : 'Lỗi không xác định';
+          errors.push(`${row.po_number || row.file_name || row.id}: ${msg}`);
+        }
+      }
+      if (errors.length === 0) {
+        showNotice('ok', `Đã convert ${okCount}/${selectedRows.length} file Packing Details.`);
+      } else {
+        showNotice('err', `Convert thành công ${okCount}/${selectedRows.length}. Lỗi: ${errors.join(' | ')}`);
+      }
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   const openEditSelected = () => {
     if (selectedRows.length !== 1) return;
     const row = selectedRows[0];
@@ -1351,6 +1399,17 @@ export default function PackingListPage() {
                       className="px-3 h-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-normal not-italic disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
                     >
                       Tải về ({selectedRows.length})
+                    </button>
+                    )}
+                    {hasPermission('packing_list', 'export') && (
+                    <button
+                      type="button"
+                      onClick={handleConvertPklDetails}
+                      disabled={busyAction}
+                      className="px-2.5 py-1 text-xs font-medium rounded bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-50"
+                      title="Chuyển đổi Packing List đã chọn sang file Packing Details theo template"
+                    >
+                      Convert PKL Details ({selectedRows.length})
                     </button>
                     )}
                     {hasPermission('packing_list', 'archive') && (
