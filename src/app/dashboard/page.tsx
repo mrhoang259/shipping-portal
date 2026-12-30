@@ -183,7 +183,7 @@ export default function DashboardPage() {
     try {
       const [ssRes, plRes, lpRes] = await Promise.all([
         supabase.from('shipping_summary').select('*'),
-        supabase.from('packing_lists').select('factory_po_number, quantity_prs, quantity, status').eq('status', 'active'),
+        supabase.from('packing_lists').select('*').eq('status', 'active'),
         supabase.from('load_plan_state').select('rows').eq('id', 'main').maybeSingle(),
       ]);
 
