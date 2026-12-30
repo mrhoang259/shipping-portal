@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useLanguage } from '@/components/LanguageProvider';
 import { useAuth } from '@/components/AuthProvider';
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
@@ -591,6 +592,8 @@ export default function PackingListPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'active' | 'archived'>('active');
   const [search, setSearch] = useState('');
+  const { locale } = useLanguage();
+  const isEn = locale === 'en';
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busyAction, setBusyAction] = useState(false);
@@ -1148,7 +1151,7 @@ export default function PackingListPage() {
           // skip
         }
       }
-      showNotice('ok', `Đã tải về ${okCount}/${selectedRows.length} file.`);
+      showNotice('ok', isEn ? `Downloaded ${okCount}/${selectedRows.length} file(s).` : `Đã tải về ${okCount}/${selectedRows.length} file.`);
     } finally {
       setBusyAction(false);
     }
@@ -1185,7 +1188,7 @@ export default function PackingListPage() {
   const handleBulkDelete = async () => {
     if (!hasPermission('packing_list', 'delete')) return;
     if (selectedRows.length === 0) return;
-    const ok = window.confirm(`Xóa vĩnh viễn ${selectedRows.length} file Packing List đã chọn?`);
+    const ok = window.confirm(isEn ? `Permanently delete ${selectedRows.length} selected Packing List file(s)?` : `Xóa vĩnh viễn ${selectedRows.length} file Packing List đã chọn?`);
     if (!ok) return;
     setBusyAction(true);
     try {
@@ -1243,9 +1246,9 @@ export default function PackingListPage() {
         }
       }
       if (errors.length === 0) {
-        showNotice('ok', `Đã convert ${okCount}/${selectedRows.length} file Packing Details.`);
+        showNotice('ok', isEn ? `Converted ${okCount}/${selectedRows.length} Packing Details file(s).` : `Đã convert ${okCount}/${selectedRows.length} file Packing Details.`);
       } else {
-        showNotice('err', `Convert thành công ${okCount}/${selectedRows.length}. Lỗi: ${errors.join(' | ')}`);
+        showNotice('err', isEn ? `Converted ${okCount}/${selectedRows.length}. Errors: ${errors.join(' | ')}` : `Convert thành công ${okCount}/${selectedRows.length}. Lỗi: ${errors.join(' | ')}`);
       }
     } finally {
       setBusyAction(false);
@@ -1308,9 +1311,7 @@ export default function PackingListPage() {
         <div className="max-w-[70vw] mx-auto px-5 py-4 flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-3 text-xs text-slate-300 mb-1">
-              <Link href="/" className="hover:text-white underline-offset-2 hover:underline">
-                Trang chủ
-              </Link>
+              <Link href="/" className="hover:text-white underline-offset-2 hover:underline">{isEn ? 'Home' : 'Trang chủ'}</Link>
               <span>/</span>
               <Link href="/load-plan" className="hover:text-white underline-offset-2 hover:underline">
                 Load Plan
@@ -1320,7 +1321,7 @@ export default function PackingListPage() {
             </div>
             <h1 className="text-2xl font-bold tracking-wide">PACKING LIST</h1>
             <p className="text-sm text-slate-300">
-              Đọc dữ liệu trực tiếp từ sheet Template &amp; tải về nguyên bản file Excel gốc
+              {isEn ? 'Read directly from Template sheet & download original Excel files' : 'Đọc dữ liệu trực tiếp từ sheet Template & tải về nguyên bản file Excel gốc'}
             </p>
           </div>
           {hasPermission('packing_list', 'create') && (
@@ -1367,7 +1368,7 @@ export default function PackingListPage() {
                       : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
                   }`}
                 >
-                  Đang theo dõi ({activeCount})
+                  {isEn ? 'Active' : 'Đang theo dõi'} ({activeCount})
                 </button>
                 <button
                   onClick={() => handleTabChange('archived')}
@@ -1377,20 +1378,20 @@ export default function PackingListPage() {
                       : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
                   }`}
                 >
-                  Lưu trữ ({archivedCount})
+                  {isEn ? 'Archived' : 'Lưu trữ'} ({archivedCount})
                 </button>
 
                 {selectedRows.length > 0 && (
                   <div className="flex items-center gap-2 ml-1 pl-3 border-l border-slate-300">
                     <span className="text-xs font-semibold text-slate-700">
-                      Đã chọn {selectedRows.length}:
+                      {isEn ? 'Selected' : 'Đã chọn'} {selectedRows.length}:
                     </span>
                     <button
                       onClick={() => setPreviewOpen(true)}
                       disabled={busyAction}
                       className="px-3 h-7 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
                     >
-                      Preview ({selectedRows.length})
+                      {isEn ? 'Preview' : 'Xem trước'} ({selectedRows.length})
                     </button>
                     {hasPermission('packing_list', 'export') && (
                     <button
@@ -1398,7 +1399,7 @@ export default function PackingListPage() {
                       disabled={busyAction}
                       className="px-3 h-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-normal not-italic disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
                     >
-                      Tải về ({selectedRows.length})
+                      {isEn ? 'Download' : 'Tải về'} ({selectedRows.length})
                     </button>
                     )}
                     {hasPermission('packing_list', 'export') && (
@@ -1407,9 +1408,9 @@ export default function PackingListPage() {
                       onClick={handleConvertPklDetails}
                       disabled={busyAction}
                       className="px-2.5 py-1 text-xs font-medium rounded bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-50"
-                      title="Chuyển đổi Packing List đã chọn sang file Packing Details theo template"
+                      title={isEn ? 'Convert selected Packing Lists to Packing Details using Excel template' : 'Chuyển đổi Packing List đã chọn sang file Packing Details theo template'}
                     >
-                      Convert PKL Details ({selectedRows.length})
+                      {isEn ? 'Convert PKL Details' : 'Xuất PKL chi tiết'} ({selectedRows.length})
                     </button>
                     )}
                     {hasPermission('packing_list', 'archive') && (
@@ -1418,7 +1419,7 @@ export default function PackingListPage() {
                       disabled={busyAction}
                       className="px-3 h-7 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-normal not-italic disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
                     >
-                      {activeTab === 'active' ? 'Lưu trữ' : 'Khôi phục'}
+                      {activeTab === 'active' ? (isEn ? 'Archive' : 'Lưu trữ') : (isEn ? 'Restore' : 'Khôi phục')}
                     </button>
                     )}
                     {hasPermission('packing_list', 'delete') && (
@@ -1426,16 +1427,12 @@ export default function PackingListPage() {
                       onClick={handleBulkDelete}
                       disabled={busyAction}
                       className="px-3 h-7 rounded-lg bg-red-100 hover:bg-red-200 text-red-700 text-xs font-normal not-italic disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
-                    >
-                      Xóa
-                    </button>
+                    >{isEn ? 'Delete' : 'Xóa'}</button>
                     )}
                     <button
                       onClick={() => setSelectedIds([])}
                       className="px-2 py-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
-                    >
-                      Bỏ chọn
-                    </button>
+                    >{isEn ? 'Clear' : 'Bỏ chọn'}</button>
                   </div>
                 )}
               </div>
@@ -1445,7 +1442,7 @@ export default function PackingListPage() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm PO hoặc dán list PO..."
+                placeholder={isEn ? 'Search PO or paste PO list...' : 'Tìm PO hoặc dán list PO...'}
                 className="w-full pl-3.5 pr-8 h-7 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 inline-flex items-center justify-center"
               />
                 {search && (
@@ -1462,7 +1459,7 @@ export default function PackingListPage() {
             </div>
 
             <p className="text-[11px] text-slate-500 mb-2">
-              Click chọn ô hoặc kéo chuột / Shift+Click để bôi đen vùng ô &amp; cột (kể cả tiêu đề), sau đó nhấn <strong>Ctrl+C</strong> để copy dán thẳng vào Excel.
+              {isEn ? 'Click or drag / Shift+Click to select cells & columns (including headers), then press Ctrl+C to copy directly into Excel.' : 'Click chọn ô hoặc kéo chuột / Shift+Click để bôi đen vùng ô & cột (kể cả tiêu đề), sau đó nhấn Ctrl+C để copy dán thẳng vào Excel.'}
             </p>
 
             <div className="w-full flex-1 min-h-0 bg-white border border-slate-200 rounded-xl shadow-sm overflow-auto">
@@ -1493,7 +1490,7 @@ export default function PackingListPage() {
                             active ? 'ring-2 ring-inset ring-sky-300' : ''
                           }`}
                         >
-                          {col.label}
+                          {col.key === 'stt' ? (isEn ? 'NO.' : 'STT') : col.key === 'file_name' ? (isEn ? 'FILE NAME' : 'TÊN FILE') : col.label}
                         </th>
                       );
                     })}
@@ -1715,7 +1712,7 @@ export default function PackingListPage() {
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50">
               <div>
                 <h3 className="text-base font-semibold text-slate-900">Preview Packing List ({selectedRows.length} PO)</h3>
-                <p className="text-xs text-slate-600 mt-0.5">Kiểm tra nhanh thông tin & chi tiết size trước khi tải xuống</p>
+                <p className="text-xs text-slate-600 mt-0.5">{isEn ? 'Quickly verify PO info & size breakdown before downloading' : 'Kiểm tra nhanh thông tin & chi tiết size trước khi tải xuống'}</p>
               </div>
               <button
                 onClick={() => setPreviewOpen(false)}
@@ -1815,7 +1812,7 @@ export default function PackingListPage() {
                 disabled={busyAction}
                 className="px-4 h-7 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50 cursor-pointer inline-flex items-center justify-center"
               >
-                Tải về ({selectedRows.length})
+                {isEn ? 'Download' : 'Tải về'} ({selectedRows.length})
               </button>
             </div>
           </div>

@@ -390,6 +390,7 @@ export default function ShippingSummaryPage() {
   const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [bulkEditField, setBulkEditField] = useState('ship_window_end_date');
   const [bulkEditValue, setBulkEditValue] = useState('');
+  const [bulkEditSearch, setBulkEditSearch] = useState('');
   const [reasonModal, setReasonModal] = useState<{ action: 'cancel' | 'delete' } | null>(null);
   const [reasonText, setReasonText] = useState('');
 
@@ -551,7 +552,7 @@ export default function ShippingSummaryPage() {
 
   useEffect(() => {
     selRef.current = { start: null, end: null };
-    setHasSelection(false);
+    setHasSelection((prev) => (prev ? false : prev));
   }, [hideInvoice, hideSizes, activeTab]);
 
   useEffect(() => {
@@ -2244,7 +2245,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                   Bulk Edit ({checkedPOs.size} dòng đã chọn)
                 </h3>
                 <button
-                  onClick={() => setBulkEditOpen(false)}
+                  onClick={() => { setBulkEditOpen(false); setBulkEditSearch(''); }}
                   className="text-slate-400 hover:text-slate-600 text-lg leading-none"
                 >
                   ×
@@ -2255,22 +2256,46 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Chọn cột cần cập nhật
                   </label>
+                  <input
+                    type="text"
+                    value={bulkEditSearch}
+                    onChange={(e) => {
+                      const q = e.target.value;
+                      setBulkEditSearch(q);
+                      const kw = q.trim().toLowerCase();
+                      if (kw) {
+                        const firstMatch = Object.values(EDITABLE_FIELD_MAP).find(
+                          (m) =>
+                            m.label.toLowerCase().includes(kw) ||
+                            String(m.field).toLowerCase().includes(kw)
+                        );
+                        if (firstMatch) {
+                          setBulkEditField(String(firstMatch.field));
+                        }
+                      }
+                    }}
+                    placeholder="Gõ tên cột để tìm nhanh..."
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm mb-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
                   <select
                     value={bulkEditField}
                     onChange={(e) => setBulkEditField(e.target.value)}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="ship_window_end_date">Ship Window End Date (SWED)</option>
-                    <option value="swed_month">SWED month</option>
-                    <option value="cargo_ready_date">Cargo ready date (CRD)</option>
-                    <option value="invoice_date">Invoice date</option>
-                    <option value="invoice_no">Invoice number</option>
-                    <option value="actual_ship_date">Actual Ship Date</option>
-                    <option value="shipment_method">Shipment method</option>
-                    <option value="warehouse_code">Warehouse Code</option>
-                    <option value="order_type">Order Type</option>
-                    <option value="payment_status">Payment status</option>
-                    <option value="remark">Remark</option>
+                    {Object.values(EDITABLE_FIELD_MAP)
+                      .filter((m) => {
+                        const kw = bulkEditSearch.trim().toLowerCase();
+                        return (
+                          !kw ||
+                          m.label.toLowerCase().includes(kw) ||
+                          String(m.field).toLowerCase().includes(kw)
+                        );
+                      })
+                      .map((m) => (
+                        <option key={String(m.field)} value={String(m.field)}>
+                          {m.label}
+                        </option>
+                      ))}
                   </select>
                 </div>
                 <div>
@@ -2278,7 +2303,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                     Giá trị mới
                   </label>
                   <input
-                    type={['ship_window_end_date', 'cargo_ready_date', 'invoice_date', 'actual_ship_date'].includes(bulkEditField) ? 'date' : 'text'}
+                    type={Object.values(EDITABLE_FIELD_MAP).find((m) => String(m.field) === bulkEditField)?.type || 'text'}
                     value={bulkEditValue}
                     onChange={(e) => setBulkEditValue(e.target.value)}
                     placeholder="Nhập giá trị mới (để trống nếu muốn xóa trắng)"
@@ -2288,7 +2313,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
               </div>
               <div className="p-4 border-t border-slate-200 flex justify-end gap-2">
                 <button
-                  onClick={() => setBulkEditOpen(false)}
+                  onClick={() => { setBulkEditOpen(false); setBulkEditSearch(''); }}
                   className="px-4 py-2 rounded-lg border border-slate-300 text-sm hover:bg-slate-50"
                 >
                   Hủy

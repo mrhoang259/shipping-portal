@@ -142,7 +142,7 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       'export_shipment_report',
       'export_shipment_schedule',
       'export_weekly_plan',
-      'export_shipment_details', 'sync_ls', 'view_sync_alerts'],
+      'export_shipment_details', 'sync_ls', 'view_sync_alerts', 'create_load_plan'],
     actionItems: [
       { key: 'view', label: 'Xem bảng & lọc / tìm kiếm' },
       { key: 'create', label: 'Import Final Load Plan (.xlsx)' },
@@ -158,18 +158,20 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       { key: 'export_shipment_details', label: 'Xuất 04. Shipment details' },
       { key: 'sync_ls', label: 'Đồng bộ / bật-tắt SYNC (LightSpray)' },
       { key: 'view_sync_alerts', label: 'Xem cảnh báo quá hạn SYNC (> 2 ngày)' },
+      { key: 'create_load_plan', label: 'Tạo Load Plan' },
     ],
   },
   {
     key: 'packing_list',
     label: '3. Packing List',
-    actions: ['view', 'create', 'edit', 'archive', 'delete', 'export'],
+    actions: ['view', 'create', 'edit', 'archive', 'delete', 'export', 'export_details'],
     actionItems: [
       { key: 'view', label: 'Xem danh sách & Preview' },
       { key: 'create', label: '+ Upload Packing List' },
       { key: 'archive', label: 'Lưu trữ / Khôi phục' },
       { key: 'delete', label: 'Xóa hàng loạt' },
       { key: 'export', label: 'Tải về file Excel gốc' },
+      { key: 'export_details', label: 'Xuất PKL chi tiết (Convert PKL Details)' },
     ],
   },
   {
