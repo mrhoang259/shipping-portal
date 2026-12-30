@@ -3357,7 +3357,56 @@ const table = tableRef.current;
                                     }`}
                                   />
                                 )}
-                              </div>
+                              </div>,
+                              isInvoiceLocked ? (
+                                <div
+                                  key="modal-invoice-totals-strip"
+                                  id="modal-invoice-totals-strip"
+                                  style={{ gridColumn: '2 / -1' }}
+                                  className="grid grid-cols-2 sm:grid-cols-5 gap-2"
+                                >
+                                  <div className="rounded border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 flex flex-col justify-between">
+                                    <div style={{ fontSize: labelFontSize }} className="font-medium text-slate-500">Quantity (prs)</div>
+                                    <div className="text-xs font-bold tabular-nums text-slate-900">
+                                      {modalInvoiceRows
+                                        .reduce((s, r) => s + (Number(r.quantity_prs) || 0), 0)
+                                        .toLocaleString('en-US')}
+                                    </div>
+                                  </div>
+                                  <div className="rounded border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 flex flex-col justify-between">
+                                    <div style={{ fontSize: labelFontSize }} className="font-medium text-slate-500">CTNS</div>
+                                    <div className="text-xs font-bold tabular-nums text-slate-900">
+                                      {modalInvoiceRows
+                                        .reduce((s, r) => s + (Number(r.ctns) || 0), 0)
+                                        .toLocaleString('en-US')}
+                                    </div>
+                                  </div>
+                                  <div className="rounded border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 flex flex-col justify-between">
+                                    <div style={{ fontSize: labelFontSize }} className="font-medium text-slate-500">N.W (kgs)</div>
+                                    <div className="text-xs font-bold tabular-nums text-slate-900">
+                                      {modalInvoiceRows
+                                        .reduce((s, r) => s + (Number(r.nw_kgs) || 0), 0)
+                                        .toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </div>
+                                  </div>
+                                  <div className="rounded border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 flex flex-col justify-between">
+                                    <div style={{ fontSize: labelFontSize }} className="font-medium text-slate-500">G.W (kgs)</div>
+                                    <div className="text-xs font-bold tabular-nums text-slate-900">
+                                      {modalInvoiceRows
+                                        .reduce((s, r) => s + (Number(r.gw_kgs) || 0), 0)
+                                        .toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </div>
+                                  </div>
+                                  <div className="rounded border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 flex flex-col justify-between">
+                                    <div style={{ fontSize: labelFontSize }} className="font-medium text-slate-500">CBM</div>
+                                    <div className="text-xs font-bold tabular-nums text-slate-900">
+                                      {modalInvoiceRows
+                                        .reduce((s, r) => s + (Number(r.cbm) || 0), 0)
+                                        .toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
+                                    </div>
+                                  </div>
+                                </div>
+                              ) : null,
                             ]; })}
                         </div>
                       </div>
