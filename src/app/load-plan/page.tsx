@@ -2741,12 +2741,14 @@ const table = tableRef.current;
               placeholder={isVi ? 'Tìm bất kỳ thông tin...' : 'Search...'}
               className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500"
             />
-            {(searchText.trim() || (poFilterList && poFilterList.length > 0)) && (
+            {(searchText.trim() || (poFilterList && poFilterList.length > 0) || activeFilterCount > 0) && (
               <button
                 type="button"
                 onClick={() => {
                   setSearchText('');
                   setPoFilterList(null);
+                  setColumnFilters({});
+                  setOpenFilterCol(null);
                 }}
                 className="px-2 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition shrink-0"
               >
