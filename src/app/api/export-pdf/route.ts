@@ -10,8 +10,8 @@ export const maxDuration = 60;
 // A4 Portrait: 595.28 x 841.89 pt
 const A4_W = 595.28;
 const A4_H = 841.89;
-const MARGIN_X = 24;
-const MARGIN_Y = 24;
+const MARGIN_X = 22;
+const MARGIN_Y = 22;
 
 function cleanText(val: ExcelJS.CellValue): string {
   if (val === null || val === undefined) return '';
@@ -36,18 +36,20 @@ function cleanText(val: ExcelJS.CellValue): string {
 }
 
 function wrapLines(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+  const safeMaxW = Math.max(8, maxWidth);
   const rawLines = text.split(/\r?\n/);
   const result: string[] = [];
   for (const raw of rawLines) {
-    if (!raw) {
+    const trimmed = raw.trimEnd();
+    if (!trimmed) {
       result.push('');
       continue;
     }
-    const words = raw.split(' ');
+    const words = trimmed.split(/\s+/);
     let current = '';
     for (const w of words) {
       const candidate = current ? `${current} ${w}` : w;
-      if (font.widthOfTextAtSize(candidate, size) <= maxWidth || !current) {
+      if (font.widthOfTextAtSize(candidate, size) <= safeMaxW || !current) {
         current = candidate;
       } else {
         result.push(current);
@@ -107,7 +109,7 @@ async function renderWorkbookToPdf(xlsxBuf: Buffer, stampBytes: Buffer | null): 
     for (let c = 1; c <= maxCol; c++) {
       const col = ws.getColumn(c);
       const wChars = col.hidden ? 0 : (col.width || 10);
-      rawColWidths.push(wChars * 6.2);
+      rawColWidths.push(wChars * 5.6);
     }
     const totalRawW = rawColWidths.reduce((s, v) => s + v, 0) || 1;
     const availW = A4_W - MARGIN_X * 2;
@@ -116,20 +118,70 @@ async function renderWorkbookToPdf(xlsxBuf: Buffer, stampBytes: Buffer | null): 
     const colX: number[] = [MARGIN_X];
     for (let c = 0; c < maxCol; c++) colX.push(colX[c] + colWidths[c]);
 
-    const getRowH = (r: number) => {
+    const getBaseRowH = (r: number) => {
       const row = ws.getRow(r);
       if (row.hidden) return 0;
-      return (row.height || 15) * scale;
+      return Math.max(10, (row.height || 14.5) * scale);
     };
 
-    // Ngắt trang theo chiều dọc A4
-    const availH = A4_H - MARGIN_Y * 2;
+    // PASS 1: Tính trước chiều cao thực tế từng dòng (auto-fit) để không bao giờ bị đè chữ
+    const rowHeights: number[] = new Array(maxRow + 1).fill(0);
+    for (let r = 1; r <= maxRow; r++) {
+      rowHeights[r] = getBaseRowH(r);
+    }
+
+    const padX = 2.5;
+    const padY = 2;
+
+    for (let r = 1; r <= maxRow; r++) {
+      if (rowHeights[r] <= 0) continue;
+      for (let c = 1; c <= maxCol; c++) {
+        const key = `${r},${c}`;
+        if (skipSet.has(key)) continue;
+        const m = masterMap.get(key) || { r1: r, c1: c, r2: r, c2: c };
+        const cell = ws.getCell(r, c);
+        const rawText = cleanText(cell.value).trim();
+        if (!rawText) continue;
+
+        const isBold = Boolean(cell.font?.bold);
+        const font = isBold ? fontBold : fontRegular;
+        const fontSize = Math.max(5.5, Math.min(13, (cell.font?.size || 9) * scale * 0.96));
+        const lineH = fontSize * 1.22;
+
+        // Cho phép tràn ngang nếu các ô bên phải cùng dòng trống (chỉ áp dụng cho ô không merge hoặc header không viền)
+        let boxW = colX[m.c2] - colX[m.c1 - 1];
+        const wrapText = cell.alignment?.wrapText !== false;
+        if (!wrapText && m.r1 === m.r2) {
+          let cc = m.c2 + 1;
+          while (cc <= maxCol && !skipSet.has(`${r},${cc}`) && !cleanText(ws.getCell(r, cc).value).trim()) {
+            boxW += colWidths[cc - 1];
+            cc++;
+          }
+        }
+
+        const lines = wrapLines(rawText, font, fontSize, Math.max(8, boxW - padX * 2));
+        const neededH = lines.length * lineH + padY * 2;
+
+        if (m.r1 === m.r2) {
+          if (neededH > rowHeights[r]) rowHeights[r] = neededH;
+        } else {
+          let currentSpanH = 0;
+          for (let rr = m.r1; rr <= m.r2; rr++) currentSpanH += rowHeights[rr];
+          if (neededH > currentSpanH) {
+            const extra = neededH - currentSpanH;
+            rowHeights[m.r2] += extra;
+          }
+        }
+      }
+    }
+
+    // PASS 2: Vẽ lên PDF với chiều cao dòng đã được auto-fit
     let page = pdfDoc.addPage([A4_W, A4_H]);
     let curY = A4_H - MARGIN_Y;
     let anchor: { page: typeof page; x: number; y: number } | null = null;
 
     for (let r = 1; r <= maxRow; r++) {
-      const rowH = getRowH(r);
+      const rowH = rowHeights[r];
       if (rowH <= 0) continue;
 
       if (curY - rowH < MARGIN_Y) {
@@ -148,7 +200,7 @@ async function renderWorkbookToPdf(xlsxBuf: Buffer, stampBytes: Buffer | null): 
         const x = colX[m.c1 - 1];
         const w = colX[m.c2] - colX[m.c1 - 1];
         let h = 0;
-        for (let rr = m.r1; rr <= m.r2; rr++) h += getRowH(rr);
+        for (let rr = m.r1; rr <= m.r2; rr++) h += rowHeights[rr];
         const yTop = rowTop;
         const yBottom = yTop - h;
 
@@ -168,7 +220,7 @@ async function renderWorkbookToPdf(xlsxBuf: Buffer, stampBytes: Buffer | null): 
           page.drawLine({ start: { x, y: yTop }, end: { x, y: yBottom }, thickness, color: lineColor });
         }
         if (hasBorderSide(border.right)) {
-          page.drawLine({ start: { x: x + w, y: yTop }, end: { x: x + w, y: yBottom }, thickness, color: lineColor });
+          page.drawLine({ start: { x, y: yTop }, end: { x: x + w, y: yBottom }, thickness, color: lineColor });
         }
 
         const rawText = cleanText(cell.value).trim();
@@ -182,28 +234,38 @@ async function renderWorkbookToPdf(xlsxBuf: Buffer, stampBytes: Buffer | null): 
 
         const isBold = Boolean(cell.font?.bold);
         const font = isBold ? fontBold : fontRegular;
-        const fontSize = Math.max(5.5, Math.min(14, (cell.font?.size || 9) * scale));
-        const padX = 2;
-        const lines = wrapLines(rawText, font, fontSize, Math.max(4, w - padX * 2));
-        const lineH = fontSize * 1.18;
+        const fontSize = Math.max(5.5, Math.min(13, (cell.font?.size || 9) * scale * 0.96));
+        const lineH = fontSize * 1.22;
+
+        let drawBoxW = w;
+        const wrapText = cell.alignment?.wrapText !== false;
+        if (!wrapText && m.r1 === m.r2) {
+          let cc = m.c2 + 1;
+          while (cc <= maxCol && !skipSet.has(`${r},${cc}`) && !cleanText(ws.getCell(r, cc).value).trim()) {
+            drawBoxW += colWidths[cc - 1];
+            cc++;
+          }
+        }
+
+        const lines = wrapLines(rawText, font, fontSize, Math.max(8, drawBoxW - padX * 2));
         const textBlockH = lines.length * lineH;
 
         const vAlign = cell.alignment?.vertical || 'middle';
-        let startY = yTop - fontSize - 1;
+        let startY = yTop - padY - fontSize;
         if (vAlign === 'middle') {
-          startY = yBottom + (h + textBlockH) / 2 - fontSize;
+          startY = yBottom + (h + textBlockH) / 2 - fontSize - 0.5;
         } else if (vAlign === 'bottom') {
-          startY = yBottom + textBlockH - fontSize + 1;
+          startY = yBottom + padY + textBlockH - fontSize;
         }
 
         const hAlign = cell.alignment?.horizontal || 'left';
         lines.forEach((ln, idx) => {
           const ly = startY - idx * lineH;
-          if (ly < yBottom - 2) return;
+          if (ly < yBottom - 1) return;
           const tw = font.widthOfTextAtSize(ln, fontSize);
           let lx = x + padX;
-          if (hAlign === 'center') lx = x + (w - tw) / 2;
-          else if (hAlign === 'right') lx = x + w - tw - padX;
+          if (hAlign === 'center') lx = x + (drawBoxW - tw) / 2;
+          else if (hAlign === 'right') lx = x + drawBoxW - tw - padX;
           try {
             page.drawText(ln, { x: lx, y: ly, size: fontSize, font, color: rgb(0, 0, 0) });
           } catch {
