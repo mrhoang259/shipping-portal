@@ -1,3 +1,4 @@
+import { printWorkbookAsA4Pdf } from '@/lib/print-inv-pkl';
 ﻿'use client';
 import { useAuth } from '@/components/AuthProvider';
 
@@ -964,15 +965,11 @@ export default function ShippingDocumentsPage() {
         alert('Không tạo được file Excel tạm để chuyển sang PDF.');
         return;
       }
-      const fd = new FormData();
-      fd.append('file', resExcel.blob, resExcel.filename);
-      fd.append('withSignature', withSignature ? '1' : '0');
-      const res = await fetch('/api/export-pdf', { method: 'POST', body: fd });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err?.error || 'Convert PDF thất bại');
-      }
-      const pdfBlob = await res.blob();
+      await printWorkbookAsA4Pdf(resExcel.blob, {
+        withSignature: Boolean(withSignature),
+        title: resExcel.filename.replace(/\.xlsx$/i, ''),
+      });
+      return;
       const url = URL.createObjectURL(pdfBlob);
       const a = document.createElement('a');
       a.href = url;
