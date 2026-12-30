@@ -3573,6 +3573,7 @@ const table = tableRef.current;
             id: 'gen-' + Date.now() + '-' + i,
             invoice_no: r.invoice_number || '',
             invoice_number: r.invoice_number || '',
+            swed_month: r.swed_month || (r.swed ? new Date(r.swed).toLocaleString('en-US', { month: 'short', year: 'numeric' }).replace(' ', '-') : ''),
             wsv_po_number: r.factory_po_number,
             ship_window_end_date: r.swed,
             requested_ready_date: r.rtd,
