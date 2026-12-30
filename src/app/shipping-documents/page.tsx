@@ -1,5 +1,4 @@
-'use client';
-import { printWorkbookAsA4Pdf } from '@/lib/print-inv-pkl';
+﻿'use client';
 import { useAuth } from '@/components/AuthProvider';
 
 import { normalizeLoadPlanRow } from '@/lib/rowAdapters';
@@ -965,12 +964,24 @@ export default function ShippingDocumentsPage() {
         alert('Không tạo được file Excel tạm để chuyển sang PDF.');
         return;
       }
-      await printWorkbookAsA4Pdf(resExcel.blob, {
-        withSignature: Boolean(withSignature),
-        title: resExcel.filename.replace(/\.xlsx$/i, ''),
-      });
-      return;
-} catch (err: any) {
+      const fd = new FormData();
+      fd.append('file', resExcel.blob, resExcel.filename);
+      fd.append('withSignature', withSignature ? '1' : '0');
+      const res = await fetch('/api/export-pdf', { method: 'POST', body: fd });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error || 'Convert PDF thất bại');
+      }
+      const pdfBlob = await res.blob();
+      const url = URL.createObjectURL(pdfBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = resExcel.filename.replace(/\.xlsx$/i, '.pdf');
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
       console.error('Export PDF error:', err);
       alert('Lỗi xuất PDF: ' + (err?.message || 'Vui lòng kiểm tra LibreOffice trên máy.'));
     }
