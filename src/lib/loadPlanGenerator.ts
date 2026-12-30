@@ -65,6 +65,7 @@ export interface GeneratedLoadPlanRow {
   nexus_docs_upload: string;
   factory_remark: string;
   is_check: boolean;
+  invoice_number?: string;
   invoice_date: string;
   hts_code: string;
   po_category: string;
@@ -550,8 +551,74 @@ export function generateLoadPlanFromOrders(
     }
   }
 
+  // Group outRows into blocks (data rows + their trailing total row) and sort:
+  // 1) SWED ascending (earlier date on top)
+  // 2) Block CBM ascending (smallest CBM on top per date)
+  // 3) Method priority: Air -> LCL -> FCL
+  const parseSwedToMs = (val: unknown): number => {
+    const s = String(val ?? '').trim();
+    if (!s) return Number.MAX_SAFE_INTEGER;
+    const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (iso) return Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    const dmy = s.match(/^(\d{1,2})[-/]([A-Za-z]{3}|\d{1,2})[-/](\d{4})$/);
+    if (dmy) {
+      const months: Record<string, number> = {
+        jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+        jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+      };
+      const mStr = dmy[2].toLowerCase();
+      const mIdx = mStr in months ? months[mStr] : Number(mStr) - 1;
+      if (mIdx >= 0 && mIdx <= 11) {
+        return Date.UTC(Number(dmy[3]), mIdx, Number(dmy[1]));
+      }
+    }
+    const parsed = Date.parse(s);
+    return Number.isNaN(parsed) ? Number.MAX_SAFE_INTEGER : parsed;
+  };
+
+  const getBlockMethodRank = (blockRows: GeneratedLoadPlanRow[]): number => {
+    const dataRows = blockRows.filter((r) => r.kind !== 'total');
+    const sample = dataRows[0] ?? blockRows[0];
+    const method = String(sample?.shipment_method ?? '').trim().toUpperCase();
+    const equip = String(sample?.equip_type ?? '').trim().toUpperCase();
+    if (method.includes('AIR') || equip.includes('AIR') || equip.includes('PRIVATE PARCEL')) return 0;
+    if (method.includes('LCL') || equip.includes('LCL')) return 1;
+    if (method.includes('FCL') || equip.includes('FCL')) return 2;
+    return 3;
+  };
+
+  const blocks: GeneratedLoadPlanRow[][] = [];
+  let curBlock: GeneratedLoadPlanRow[] = [];
+  for (const r of outRows) {
+    curBlock.push(r);
+    if (r.kind === 'total') {
+      blocks.push(curBlock);
+      curBlock = [];
+    }
+  }
+  if (curBlock.length > 0) blocks.push(curBlock);
+
+  blocks.sort((a, b) => {
+    const aData = a.filter((r) => r.kind !== 'total');
+    const bData = b.filter((r) => r.kind !== 'total');
+
+    const aSwed = aData.length > 0 ? Math.min(...aData.map((r) => parseSwedToMs(r.swed))) : Number.MAX_SAFE_INTEGER;
+    const bSwed = bData.length > 0 ? Math.min(...bData.map((r) => parseSwedToMs(r.swed))) : Number.MAX_SAFE_INTEGER;
+    if (aSwed !== bSwed) return aSwed - bSwed;
+
+    const aTotal = a.find((r) => r.kind === 'total');
+    const bTotal = b.find((r) => r.kind === 'total');
+    const aCbm = Number(aTotal?.cbm ?? aData.reduce((s, r) => s + (Number(r.cbm) || 0), 0));
+    const bCbm = Number(bTotal?.cbm ?? bData.reduce((s, r) => s + (Number(r.cbm) || 0), 0));
+    if (aCbm !== bCbm) return aCbm - bCbm;
+
+    return getBlockMethodRank(a) - getBlockMethodRank(b);
+  });
+
+  const sortedOutRows = blocks.flat();
+
   return {
-    rows: outRows,
+    rows: sortedOutRows,
     duplicatePOs: Array.from(duplicateSet),
     groupsProcessed: groups.size,
     containerCount,
@@ -607,7 +674,7 @@ export async function exportGeneratedLoadPlanExcel(
     const isTotal = r.kind === 'total';
     const rowValues: (string | number)[] = [
       isTotal ? '' : r.swed_month,
-      '',
+      (isTotal ? '' : (r.invoice_number ?? '')),
       isTotal ? '' : r.invoice_date,
       isTotal ? '' : r.nexus_invoice_status,
       '',

@@ -600,6 +600,8 @@ export default function LoadPlanPage() {
   const [bulkEditColSearch, setBulkEditColSearch] = useState('');
   const [archiveModalOpen, setArchiveModalOpen] = useState(false);
   const [archiveReason, setArchiveReason] = useState('Shipment completed');
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteReason, setDeleteReason] = useState('');
 
   const formatArchiveTimestamp = () => {
     const d = new Date();
@@ -633,6 +635,34 @@ export default function LoadPlanPage() {
       action: 'archive',
       targetRef: selectedIds.length === 1 ? selectedIds[0] : `${selectedIds.length} rows`,
       details: { reason, archivedAt: ts, keys: selectedIds },
+    });
+  };
+
+  const handleConfirmDelete = () => {
+    const reason = deleteReason.trim();
+    if (!reason) return;
+    const ts = formatArchiveTimestamp();
+    const idsToDelete = [...selectedIds];
+    const deletedRowsMeta = rows
+      .filter((r, i) => idsToDelete.includes(getRowKey(r, i)))
+      .map((r: any) => ({
+        fpo: r.wsv_po_number || r.factory_po_number || '',
+        po: r.po_number || '',
+        invoice: r.invoice_no || '',
+        equip_type: r.equip_type || '',
+        qty: r.quantity_prs || 0,
+      }));
+
+    setRows((prev: any[]) =>
+      prev.filter((r, i) => !idsToDelete.includes(getRowKey(r, i)))
+    );
+    setSelectedIds([]);
+    setDeleteModalOpen(false);
+    setDeleteReason('');
+    void logLoadPlanAudit({
+      action: 'delete',
+      targetRef: idsToDelete.length === 1 ? idsToDelete[0] : `${idsToDelete.length} rows`,
+      details: { reason, deletedAt: ts, keys: idsToDelete, deletedRows: deletedRowsMeta },
     });
   };
 
@@ -2431,6 +2461,16 @@ const table = tableRef.current;
                     >
                       {isVi ? `Lưu trữ (${selectedIds.length} dòng)` : `Archive (${selectedIds.length} rows)`}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteReason('');
+                        setDeleteModalOpen(true);
+                      }}
+                      className="px-3 h-7 text-xs font-medium rounded-lg bg-rose-600 text-white hover:bg-rose-700 shrink-0 inline-flex items-center justify-center"
+                    >
+                      {isVi ? `Xóa (${selectedIds.length} dòng)` : `Delete (${selectedIds.length} rows)`}
+                    </button>
                   </div>
                 ) : null
               ) : (
@@ -2604,7 +2644,61 @@ const table = tableRef.current;
               </div>
             )}
 
-            {archiveModalOpen && hasPermission('load_plan', 'archive') && (
+            {deleteModalOpen && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-2xl border-2 border-rose-500">
+            <div className="flex items-center gap-2 text-rose-700 mb-2">
+              <span className="text-lg leading-none">⚠️</span>
+              <h3 className="text-sm font-bold">
+                {isVi
+                  ? `Cảnh báo: Xóa vĩnh viễn ${selectedIds.length} dòng Load Plan`
+                  : `Warning: Permanently delete ${selectedIds.length} Load Plan rows`}
+              </h3>
+            </div>
+            <p className="text-xs text-slate-600 mb-3">
+              {isVi
+                ? 'Hành động này sẽ xóa các dòng đã chọn khỏi bảng Load Plan và không thể hoàn tác. Vui lòng nhập lý do xóa (bắt buộc) để hệ thống ghi log.'
+                : 'This action removes the selected rows from the Load Plan and cannot be undone. Please enter a reason (required) for audit logging.'}
+            </p>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {isVi ? 'Lý do xóa *' : 'Reason for deletion *'}
+            </label>
+            <textarea
+              value={deleteReason}
+              onChange={(e) => setDeleteReason(e.target.value)}
+              rows={2}
+              placeholder={
+                isVi
+                  ? 'Ví dụ: Xóa dòng Total bị tạo dư từ Create New Load Plan'
+                  : 'e.g., Remove duplicate Total rows created by mistake'
+              }
+              className="w-full rounded-lg border border-rose-300 px-3 py-1.5 text-sm text-slate-900 focus:border-rose-500 focus:outline-none mb-4"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteModalOpen(false);
+                  setDeleteReason('');
+                }}
+                className="px-3 h-7 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              >
+                {isVi ? 'Hủy' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={!deleteReason.trim()}
+                onClick={handleConfirmDelete}
+                className="px-3 h-7 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isVi ? 'Xác nhận xóa' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {archiveModalOpen && hasPermission('load_plan', 'archive') && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl border border-slate-200">
             <h3 className="text-sm font-bold text-slate-900 mb-1">
@@ -3428,6 +3522,8 @@ const table = tableRef.current;
           const mapped = dataOnlyRows.map((r, i) => ({
             ...r,
             id: 'gen-' + Date.now() + '-' + i,
+            invoice_no: r.invoice_number || '',
+            invoice_number: r.invoice_number || '',
             wsv_po_number: r.factory_po_number,
             ship_window_end_date: r.swed,
             requested_ready_date: r.rtd,

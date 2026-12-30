@@ -37,6 +37,50 @@ export default function CreateLoadPlanModal({
   const today = new Date();
   const next30 = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
 
+  const [invoiceMap, setInvoiceMap] = useState<Record<number, string>>({});
+  const getRowsWithInvoices = (): GeneratedLoadPlanRow[] => {
+    if (!result) return [];
+    return result.rows.map((r, i) => ({
+      ...r,
+      invoice_number: invoiceMap[i] !== undefined ? invoiceMap[i].trim() : (r.invoice_number ?? ''),
+    }));
+  };
+  const handleInvoiceChange = (rowIdx: number, val: string) => {
+    if (!result) return;
+    const row = result.rows[rowIdx];
+    setInvoiceMap((prev) => {
+      const next = { ...prev, [rowIdx]: val };
+      if (row && row.kind === 'total') {
+        for (let i = rowIdx - 1; i >= 0; i--) {
+          if (result.rows[i].kind === 'total') break;
+          next[i] = val;
+        }
+      }
+      return next;
+    });
+  };
+
+  const findDuplicateBlockInvoices = (rowsToCheck: GeneratedLoadPlanRow[]): string[] => {
+    const invoiceToBlocks = new Map<string, Set<number>>();
+    let blockIdx = 0;
+    for (let i = 0; i < rowsToCheck.length; i++) {
+      const r = rowsToCheck[i];
+      if (r.kind !== 'total') {
+        const inv = String(r.invoice_number ?? '').trim().toUpperCase();
+        if (inv) {
+          if (!invoiceToBlocks.has(inv)) invoiceToBlocks.set(inv, new Set());
+          invoiceToBlocks.get(inv)!.add(blockIdx);
+        }
+      } else {
+        blockIdx += 1;
+      }
+    }
+    const dups: string[] = [];
+    for (const [inv, blocks] of invoiceToBlocks.entries()) {
+      if (blocks.size > 1) dups.push(inv);
+    }
+    return dups;
+  };
   const [fromDate, setFromDate] = useState(today.toISOString().slice(0, 10));
   const [toDate, setToDate] = useState(next30.toISOString().slice(0, 10));
   const [selectedOrderTypes, setSelectedOrderTypes] = useState<string[]>(['ON', 'DIST']);
@@ -49,6 +93,46 @@ export default function CreateLoadPlanModal({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [result, setResult] = useState<LoadPlanGenerationResult | null>(null);
+  const duplicateInvoices = result ? findDuplicateBlockInvoices(getRowsWithInvoices()) : [];
+  const [startInvoice, setStartInvoice] = useState('');
+  const handleFillInvoices = () => {
+    if (!result) return;
+    const raw = startInvoice.trim();
+    if (!raw) {
+      alert(isVi ? 'Vui lòng nhập số Invoice đầu tiên.' : 'Please enter the starting Invoice number.');
+      return;
+    }
+    const match = raw.match(/^(.*?)(\d+)$/);
+    if (!match) {
+      alert(
+        isVi
+          ? 'Số Invoice phải kết thúc bằng chữ số (ví dụ: ON-WSV260046).'
+          : 'Invoice number must end with digits (e.g., ON-WSV260046).'
+      );
+      return;
+    }
+    const prefix = match[1];
+    const numStr = match[2];
+    const padLen = numStr.length;
+    let currentNum = parseInt(numStr, 10);
+
+    const nextMap: Record<number, string> = {};
+    let blockHasData = false;
+    for (let i = 0; i < result.rows.length; i++) {
+      const row = result.rows[i];
+      const invVal = prefix + String(currentNum).padStart(padLen, '0');
+      nextMap[i] = invVal;
+      if (row.kind !== 'total') {
+        blockHasData = true;
+      } else {
+        if (blockHasData) {
+          currentNum += 1;
+          blockHasData = false;
+        }
+      }
+    }
+    setInvoiceMap(nextMap);
+  };
   const [matchedCount, setMatchedCount] = useState<number>(0);
 
   const hasWarnings = useMemo(() => {
@@ -277,9 +361,42 @@ export default function CreateLoadPlanModal({
 
               {/* Preview Table */}
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full border-collapse text-left text-xs">
+                {result && result.rows.length > 0 && (
+              <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
+                <span className="font-medium text-slate-700">
+                  {isVi ? 'Điền Invoice tự động từ:' : 'Auto-fill Invoice from:'}
+                </span>
+                <input
+                  type="text"
+                  value={startInvoice}
+                  onChange={(e) => setStartInvoice(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleFillInvoices();
+                  }}
+                  placeholder="ON-WSV260046"
+                  className="w-36 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleFillInvoices}
+                  className="rounded-md bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer"
+                >
+                  Fill Invoice
+                </button>
+              </div>
+            )}
+            {duplicateInvoices.length > 0 && (
+              <div className="mb-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                <span className="font-semibold">
+                  {isVi ? '⚠️ Cảnh báo trùng Invoice giữa các block:' : '⚠️ Duplicate Invoice across blocks:'}
+                </span>{' '}
+                {duplicateInvoices.join(', ')}
+              </div>
+            )}
+            <table className="w-full border-collapse text-left text-xs">
                   <thead className="sticky top-0 bg-slate-100 text-slate-700">
                     <tr>
+                      <th className="border-b border-slate-200 px-2.5 py-2 font-semibold">Invoice No</th>
                       <th className="border-b border-slate-200 px-2.5 py-2 font-semibold">Equip Type</th>
                       <th className="border-b border-slate-200 px-2.5 py-2 font-semibold">Factory PO</th>
                       <th className="border-b border-slate-200 px-2.5 py-2 font-semibold">Item</th>
@@ -308,7 +425,16 @@ export default function CreateLoadPlanModal({
 
                       return (
                         <tr key={idx} className={`border-b border-slate-100 ${rowClass}`}>
-                          <td className="whitespace-nowrap px-2.5 py-1.5 font-medium">{row.equip_type}</td>
+                          <td className="border-b border-slate-100 px-2 py-1">
+                        <input
+                          type="text"
+                          value={invoiceMap[idx] ?? (row.invoice_number ?? '')}
+                          onChange={(e) => handleInvoiceChange(idx, e.target.value)}
+                          placeholder={isTotal ? 'Gán cả block...' : 'Invoice...'}
+                          className="w-28 rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                        />
+                      </td>
+                      <td className="whitespace-nowrap px-2.5 py-1.5 font-medium">{row.equip_type}</td>
                           <td className="whitespace-nowrap px-2.5 py-1.5">{row.factory_po_number}</td>
                           <td className="whitespace-nowrap px-2.5 py-1.5">{row.buyer_item_number}</td>
                           <td className="whitespace-nowrap px-2.5 py-1.5">{row.destination_country}</td>
@@ -362,7 +488,20 @@ export default function CreateLoadPlanModal({
             <button
               type="button"
               disabled={!result || result.rows.length === 0}
-              onClick={() => result && onExportExcel(result.rows)}
+              onClick={() => {
+                if (!result) return;
+                const rowsOut = getRowsWithInvoices();
+                const dups = findDuplicateBlockInvoices(rowsOut);
+                if (dups.length > 0) {
+                  alert(
+                    isVi
+                      ? `Cảnh báo: Số Invoice bị trùng ở nhiều block khác nhau:\n- ${dups.join('\n- ')}\n\nVui lòng kiểm tra và sửa lại trước khi xuất Excel.`
+                      : `Warning: Duplicate Invoice numbers across different blocks:\n- ${dups.join('\n- ')}\n\nPlease fix them before exporting to Excel.`
+                  );
+                  return;
+                }
+                onExportExcel(rowsOut);
+              }}
               className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               <Download className="h-4 w-4" />
@@ -373,10 +512,19 @@ export default function CreateLoadPlanModal({
                 type="button"
                 disabled={!result || result.rows.length === 0}
                 onClick={() => {
-                  if (result) {
-                    onApply(result.rows);
-                    onClose();
+                  if (!result) return;
+                  const rowsOut = getRowsWithInvoices();
+                  const dups = findDuplicateBlockInvoices(rowsOut);
+                  if (dups.length > 0) {
+                    alert(
+                      isVi
+                        ? `Cảnh báo: Số Invoice bị trùng ở nhiều block khác nhau:\n- ${dups.join('\n- ')}\n\nVui lòng kiểm tra và sửa lại trước khi lưu vào Load Plan.`
+                        : `Warning: Duplicate Invoice numbers across different blocks:\n- ${dups.join('\n- ')}\n\nPlease fix them before saving to Load Plan.`
+                    );
+                    return;
                   }
+                  onApply(rowsOut);
+                  onClose();
                 }}
                 className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
               >

@@ -53,6 +53,7 @@ export default function AdminAuditLogsPage() {
   const { loading: authLoading, hasPermission, isAdmin } = useAuth();
   const canView = isAdmin || hasPermission('admin_users', 'view');
   const [logs, setLogs] = useState<AuditLogRow[]>([]);
+  const [detailLog, setDetailLog] = useState<AuditLogRow | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [moduleFilter, setModuleFilter] = useState('ALL');
@@ -237,7 +238,20 @@ export default function AdminAuditLogsPage() {
                           {badge.label}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-slate-700">{row.target_ref || '—'}</td>
+                      <td className="px-3 py-2 text-slate-700">
+                        {Array.isArray(row.details?.deletedRows) && (row.details.deletedRows as Array<Record<string, unknown>>).length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => setDetailLog(row)}
+                            className="font-medium text-blue-600 underline hover:text-blue-800 cursor-pointer"
+                            title="Bấm để xem chi tiết các dòng đã xóa"
+                          >
+                            {row.target_ref || `${(row.details.deletedRows as Array<Record<string, unknown>>).length} rows`}
+                          </button>
+                        ) : (
+                          row.target_ref || '—'
+                        )}
+                      </td>
                       <td className="px-3 py-2 text-slate-600">
                         {row.field_name ||
                           (row.details && typeof row.details.reason === 'string'
@@ -263,6 +277,69 @@ export default function AdminAuditLogsPage() {
           </div>
         )}
       </div>
+      {detailLog && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => setDetailLog(null)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[85vh] flex flex-col rounded-xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Chi tiết các dòng Load Plan đã xóa ({Array.isArray(detailLog.details?.deletedRows) ? detailLog.details.deletedRows.length : 0} dòng)
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Người thực hiện: <span className="font-medium">{detailLog.user_email || '—'}</span>
+                  {' · '}Thời gian: <span className="font-medium">{formatTime(detailLog.created_at)}</span>
+                  {typeof detailLog.details?.reason === 'string' && detailLog.details.reason ? (
+                    <>
+                      {' · '}Lý do: <span className="font-semibold text-rose-700">{detailLog.details.reason}</span>
+                    </>
+                  ) : null}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailLog(null)}
+                className="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+            <div className="overflow-auto flex-1 p-4">
+              <table className="w-full text-xs border-collapse">
+                <thead className="sticky top-0 bg-slate-100 text-slate-700">
+                  <tr>
+                    <th className="px-2.5 py-2 border border-slate-200 text-center font-semibold w-12">STT</th>
+                    <th className="px-2.5 py-2 border border-slate-200 text-left font-semibold">Factory PO</th>
+                    <th className="px-2.5 py-2 border border-slate-200 text-left font-semibold">PO Number</th>
+                    <th className="px-2.5 py-2 border border-slate-200 text-left font-semibold">Invoice</th>
+                    <th className="px-2.5 py-2 border border-slate-200 text-center font-semibold">Equip type</th>
+                    <th className="px-2.5 py-2 border border-slate-200 text-right font-semibold">QTY (prs)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {((detailLog.details?.deletedRows as Array<Record<string, unknown>>) || []).map((dr, idx) => (
+                    <tr key={idx} className="hover:bg-slate-50">
+                      <td className="px-2.5 py-1.5 border border-slate-200 text-center text-slate-500">{idx + 1}</td>
+                      <td className="px-2.5 py-1.5 border border-slate-200 font-medium text-slate-900">{String(dr.fpo || '—')}</td>
+                      <td className="px-2.5 py-1.5 border border-slate-200 text-slate-700">{String(dr.po || '—')}</td>
+                      <td className="px-2.5 py-1.5 border border-slate-200 text-slate-700">{String(dr.invoice || '—')}</td>
+                      <td className="px-2.5 py-1.5 border border-slate-200 text-center text-slate-700">{String(dr.equip_type || '—')}</td>
+                      <td className="px-2.5 py-1.5 border border-slate-200 text-right tabular-nums text-slate-900">
+                        {Number(dr.qty || 0).toLocaleString('en-US')}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
