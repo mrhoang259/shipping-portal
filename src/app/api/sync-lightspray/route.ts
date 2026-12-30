@@ -92,11 +92,13 @@ function normalizeDate(input: string): string {
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
-    const rawPos: string[] = Array.isArray(body.poNumbers)
-      ? body.poNumbers
-      : body.poNumber
-        ? [String(body.poNumber)]
-        : [];
+    const rawPos: string[] = Array.isArray(body.pos)
+      ? body.pos
+      : Array.isArray(body.poNumbers)
+        ? body.poNumbers
+        : body.poNumber
+          ? [String(body.poNumber)]
+          : [];
     const poNumbers = rawPos.map((p) => String(p).trim()).filter(Boolean);
     const shipDate = normalizeDate(String(body.shipDate || ''));
     const bookingNo = String(body.bookingNo || body.bookingRef || '').trim();
