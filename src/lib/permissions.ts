@@ -25,6 +25,9 @@
   | 'export_asp_tracking'
   | 'sync_eir_truck_seal'
   | 'manage_eir_signoff'
+  | 'sync_ls'
+  | 'sync_asp'
+  | 'view_sync_alerts'
   | 'config_eir_lock_days';
 
 export type ModuleKey =
@@ -139,8 +142,7 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       'export_shipment_report',
       'export_shipment_schedule',
       'export_weekly_plan',
-      'export_shipment_details',
-    ],
+      'export_shipment_details', 'sync_ls', 'view_sync_alerts'],
     actionItems: [
       { key: 'view', label: 'Xem bảng & lọc / tìm kiếm' },
       { key: 'create', label: 'Import Final Load Plan (.xlsx)' },
@@ -154,6 +156,8 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
       { key: 'export_shipment_schedule', label: 'Xuất 02. Shipment schedule' },
       { key: 'export_weekly_plan', label: 'Xuất 03. Weekly loading plan' },
       { key: 'export_shipment_details', label: 'Xuất 04. Shipment details' },
+      { key: 'sync_ls', label: 'Đồng bộ / bật-tắt SYNC (LightSpray)' },
+      { key: 'view_sync_alerts', label: 'Xem cảnh báo quá hạn SYNC (> 2 ngày)' },
     ],
   },
   {
@@ -207,13 +211,15 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
   {
     key: 'shipment_tracking',
     label: 'Shipment Tracking (Theo dõi giao hàng)',
-    actions: ['view', 'create', 'delete', 'export', 'import_asp'],
+    actions: ['view', 'create', 'delete', 'export', 'import_asp', 'sync_asp', 'view_sync_alerts'],
     actionItems: [
       { key: 'view', label: 'Xem tiến độ giao hàng (đa khách hàng)' },
       { key: 'create', label: 'Thêm khách hàng mới (+ Add Customer)' },
       { key: 'delete', label: 'Xóa khách hàng (yêu cầu mật khẩu Admin)' },
       { key: 'export', label: 'Xuất file Tango Balance Order' },
       { key: 'import_asp', label: 'Import file thực xuất Shipment File (.xlsx)' },
+      { key: 'sync_asp', label: 'Đồng bộ / bật-tắt SYNC (ASP)' },
+      { key: 'view_sync_alerts', label: 'Xem cảnh báo quá hạn SYNC (> 2 ngày)' },
     ],
   },
   {
@@ -321,4 +327,7 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   sync_eir_truck_seal: 'Đồng bộ Cont/Truck & Seal (EIR)',
   manage_eir_signoff: 'Quản lý ký xác nhận EIR',
   config_eir_lock_days: 'Cấu hình số ngày khóa EIR',
+  sync_ls: 'Đồng bộ / bật-tắt SYNC (LightSpray)',
+  sync_asp: 'Đồng bộ / bật-tắt SYNC (ASP)',
+  view_sync_alerts: 'Xem cảnh báo quá hạn SYNC (> 2 ngày)',
 };
