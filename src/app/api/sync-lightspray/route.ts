@@ -105,22 +105,13 @@ export async function POST(req: Request) {
     const commit = Boolean(body.commit);
 
     if (poNumbers.length === 0 || !shipDate) {
-      return NextResponse.json(
-        { ok: false, error: 'Thiếu số PO hoặc Ship date (Exit Factory).' },
-        { status: 400 }
-      );
+      return NextResponse.json({ ok: false, error: 'Thiếu số PO hoặc Ship date (Exit Factory).', output: String('Thiếu số PO hoặc Ship date (Exit Factory).') }, { status: 400 });
     }
 
     const user = process.env.LIGHTSPRAY_USER || '';
     const pass = process.env.LIGHTSPRAY_PASS || '';
     if (!user || !pass) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: 'Thiếu biến môi trường LIGHTSPRAY_USER / LIGHTSPRAY_PASS trên server.',
-        },
-        { status: 500 }
-      );
+      return NextResponse.json({ ok: false, error: 'Thiếu biến môi trường LIGHTSPRAY_USER / LIGHTSPRAY_PASS trên server.',, output: String('Thiếu biến môi trường LIGHTSPRAY_USER / LIGHTSPRAY_PASS trên server.',) }, { status: 500 });
     }
 
     // 1. Login to LightSpray via Next.js Server Action
@@ -214,6 +205,7 @@ export async function POST(req: Request) {
 
     // Dry run mode: return preview without recording
     if (!commit) {
+      const msg = `[DRY RUN] Sẵn sàng tạo shipment cho ${poNumbers.join(', ')} (${totalPairs} prs, ngày ${shipDate}${bookingNo ? `, booking ${bookingNo}` : ''}).`;
       return NextResponse.json({
         ok: true,
         mode: 'dry-run',
@@ -225,7 +217,8 @@ export async function POST(req: Request) {
         country: primary.country || '',
         warehouse: primary.warehouse || '',
         mos: primary.mos || '',
-        message: `[DRY RUN] Sẵn sàng tạo shipment cho ${poNumbers.join(', ')} (${totalPairs} prs, ngày ${shipDate}${bookingNo ? `, booking ${bookingNo}` : ''}).`,
+        message: msg,
+        output: msg,
       });
     }
 
@@ -265,6 +258,7 @@ export async function POST(req: Request) {
       );
     }
 
+    const msg = `DA BAM RECORD!\nPO: ${poNumbers.join(', ')}\nTổng số lượng: ${totalPairs} prs\nShip date: ${shipDate}${bookingNo ? `\nBooking: ${bookingNo}` : ''}\nĐã đồng bộ thành công sang LightSpray.`;
     return NextResponse.json({
       ok: true,
       mode: 'commit',
@@ -273,10 +267,11 @@ export async function POST(req: Request) {
       bookingNo,
       totalPairs,
       linesCount: lines.length,
-      message: `Đã đồng bộ thành công ${poNumbers.join(', ')} (${totalPairs} prs) sang LightSpray.`,
+      message: msg,
+      output: msg,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: message, output: String(message) }, { status: 500 });
   }
 }
