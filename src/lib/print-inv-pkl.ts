@@ -127,7 +127,7 @@ export async function printWorkbookAsA4Pdf(
           cell.alignment?.horizontal ? `text-align:${cell.alignment.horizontal}` : 'text-align:left',
           cell.alignment?.vertical ? `vertical-align:${cell.alignment.vertical}` : 'vertical-align:middle',
           'padding:2px 3px',
-          'word-break:break-word',
+          'word-break:normal',
         ].filter(Boolean);
 
         const isStampAnchor = withSignature && r === stampRow && c === stampCol;
@@ -195,7 +195,7 @@ export async function printWorkbookAsA4Pdf(
     .doc-table td {
       font-size: 8pt;
       line-height: 1.25;
-      overflow-wrap: anywhere;
+      overflow-wrap:break-word;
     }
     @media screen {
       body {
@@ -240,20 +240,17 @@ export async function printWorkbookAsA4Pdf(
     <button onclick="window.print()">In / Lưu PDF (A4)</button>
   </div>
   ${sheetsHtml.join('\n')}
-  <script>
-    window.addEventListener('load', function () {
-      setTimeout(function () { window.print(); }, 400);
-    });
-  </script>
+  
 </body>
 </html>`;
 
-  const win = window.open('', '_blank', 'width=980,height=800');
+  const htmlBlob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const blobUrl = URL.createObjectURL(htmlBlob);
+  const win = window.open(blobUrl, '_blank', 'width=1024,height=820');
   if (!win) {
+    URL.revokeObjectURL(blobUrl);
     alert('Trình duyệt đang chặn popup. Vui lòng cho phép mở popup để in/lưu PDF.');
     return;
   }
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
 }
