@@ -970,15 +970,7 @@ export default function ShippingDocumentsPage() {
         title: resExcel.filename.replace(/\.xlsx$/i, ''),
       });
       return;
-      const url = URL.createObjectURL(pdfBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = resExcel.filename.replace(/\.xlsx$/i, '.pdf');
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err: any) {
+} catch (err: any) {
       console.error('Export PDF error:', err);
       alert('Lỗi xuất PDF: ' + (err?.message || 'Vui lòng kiểm tra LibreOffice trên máy.'));
     }
