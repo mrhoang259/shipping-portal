@@ -750,7 +750,7 @@ export default function LoadPlanPage() {
             skipNextSaveRef.current = true;
             const normalized = data.rows.map(recalcRow);
             lastSyncedRowsRef.current = JSON.parse(JSON.stringify(normalized));
-            setRows(normalized);
+            setRows(normalized.map(recalcRow));
           }
           if (Array.isArray(data.baseline_headers) && data.baseline_headers.length > 0) {
             setBaselineHeaders(data.baseline_headers);
