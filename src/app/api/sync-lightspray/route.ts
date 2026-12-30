@@ -111,7 +111,7 @@ export async function POST(req: Request) {
     const user = process.env.LIGHTSPRAY_USER || '';
     const pass = process.env.LIGHTSPRAY_PASS || '';
     if (!user || !pass) {
-      return NextResponse.json({ ok: false, error: 'Thiếu biến môi trường LIGHTSPRAY_USER / LIGHTSPRAY_PASS trên server.',, output: String('Thiếu biến môi trường LIGHTSPRAY_USER / LIGHTSPRAY_PASS trên server.',) }, { status: 500 });
+      return NextResponse.json({ ok: false, error: 'Thiếu biến môi trường LIGHTSPRAY_USER / LIGHTSPRAY_PASS trên server.', output: String('Thiếu biến môi trường LIGHTSPRAY_USER / LIGHTSPRAY_PASS trên server.',) }, { status: 500 });
     }
 
     // 1. Login to LightSpray via Next.js Server Action
