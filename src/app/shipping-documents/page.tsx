@@ -2201,10 +2201,15 @@ export default function ShippingDocumentsPage() {
                 type="button"
                 onClick={() => {
                   setShowPdfModal(false);
-                  const firstDoc = docs.find((d) => selectedIds.includes(d.id));
-                  if (firstDoc) {
-                    void handleExportPdfDoc(firstDoc, pdfIncludeSignature);
-                  }
+                  const picked = docs.filter((d) => selectedIds.includes(d.id));
+                  void (async () => {
+                    for (let i = 0; i < picked.length; i++) {
+                      await handleExportPdfDoc(picked[i], pdfIncludeSignature);
+                      if (i < picked.length - 1) {
+                        await new Promise((r) => setTimeout(r, 600));
+                      }
+                    }
+                  })();
                 }}
                 className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"
               >
