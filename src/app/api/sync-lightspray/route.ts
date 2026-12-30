@@ -25,6 +25,15 @@ type LsPo = {
   cells?: LsCell[];
 };
 
+type IncomingGroup = {
+  invoiceNo?: string;
+  bookingNo?: string;
+  bookingRef?: string;
+  shipDate?: string;
+  pos?: string[];
+  poNumbers?: string[];
+};
+
 function parseCookies(res: Response): string {
   const anyHeaders = res.headers as unknown as { getSetCookie?: () => string[] };
   if (typeof anyHeaders.getSetCookie === 'function') {
@@ -44,11 +53,9 @@ function extractPoByNumber(html: string, poNumber: string): LsPo | null {
   const idx = text.indexOf(needle);
   if (idx === -1) return null;
 
-  // Walk backwards to find the opening '{' of this PO object
   const start = text.lastIndexOf('{"id":"', idx);
   if (start === -1) return null;
 
-  // Walk forward tracking brace depth to get the exact JSON object
   let depth = 0;
   let inString = false;
   let escape = false;
@@ -81,7 +88,6 @@ function extractPoByNumber(html: string, poNumber: string): LsPo | null {
 
 function normalizeDate(input: string): string {
   const s = (input || '').trim();
-  // Convert dd/mm/yyyy -> yyyy-mm-dd if needed
   const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (m) {
     return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
@@ -92,29 +98,62 @@ function normalizeDate(input: string): string {
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => ({}));
-    const rawPos: string[] = Array.isArray(body.pos)
-      ? body.pos
-      : Array.isArray(body.poNumbers)
-        ? body.poNumbers
-        : body.poNumber
-          ? [String(body.poNumber)]
-          : [];
-    const poNumbers = rawPos.map((p) => String(p).trim()).filter(Boolean);
-    const shipDate = normalizeDate(String(body.shipDate || ''));
-    const bookingNo = String(body.bookingNo || body.bookingRef || '').trim();
+    const defaultShipDate = normalizeDate(String(body.shipDate || ''));
+    const defaultBookingNo = String(body.bookingNo || body.bookingRef || '').trim();
     const commit = Boolean(body.commit);
 
-    if (poNumbers.length === 0 || !shipDate) {
-      return NextResponse.json({ ok: false, error: 'Thiếu số PO hoặc Ship date (Exit Factory).', output: String('Thiếu số PO hoặc Ship date (Exit Factory).') }, { status: 400 });
+    // Normalize input into an array of groups (each group = 1 MES delivery)
+    const rawGroups: Array<{ invoiceNo: string; bookingNo: string; shipDate: string; poNumbers: string[] }> = [];
+
+    if (Array.isArray(body.groups) && body.groups.length > 0) {
+      for (const g of body.groups as IncomingGroup[]) {
+        const pos = Array.isArray(g.pos)
+          ? g.pos
+          : Array.isArray(g.poNumbers)
+            ? g.poNumbers
+            : [];
+        const poNumbers = Array.from(new Set(pos.map((p) => String(p).trim()).filter(Boolean)));
+        if (poNumbers.length === 0) continue;
+        rawGroups.push({
+          invoiceNo: String(g.invoiceNo || '').trim(),
+          bookingNo: String(g.bookingNo || g.bookingRef || defaultBookingNo).trim(),
+          shipDate: normalizeDate(String(g.shipDate || defaultShipDate)),
+          poNumbers,
+        });
+      }
+    } else {
+      // Fallback: single-group legacy format
+      const rawPos: string[] = Array.isArray(body.pos)
+        ? body.pos
+        : Array.isArray(body.poNumbers)
+          ? body.poNumbers
+          : body.poNumber
+            ? [String(body.poNumber)]
+            : [];
+      const poNumbers = Array.from(new Set(rawPos.map((p) => String(p).trim()).filter(Boolean)));
+      if (poNumbers.length > 0) {
+        rawGroups.push({
+          invoiceNo: String(body.invoiceNo || '').trim(),
+          bookingNo: defaultBookingNo,
+          shipDate: defaultShipDate,
+          poNumbers,
+        });
+      }
+    }
+
+    if (rawGroups.length === 0 || rawGroups.some((g) => !g.shipDate)) {
+      const msg = 'Thiếu số PO hoặc Ship date (Exit Factory).';
+      return NextResponse.json({ ok: false, error: msg, output: msg }, { status: 400 });
     }
 
     const user = process.env.LIGHTSPRAY_USER || '';
     const pass = process.env.LIGHTSPRAY_PASS || '';
     if (!user || !pass) {
-      return NextResponse.json({ ok: false, error: 'Thiếu biến môi trường LIGHTSPRAY_USER / LIGHTSPRAY_PASS trên server.', output: String('Thiếu biến môi trường LIGHTSPRAY_USER / LIGHTSPRAY_PASS trên server.',) }, { status: 500 });
+      const msg = 'Thiếu biến môi trường LIGHTSPRAY_USER / LIGHTSPRAY_PASS trên server.';
+      return NextResponse.json({ ok: false, error: msg, output: msg }, { status: 500 });
     }
 
-    // 1. Login to LightSpray via Next.js Server Action
+    // 1. Login once for the whole batch
     const loginFd = new FormData();
     loginFd.append('_1_employeeCode', user);
     loginFd.append('_1_pin', pass);
@@ -134,144 +173,189 @@ export async function POST(req: Request) {
 
     const cookieHeader = parseCookies(loginRes);
     if (!cookieHeader || !cookieHeader.includes('auth-token')) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: `Đăng nhập LightSpray thất bại (status ${loginRes.status}). Kiểm tra lại LIGHTSPRAY_USER / LIGHTSPRAY_PASS.`,
-        },
-        { status: 401 }
-      );
+      const msg = `Đăng nhập LightSpray thất bại (status ${loginRes.status}). Kiểm tra lại LIGHTSPRAY_USER / LIGHTSPRAY_PASS.`;
+      return NextResponse.json({ ok: false, error: msg, output: msg }, { status: 401 });
     }
 
-    // 2. Fetch /shipments HTML (contains RSC JSON with poId/sizeId/available)
+    // 2. Fetch /shipments HTML once
     const pageRes = await fetch(`${BASE_URL}/shipments`, {
       headers: { cookie: cookieHeader },
       cache: 'no-store',
     });
     if (!pageRes.ok) {
-      return NextResponse.json(
-        { ok: false, error: `Không tải được trang /shipments (status ${pageRes.status}).` },
-        { status: 502 }
-      );
+      const msg = `Không tải được trang /shipments (status ${pageRes.status}).`;
+      return NextResponse.json({ ok: false, error: msg, output: msg }, { status: 502 });
     }
     const html = await pageRes.text();
 
-    // 3. Extract POs and build lines from available qty
-    const foundPos: LsPo[] = [];
-    const lines: Array<{ poId: string; sizeId: string; qty: string }> = [];
+    // 3. Prepare lines for each group
+    const prepared: Array<{
+      label: string;
+      invoiceNo: string;
+      bookingNo: string;
+      shipDate: string;
+      poNumbers: string[];
+      lines: Array<{ poId: string; sizeId: string; qty: string }>;
+      totalPairs: number;
+      primary: LsPo;
+    }> = [];
     const missingPos: string[] = [];
+    const emptyGroups: string[] = [];
 
-    for (const poNo of poNumbers) {
-      const po = extractPoByNumber(html, poNo);
-      if (!po) {
-        missingPos.push(poNo);
-        continue;
-      }
-      foundPos.push(po);
-      for (const cell of po.cells || []) {
-        const avail = Number(cell.available ?? 0);
-        if (avail > 0) {
-          lines.push({
-            poId: po.id,
-            sizeId: cell.sizeId,
-            qty: String(avail),
-          });
+    for (const g of rawGroups) {
+      const label = g.invoiceNo || g.bookingNo || g.poNumbers.join(', ');
+      const foundPos: LsPo[] = [];
+      const lines: Array<{ poId: string; sizeId: string; qty: string }> = [];
+
+      for (const poNo of g.poNumbers) {
+        const po = extractPoByNumber(html, poNo);
+        if (!po) {
+          missingPos.push(poNo);
+          continue;
+        }
+        foundPos.push(po);
+        for (const cell of po.cells || []) {
+          const avail = Number(cell.available ?? 0);
+          if (avail > 0) {
+            lines.push({
+              poId: po.id,
+              sizeId: cell.sizeId,
+              qty: String(avail),
+            });
+          }
         }
       }
+
+      const totalPairs = lines.reduce((sum, l) => sum + Number(l.qty), 0);
+      if (totalPairs === 0) {
+        emptyGroups.push(label);
+        continue;
+      }
+
+      prepared.push({
+        label,
+        invoiceNo: g.invoiceNo,
+        bookingNo: g.bookingNo,
+        shipDate: g.shipDate,
+        poNumbers: foundPos.map((p) => p.wsvPoNo),
+        lines,
+        totalPairs,
+        primary: foundPos[0],
+      });
     }
 
     if (missingPos.length > 0) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: `Không tìm thấy PO trên LightSpray: ${missingPos.join(', ')}`,
-        },
-        { status: 404 }
-      );
+      const msg = `Không tìm thấy PO trên LightSpray: ${missingPos.join(', ')}`;
+      return NextResponse.json({ ok: false, error: msg, output: msg }, { status: 404 });
     }
 
-    const totalPairs = lines.reduce((sum, l) => sum + Number(l.qty), 0);
-    const primary = foundPos[0];
-
-    if (totalPairs === 0) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: `PO ${poNumbers.join(', ')} không còn số lượng available (đã ship hết trên LightSpray).`,
-        },
-        { status: 400 }
-      );
+    if (prepared.length === 0) {
+      const msg = `Không còn số lượng available để tạo shipment trên LightSpray (${emptyGroups.join(', ')}).`;
+      return NextResponse.json({ ok: false, error: msg, output: msg }, { status: 400 });
     }
 
-    // Dry run mode: return preview without recording
+    const grandTotalPairs = prepared.reduce((sum, g) => sum + g.totalPairs, 0);
+
+    // Dry run mode
     if (!commit) {
-      const msg = `[DRY RUN] Sẵn sàng tạo shipment cho ${poNumbers.join(', ')} (${totalPairs} prs, ngày ${shipDate}${bookingNo ? `, booking ${bookingNo}` : ''}).`;
+      const detailLines = prepared.map(
+        (g) => `- ${g.label}: ${g.poNumbers.join(', ')} (${g.totalPairs} prs, ngày ${g.shipDate}${g.bookingNo ? `, booking ${g.bookingNo}` : ''})`
+      );
+      const msg = `[DRY RUN] Sẵn sàng tạo ${prepared.length} phiếu shipment:\n${detailLines.join('\n')}\nTổng: ${grandTotalPairs} prs`;
       return NextResponse.json({
         ok: true,
         mode: 'dry-run',
-        poNumbers,
-        shipDate,
-        bookingNo,
-        totalPairs,
-        linesCount: lines.length,
-        country: primary.country || '',
-        warehouse: primary.warehouse || '',
-        mos: primary.mos || '',
+        totalPairs: grandTotalPairs,
+        groupsCount: prepared.length,
         message: msg,
         output: msg,
       });
     }
 
-    // 4. Commit mode: call Record Server Action
-    const recordFd = new FormData();
-    recordFd.append('_1_plantId', PLANT_ID);
-    recordFd.append('_1_lines', JSON.stringify(lines));
-    recordFd.append('_1_aqlNote', '');
-    recordFd.append('_1_shippedOn', shipDate);
-    recordFd.append('_1_bookingRef', bookingNo);
-    recordFd.append('_1_country', primary.country || '');
-    recordFd.append('_1_warehouse', primary.warehouse || '');
-    recordFd.append('_1_mos', primary.mos || '');
-    recordFd.append('_1_note', '');
-    recordFd.append('0', '[{},"$K1"]');
+    // 4. Commit mode: 1 Record request per Invoice/Booking group
+    const results: Array<{ label: string; poNumbers: string[]; totalPairs: number; ok: boolean; error?: string }> = [];
 
-    const recordRes = await fetch(`${BASE_URL}/shipments`, {
-      method: 'POST',
-      headers: {
-        accept: 'text/x-component',
-        cookie: cookieHeader,
-        'next-action': RECORD_ACTION_ID,
-        origin: BASE_URL,
-        referer: `${BASE_URL}/shipments`,
-      },
-      body: recordFd,
-    });
+    for (const g of prepared) {
+      const recordFd = new FormData();
+      recordFd.append('_1_plantId', PLANT_ID);
+      recordFd.append('_1_lines', JSON.stringify(g.lines));
+      recordFd.append('_1_aqlNote', '');
+      recordFd.append('_1_shippedOn', g.shipDate);
+      recordFd.append('_1_bookingRef', g.bookingNo);
+      recordFd.append('_1_country', g.primary.country || '');
+      recordFd.append('_1_warehouse', g.primary.warehouse || '');
+      recordFd.append('_1_mos', g.primary.mos || '');
+      recordFd.append('_1_note', g.invoiceNo ? `INV: ${g.invoiceNo}` : '');
+      recordFd.append('0', '[{},"$K1"]');
 
-    const recordText = await recordRes.text();
-    if (!recordRes.ok) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: `Gọi Record LightSpray thất bại (status ${recordRes.status}): ${recordText.slice(0, 300)}`,
+      const recordRes = await fetch(`${BASE_URL}/shipments`, {
+        method: 'POST',
+        headers: {
+          accept: 'text/x-component',
+          cookie: cookieHeader,
+          'next-action': RECORD_ACTION_ID,
+          origin: BASE_URL,
+          referer: `${BASE_URL}/shipments`,
         },
-        { status: 502 }
-      );
+        body: recordFd,
+      });
+
+      const recordText = await recordRes.text();
+      if (!recordRes.ok) {
+        results.push({
+          label: g.label,
+          poNumbers: g.poNumbers,
+          totalPairs: g.totalPairs,
+          ok: false,
+          error: `HTTP ${recordRes.status}: ${recordText.slice(0, 150)}`,
+        });
+      } else {
+        results.push({
+          label: g.label,
+          poNumbers: g.poNumbers,
+          totalPairs: g.totalPairs,
+          ok: true,
+        });
+      }
     }
 
-    const msg = `DA BAM RECORD!\nPO: ${poNumbers.join(', ')}\nTổng số lượng: ${totalPairs} prs\nShip date: ${shipDate}${bookingNo ? `\nBooking: ${bookingNo}` : ''}\nĐã đồng bộ thành công sang LightSpray.`;
-    return NextResponse.json({
-      ok: true,
-      mode: 'commit',
-      poNumbers,
-      shipDate,
-      bookingNo,
-      totalPairs,
-      linesCount: lines.length,
-      message: msg,
-      output: msg,
-    });
+    const succeeded = results.filter((r) => r.ok);
+    const failed = results.filter((r) => !r.ok);
+    const okTotalPairs = succeeded.reduce((sum, r) => sum + r.totalPairs, 0);
+
+    const logLines: string[] = [];
+    if (succeeded.length > 0) {
+      logLines.push('DA BAM RECORD!');
+    }
+    for (const r of succeeded) {
+      logLines.push(`OK - ${r.label}: ${r.poNumbers.join(', ')} (${r.totalPairs} prs)`);
+    }
+    for (const r of failed) {
+      logLines.push(`LOI - ${r.label}: ${r.error}`);
+    }
+    if (emptyGroups.length > 0) {
+      logLines.push(`BO QUA (hết available): ${emptyGroups.join(', ')}`);
+    }
+    logLines.push(`Tổng đã ghi nhận: ${okTotalPairs} prs (${succeeded.length}/${results.length} phiếu)`);
+
+    const msg = logLines.join('\n');
+    const allFailed = succeeded.length === 0;
+
+    return NextResponse.json(
+      {
+        ok: !allFailed,
+        mode: 'commit',
+        poNumbers: succeeded.flatMap((r) => r.poNumbers),
+        totalPairs: okTotalPairs,
+        groupsCount: succeeded.length,
+        message: msg,
+        output: msg,
+        ...(allFailed ? { error: msg } : {}),
+      },
+      { status: allFailed ? 502 : 200 }
+    );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ ok: false, error: message, output: String(message) }, { status: 500 });
+    return NextResponse.json({ ok: false, error: message, output: message }, { status: 500 });
   }
 }
