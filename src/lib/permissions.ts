@@ -28,6 +28,8 @@
   | 'sync_ls'
   | 'sync_asp'
   | 'view_sync_alerts'
+  | 'create_load_plan'
+  | 'export_details'
   | 'config_eir_lock_days';
 
 export type ModuleKey =
@@ -332,4 +334,6 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   sync_ls: 'Đồng bộ / bật-tắt SYNC (LightSpray)',
   sync_asp: 'Đồng bộ / bật-tắt SYNC (ASP)',
   view_sync_alerts: 'Xem cảnh báo quá hạn SYNC (> 2 ngày)',
+  create_load_plan: 'Tạo Load Plan',
+  export_details: 'Xuất PKL chi tiết',
 };
