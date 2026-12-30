@@ -189,6 +189,9 @@ export default function ForecastPage() {
   const [newModel, setNewModel] = useState('');
   const [newItem, setNewItem] = useState('');
   const [newColor, setNewColor] = useState('');
+  const [editingRowKey, setEditingRowKey] = useState<string | null>(null);
+  const [inlineEditKey, setInlineEditKey] = useState<string | null>(null);
+  const [inlineModelVal, setInlineModelVal] = useState('');
 
   const [activeTab, setActiveTab] = useState<'forecast' | 'price'>('forecast');
   // Estimated Price input theo Model (vd: 'ON||Cloudmonster 3 Hyper LS' -> '32.5')
@@ -620,6 +623,93 @@ export default function ForecastPage() {
     });
     setImportPreview(null);
   };
+  const startEditRowTop = (row: MatrixRow) => {
+    if (!canEdit) { setMsg({ type: 'err', text: 'Bạn không có quyền sửa dòng Orders Forecast.' }); return; }
+    setEditingRowKey(row.key);
+    setNewBuyer(row.buyer_name);
+    setNewModel(row.model);
+    setNewItem(row.item);
+    setNewColor(row.color);
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {}
+  };
+
+  const cancelEditRowTop = () => {
+    setEditingRowKey(null);
+    setNewBuyer('ON');
+    setNewModel('');
+    setNewItem('');
+    setNewColor('');
+  };
+
+  const updateRowIdentity = async (
+    oldRow: MatrixRow,
+    nextBuyerRaw: string,
+    nextModelRaw: string,
+    nextItemRaw: string,
+    nextColorRaw: string
+  ) => {
+    if (!canEdit) { setMsg({ type: 'err', text: 'Bạn không có quyền sửa dòng Orders Forecast.' }); return false; }
+    const b = nextBuyerRaw.trim().toUpperCase();
+    const m = nextModelRaw.trim();
+    const it = nextItemRaw.trim();
+    const col = nextColorRaw.trim();
+    if (!b || !m) {
+      setMsg({ type: 'err', text: 'BUYER và MODEL không được để trống.' });
+      return false;
+    }
+    const newStyleName = [m, it, col].filter(Boolean).join(' | ');
+    const newKey = `${b}||${newStyleName}`;
+    if (newKey === oldRow.key) {
+      setEditingRowKey(null);
+      setInlineEditKey(null);
+      return true;
+    }
+    if (rows.some((r) => r.key === newKey)) {
+      setMsg({ type: 'err', text: `Dòng "${newStyleName}" của ${b} đã có sẵn trong bảng.` });
+      return false;
+    }
+
+    setSaving(true);
+    const { error } = await supabase
+      .from('style_forecasts')
+      .update({ buyer_name: b, style_name: newStyleName })
+      .eq('buyer_name', oldRow.buyer_name)
+      .eq('style_name', oldRow.style_name);
+    setSaving(false);
+
+    if (error) {
+      setMsg({ type: 'err', text: `Lỗi cập nhật dòng: ${error.message}` });
+      return false;
+    }
+
+    setRows((prev) =>
+      sortRows(
+        prev.map((r) =>
+          r.key === oldRow.key
+            ? { ...r, key: newKey, buyer_name: b, style_name: newStyleName, model: m, item: it, color: col }
+            : r
+        )
+      )
+    );
+    setEditingRowKey(null);
+    setInlineEditKey(null);
+    setNewBuyer('ON');
+    setNewModel('');
+    setNewItem('');
+    setNewColor('');
+    setMsg({ type: 'ok', text: `Đã cập nhật "${oldRow.style_name}" → "${newStyleName}" (${b})!` });
+    return true;
+  };
+
+  const confirmEditRowTop = async () => {
+    if (!editingRowKey) return;
+    const oldRow = rows.find((r) => r.key === editingRowKey);
+    if (!oldRow) { cancelEditRowTop(); return; }
+    await updateRowIdentity(oldRow, newBuyer, newModel, newItem, newColor);
+  };
+
   const openAddModal = () => {
     setNewBuyer('ON');
     setNewModel('');
@@ -986,8 +1076,9 @@ export default function ForecastPage() {
     return null;
   }
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-6">
-      <div className="max-w-[1700px] mx-auto space-y-4">
+    <div className="h-screen overflow-hidden flex flex-col bg-slate-50 p-4 md:p-6">
+      <div className="max-w-[1700px] w-full mx-auto flex-1 min-h-0 flex flex-col gap-3">
+        <div className="shrink-0 space-y-3">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -1173,17 +1264,44 @@ export default function ForecastPage() {
             onChange={(e) => setNewColor(e.target.value)}
             className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 w-48"
           />
-          {canCreate && (
-            <button
-              type="button"
-              onClick={confirmAddRow}
-              disabled={!newModel.trim() || saving}
-              className="px-3 py-1.5 text-sm font-medium rounded-lg bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-40"
-            >
-              {saving ? 'Đang lưu...' : '+ Add Row'}
-            </button>
+          {editingRowKey ? (
+            <>
+              <button
+                type="button"
+                onClick={confirmEditRowTop}
+                disabled={!newModel.trim() || saving}
+                className="px-3 py-1.5 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40"
+              >
+                {saving ? 'Đang lưu...' : 'Lưu sửa'}
+              </button>
+              <button
+                type="button"
+                onClick={cancelEditRowTop}
+                disabled={saving}
+                className="px-3 py-1.5 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              >
+                Hủy
+              </button>
+            </>
+          ) : (
+            canCreate && (
+              <button
+                type="button"
+                onClick={confirmAddRow}
+                disabled={!newModel.trim() || saving}
+                className="px-3 py-1.5 text-sm font-medium rounded-lg bg-slate-800 text-white hover:bg-slate-900 disabled:opacity-40"
+              >
+                {saving ? 'Đang lưu...' : '+ Add Row'}
+              </button>
+            )
           )}
         </div>
+        </React.Fragment>
+        )}
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
+        {activeTab === 'forecast' && (
+        <React.Fragment>
         {/* Matrix Tables - tach rieng tung nam xep chong tren/duoi giong file Excel */}
         {loading ? (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 text-center text-slate-400 text-sm">
@@ -1249,9 +1367,9 @@ export default function ForecastPage() {
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
                   <table className="w-full text-xs text-left border-collapse">
-                    <thead className="bg-[#0B1F3A] text-white">
+                    <thead className="bg-[#0B1F3A] text-white sticky top-0 z-20">
                       <tr>
-                        <th className="py-2.5 px-2 text-center border-r border-slate-700 sticky left-0 bg-[#0B1F3A] z-20 w-10">
+                        <th className="py-2.5 px-2 text-center border-r border-slate-700 sticky left-0 bg-[#0B1F3A] z-30 w-10">
                           <input
                             type="checkbox"
                             checked={yrRows.length > 0 && yrRows.every((r) => selectedKeys.has(r.key))}
@@ -1325,7 +1443,63 @@ export default function ForecastPage() {
                                       isChecked ? 'bg-blue-50' : 'bg-white'
                                     }`}
                                   >
-                                    {r.model}
+                                    {inlineEditKey === r.key ? (
+                                      <input
+                                        type="text"
+                                        autoFocus
+                                        list="forecast-model-options"
+                                        value={inlineModelVal}
+                                        onChange={(e) => setInlineModelVal(e.target.value)}
+                                        onBlur={() => {
+                                          const val = inlineModelVal.trim();
+                                          if (val && val !== r.model) {
+                                            void updateRowIdentity(r, r.buyer_name, val, r.item, r.color);
+                                          } else {
+                                            setInlineEditKey(null);
+                                          }
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            const val = inlineModelVal.trim();
+                                            if (val && val !== r.model) {
+                                              void updateRowIdentity(r, r.buyer_name, val, r.item, r.color);
+                                            } else {
+                                              setInlineEditKey(null);
+                                            }
+                                          } else if (e.key === 'Escape') {
+                                            setInlineEditKey(null);
+                                          }
+                                        }}
+                                        className="w-full min-w-[140px] px-1.5 py-0.5 text-xs border border-blue-400 rounded bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                      />
+                                    ) : (
+                                      <div className="flex items-center justify-between gap-1 group">
+                                        <span
+                                          onDoubleClick={() => {
+                                            if (!canEdit) return;
+                                            setInlineEditKey(r.key);
+                                            setInlineModelVal(r.model);
+                                          }}
+                                          title={canEdit ? 'Nhấp đúp để sửa trực tiếp tên MODEL' : undefined}
+                                          className={canEdit ? 'cursor-text flex-1' : 'flex-1'}
+                                        >
+                                          {r.model}
+                                        </span>
+                                        {canEdit && (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              startEditRowTop(r);
+                                            }}
+                                            title="Đưa dòng này lên thanh phía trên để sửa"
+                                            className="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 text-[10px] rounded border border-slate-300 bg-slate-50 text-slate-600 hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 transition-opacity"
+                                          >
+                                            Sửa
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
                                   </td>
                                   <td className="py-1.5 px-3 font-mono text-[11px] text-slate-700 border-r border-slate-200">
                                     {r.item || '-'}
@@ -1450,7 +1624,7 @@ export default function ForecastPage() {
 
                   <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
                     <table className="w-full text-xs text-left border-collapse">
-                      <thead className="bg-[#0B1F3A] text-white">
+                      <thead className="bg-[#0B1F3A] text-white sticky top-0 z-20">
                         <tr>
                           <th className="py-2.5 px-3 border-r border-slate-700 w-16">BUYER</th>
                           <th className="py-2.5 px-3 border-r border-slate-700 min-w-[200px]">MODEL</th>
@@ -1587,6 +1761,7 @@ export default function ForecastPage() {
           </div>
         )}
 
+              </div>
       </div>
       {/* Modal Add Row */}
       {showAddModal && (
