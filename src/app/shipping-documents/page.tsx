@@ -1,6 +1,7 @@
 ﻿'use client';
 import { useAuth } from '@/components/AuthProvider';
 import PdfWakeupModal, { type PdfWakeupNotice } from '@/components/PdfWakeupModal';
+import PdfBatchProgressModal, { type PdfBatchProgress } from '@/components/PdfBatchProgressModal';
 
 import { normalizeLoadPlanRow } from '@/lib/rowAdapters';
 import { useLanguage } from '@/components/LanguageProvider';
@@ -246,6 +247,7 @@ function pickStrFlexible(obj: Record<string, any>, ...candidates: string[]): str
 }
 export default function ShippingDocumentsPage() {
   const [pdfNotice, setPdfNotice] = useState<PdfWakeupNotice | null>(null);
+  const [pdfBatchProgress, setPdfBatchProgress] = useState<PdfBatchProgress | null>(null);
   const { hasPermission } = useAuth();
   const [activeTab, setActiveTab] = useState<'docs' | 'customers'>('docs');
 
@@ -2211,7 +2213,24 @@ export default function ShippingDocumentsPage() {
                   void (async () => {
                     try {
                       const BATCH_SIZE = 5;
+                      const totalBatches = Math.ceil(picked.length / BATCH_SIZE);
+                      let completedCount = 0;
+                      setPdfBatchProgress({
+                        status: 'running',
+                        totalFiles: picked.length,
+                        totalBatches,
+                        currentBatch: 1,
+                        completedFiles: 0,
+                      });
                       for (let start = 0; start < picked.length; start += BATCH_SIZE) {
+                        const currentBatch = Math.floor(start / BATCH_SIZE) + 1;
+                        setPdfBatchProgress({
+                          status: 'running',
+                          totalFiles: picked.length,
+                          totalBatches,
+                          currentBatch,
+                          completedFiles: completedCount,
+                        });
                         const batchDocs = picked.slice(start, start + BATCH_SIZE);
                         const fd = new FormData();
                         fd.append('withSignature', pdfIncludeSignature ? '1' : '0');
@@ -2225,7 +2244,7 @@ export default function ShippingDocumentsPage() {
                         const res = await fetch('/api/export-pdf', { method: 'POST', body: fd });
                         if (!res.ok) {
                           const err = await res.json().catch(() => ({}));
-                          throw new Error(err?.error || `Batch export PDF thất bại (đợt ${Math.floor(start / BATCH_SIZE) + 1})`);
+                          throw new Error(err?.error || `Batch export PDF thất bại (đợt ${currentBatch})`);
                         }
                         const data = await res.json();
                         const files = Array.isArray(data?.files) ? data.files : [];
@@ -2242,17 +2261,34 @@ export default function ShippingDocumentsPage() {
                           a.click();
                           a.remove();
                           setTimeout(() => URL.revokeObjectURL(url), 10_000);
+                          completedCount++;
+                          setPdfBatchProgress({
+                            status: 'running',
+                            totalFiles: picked.length,
+                            totalBatches,
+                            currentBatch,
+                            completedFiles: completedCount,
+                          });
                           if (i < files.length - 1) {
                             await new Promise((r) => setTimeout(r, 120));
                           }
                         }
                       }
+                      setPdfBatchProgress({
+                        status: 'done',
+                        totalFiles: picked.length,
+                        totalBatches,
+                        currentBatch: totalBatches,
+                        completedFiles: completedCount,
+                      });
                     } catch (err: any) {
+                      setPdfBatchProgress(null);
                       setPdfNotice({ title: 'Thông báo xuất PDF hàng loạt', message: err?.message || 'Máy chủ tạo PDF đang bận hoặc khởi động lại. Anh/chị vui lòng bấm xuất lại sau vài giây.', countdownSeconds: 10 });
                     }
                   })();
                 }}
-                className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+                disabled={pdfBatchProgress?.status === 'running'}
+                className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Export PDF
               </button>
@@ -2261,6 +2297,7 @@ export default function ShippingDocumentsPage() {
         </div>
       )}
     
+      <PdfBatchProgressModal progress={pdfBatchProgress} onClose={() => setPdfBatchProgress(null)} />
       <PdfWakeupModal notice={pdfNotice} onClose={() => setPdfNotice(null)} />
     </div>
   );
