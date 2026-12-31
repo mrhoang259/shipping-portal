@@ -127,7 +127,7 @@ const BLANKS_TOKEN = '__BLANK__';
 
 // Các trường thông tin RIÊNG của từng PO (hiển thị theo từng thẻ PO bên dưới).
 // Mọi trường còn lại trong COLUMNS sẽ được gom lên khu "Thông tin chung lô hàng (Shipment)" chỉ hiển thị 1 lần.
-const PO_SPECIFIC_KEYS = new Set<keyof LoadPlanRow>([
+const PO_SPECIFIC_KEYS = new Set([
   'pp_number',
   'po_number',
   'factory_po_number',
@@ -143,7 +143,6 @@ const PO_SPECIFIC_KEYS = new Set<keyof LoadPlanRow>([
   'nw_kgs',
   'gw_kgs',
   'cbm',
-  'rtd',
   'swed',
   'new_swed',
   'swed_month',
@@ -155,7 +154,12 @@ const PO_SPECIFIC_KEYS = new Set<keyof LoadPlanRow>([
   'hts_code',
   'po_category',
   'season',
-  'sync_ls' as keyof LoadPlanRow,
+  'fi_di_schedule',
+  'actual_fi_date',
+  'vendor_name',
+  'buyer_name',
+  'final_destination_nxs',
+  'inspection_status',
 ]);
 
 function recalcRow(r: LoadPlanRow): LoadPlanRow {
@@ -3282,9 +3286,8 @@ const table = tableRef.current;
                             const groupBreak =
                               idx > 0 && currGroup !== prevGroup ? (
                                 <div
-                                  key={`grp-brk-${currGroup}-${c.key}`}
-                                  style={{ gridColumn: '1 / -1' }}
-                                  className="h-1 border-t border-slate-200/80 my-1"
+                                  key={`break-${c.key}`}
+                                  className="col-span-full my-1.5 h-[1px] bg-blue-200/80"
                                 />
                               ) : null;
                             const isInvoiceLocked = c.key === 'invoice_no';
