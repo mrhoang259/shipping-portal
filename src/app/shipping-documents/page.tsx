@@ -1,5 +1,6 @@
 ﻿'use client';
 import { useAuth } from '@/components/AuthProvider';
+import PdfWakeupModal, { type PdfWakeupNotice } from '@/components/PdfWakeupModal';
 
 import { normalizeLoadPlanRow } from '@/lib/rowAdapters';
 import { useLanguage } from '@/components/LanguageProvider';
@@ -244,6 +245,7 @@ function pickStrFlexible(obj: Record<string, any>, ...candidates: string[]): str
   return '';
 }
 export default function ShippingDocumentsPage() {
+  const [pdfNotice, setPdfNotice] = useState<PdfWakeupNotice | null>(null);
   const { hasPermission } = useAuth();
   const [activeTab, setActiveTab] = useState<'docs' | 'customers'>('docs');
 
@@ -983,7 +985,7 @@ export default function ShippingDocumentsPage() {
       URL.revokeObjectURL(url);
     } catch (err: any) {
       console.error('Export PDF error:', err);
-      alert('Lỗi xuất PDF: ' + (err?.message || 'Vui lòng kiểm tra LibreOffice trên máy.'));
+      setPdfNotice({ title: 'Thông báo xuất PDF', message: err?.message || 'Máy chủ tạo PDF đang bận hoặc khởi động lại. Anh/chị vui lòng bấm xuất lại sau vài giây.', countdownSeconds: 10 });
     }
   };
 
@@ -2241,7 +2243,7 @@ export default function ShippingDocumentsPage() {
                         }
                       }
                     } catch (err: any) {
-                      alert('Lỗi xuất PDF hàng loạt: ' + (err?.message || err));
+                      setPdfNotice({ title: 'Thông báo xuất PDF hàng loạt', message: err?.message || 'Máy chủ tạo PDF đang bận hoặc khởi động lại. Anh/chị vui lòng bấm xuất lại sau vài giây.', countdownSeconds: 10 });
                     }
                   })();
                 }}
@@ -2253,6 +2255,8 @@ export default function ShippingDocumentsPage() {
           </div>
         </div>
       )}
+    
+      <PdfWakeupModal notice={pdfNotice} onClose={() => setPdfNotice(null)} />
     </div>
   );
 }

@@ -181,13 +181,31 @@ async function convertBatchXlsxViaGotenberg(
     const inName = item.outName.replace(/\.pdf$/i, '.xlsx') || `input_${i}.xlsx`;
     fd.append('files', blob, inName);
 
-    const res = await fetch(`${baseUrl}/forms/libreoffice/convert`, {
-      method: 'POST',
-      body: fd,
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(`Gotenberg convert failed (${res.status}): ${errText}`);
+    let res: Response | null = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      res = await fetch(`${baseUrl}/forms/libreoffice/convert`, {
+        method: 'POST',
+        body: fd,
+      });
+      if (res.ok) break;
+      if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 2500));
+        continue;
+      }
+      break;
+    }
+    if (!res || !res.ok) {
+      const status = res?.status || 503;
+      const errText = res ? await res.text().catch(() => '') : '';
+      if (status === 502 || status === 503 || status === 504) {
+        const wakingErr: any = new Error(
+          'Máy chủ tạo PDF đang khởi động lại sau thời gian chờ. Vui lòng thử lại sau vài giây.'
+        );
+        wakingErr.code = 'PDF_SERVICE_WAKING';
+        wakingErr.status = 503;
+        throw wakingErr;
+      }
+      throw new Error(`Gotenberg convert failed (${status}): ${errText}`);
     }
     const pdfBuf = Buffer.from(await res.arrayBuffer());
     results.push({ pdfBuf, outName: item.outName });
