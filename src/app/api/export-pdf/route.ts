@@ -171,9 +171,8 @@ async function convertBatchXlsxViaGotenberg(
   if (!baseUrl) {
     throw new Error('Missing GOTENBERG_URL');
   }
-  const results: { pdfBuf: Buffer; outName: string }[] = [];
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
+
+  const convertOne = async (item: { buf: Buffer; outName: string }, i: number) => {
     const fd = new FormData();
     const blob = new Blob([new Uint8Array(item.buf)], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -194,6 +193,7 @@ async function convertBatchXlsxViaGotenberg(
       }
       break;
     }
+
     if (!res || !res.ok) {
       const status = res?.status || 503;
       const errText = res ? await res.text().catch(() => '') : '';
@@ -207,8 +207,18 @@ async function convertBatchXlsxViaGotenberg(
       }
       throw new Error(`Gotenberg convert failed (${status}): ${errText}`);
     }
+
     const pdfBuf = Buffer.from(await res.arrayBuffer());
-    results.push({ pdfBuf, outName: item.outName });
+    return { pdfBuf, outName: item.outName };
+  };
+
+  // Chạy song song tối đa 3 file mỗi đợt để nhanh hơn mà vẫn an toàn RAM trên Render Free
+  const CONCURRENCY = 3;
+  const results: { pdfBuf: Buffer; outName: string }[] = [];
+  for (let i = 0; i < items.length; i += CONCURRENCY) {
+    const chunk = items.slice(i, i + CONCURRENCY);
+    const chunkResults = await Promise.all(chunk.map((item, idx) => convertOne(item, i + idx)));
+    results.push(...chunkResults);
   }
   return results;
 }
