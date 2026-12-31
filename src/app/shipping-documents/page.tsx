@@ -2210,53 +2210,42 @@ export default function ShippingDocumentsPage() {
                   }
                   void (async () => {
                     try {
-                      const fd = new FormData();
-                      fd.append('withSignature', pdfIncludeSignature ? '1' : '0');
-                      for (const doc of picked) {
-                        const resExcel = await downloadSingleShippingDoc(doc, true);
-                        if (resExcel && 'blob' in resExcel) {
-                          fd.append('files', resExcel.blob, resExcel.filename);
+                      const BATCH_SIZE = 5;
+                      for (let start = 0; start < picked.length; start += BATCH_SIZE) {
+                        const batchDocs = picked.slice(start, start + BATCH_SIZE);
+                        const fd = new FormData();
+                        fd.append('withSignature', pdfIncludeSignature ? '1' : '0');
+                        for (const doc of batchDocs) {
+                          const resExcel = await downloadSingleShippingDoc(doc, true);
+                          if (resExcel && 'blob' in resExcel) {
+                            fd.append('files', resExcel.blob, resExcel.filename);
+                          }
                         }
-                      }
-                      const res = await fetch('/api/export-pdf', { method: 'POST', body: fd });
-                      if (!res.ok) {
-                        const err = await res.json().catch(() => ({}));
-                        throw new Error(err?.error || 'Batch export PDF thất bại');
-                      }
-                      const data = await res.json();
-                      const files = Array.isArray(data?.files) ? data.files : [];
-                      if (files.length === 1) {
-                        const bin = atob(files[0].base64);
-                        const bytes = new Uint8Array(bin.length);
-                        for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
-                        const blob = new Blob([bytes], { type: 'application/pdf' });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = files[0].filename;
-                        document.body.appendChild(a);
-                        a.click();
-                        a.remove();
-                        setTimeout(() => URL.revokeObjectURL(url), 10_000);
-                      } else if (files.length > 1) {
-                        const JSZip = (await import('jszip')).default;
-                        const zip = new JSZip();
+                        if (!fd.has('files')) continue;
+                        const res = await fetch('/api/export-pdf', { method: 'POST', body: fd });
+                        if (!res.ok) {
+                          const err = await res.json().catch(() => ({}));
+                          throw new Error(err?.error || `Batch export PDF thất bại (đợt ${Math.floor(start / BATCH_SIZE) + 1})`);
+                        }
+                        const data = await res.json();
+                        const files = Array.isArray(data?.files) ? data.files : [];
                         for (let i = 0; i < files.length; i++) {
                           const bin = atob(files[i].base64);
                           const bytes = new Uint8Array(bin.length);
                           for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
-                          zip.file(files[i].filename, bytes);
+                          const blob = new Blob([bytes], { type: 'application/pdf' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = files[i].filename;
+                          document.body.appendChild(a);
+                          a.click();
+                          a.remove();
+                          setTimeout(() => URL.revokeObjectURL(url), 10_000);
+                          if (i < files.length - 1) {
+                            await new Promise((r) => setTimeout(r, 120));
+                          }
                         }
-                        const zipBlob = await zip.generateAsync({ type: 'blob' });
-                        const stampDate = new Date().toISOString().slice(0, 10);
-                        const url = URL.createObjectURL(zipBlob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = `Shipping_PDFs_${stampDate}.zip`;
-                        document.body.appendChild(a);
-                        a.click();
-                        a.remove();
-                        setTimeout(() => URL.revokeObjectURL(url), 10_000);
                       }
                     } catch (err: any) {
                       setPdfNotice({ title: 'Thông báo xuất PDF hàng loạt', message: err?.message || 'Máy chủ tạo PDF đang bận hoặc khởi động lại. Anh/chị vui lòng bấm xuất lại sau vài giây.', countdownSeconds: 10 });
