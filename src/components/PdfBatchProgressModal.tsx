@@ -65,7 +65,7 @@ export default function PdfBatchProgressModal({
             >
               {isDone
                 ? `Hoàn tất ${progress.completedFiles}/${progress.totalFiles} invoice (${progress.totalBatches} lượt)`
-                : `Tổng ${progress.totalFiles} invoice · Chia thành ${progress.totalBatches} lượt (mỗi lượt tối đa 5 file)`}
+                : `Tổng ${progress.totalFiles} invoice · Chia thành ${progress.totalBatches} lượt (mỗi lượt tối đa 3 file)`}
             </p>
           </div>
         </div>
