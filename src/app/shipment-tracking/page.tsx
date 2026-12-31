@@ -438,6 +438,52 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
   const [aspSearch, setAspSearch] = useState('');
   const [aspStatusFilter, setAspStatusFilter] = useState<'all' | 'partial' | 'unshipped' | 'done'>('all');
   const [selectedAspFpos, setSelectedAspFpos] = useState<Set<string>>(new Set());
+  const [invoiceMap, setInvoiceMap] = useState<Record<string, string>>({});
+  const [editingInvoiceFpo, setEditingInvoiceFpo] = useState<string | null>(null);
+  const [savingInvoiceFpo, setSavingInvoiceFpo] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('shipping_summary')
+          .select('factory_po_number, invoice_no');
+        if (!error && data && active) {
+          const next: Record<string, string> = {};
+          for (const r of data as Array<{ factory_po_number?: string | null; invoice_no?: string | null }>) {
+            const key = String(r.factory_po_number || '').trim().toUpperCase();
+            if (key) next[key] = String(r.invoice_no || '').trim();
+          }
+          setInvoiceMap(next);
+        }
+      } catch (e) {
+        console.error('Load shipping_summary invoice_no error:', e);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  const saveInvoiceToShippingSummary = async (fpo: string, rawVal: string) => {
+    const cleanFpo = String(fpo || '').trim();
+    const key = cleanFpo.toUpperCase();
+    const val = rawVal.trim();
+    setSavingInvoiceFpo(cleanFpo);
+    try {
+      const { error } = await supabase
+        .from('shipping_summary')
+        .update({ invoice_no: val || null })
+        .eq('factory_po_number', cleanFpo);
+      if (error) {
+        alert((isVi ? 'Không thể cập nhật Invoice Number: ' : 'Failed to update Invoice Number: ') + error.message);
+        return;
+      }
+      setInvoiceMap((prev) => ({ ...prev, [key]: val }));
+    } finally {
+      setSavingInvoiceFpo(null);
+      setEditingInvoiceFpo(null);
+    }
+  };
   const [syncingASP, setSyncingASP] = useState(false);
   const [syncedFpos, setSyncedFpos] = useState<Set<string>>(new Set());
 
@@ -3039,6 +3085,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                         title={isVi ? 'Chọn tất cả' : 'Select all'}
                       />
                     </th>
+                    <th data-asp-r={-1} data-asp-c={-1} onMouseDown={() => { setAspSelStart({ r: -1, c: -1 }); setAspSelEnd({ r: -1, c: -1 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: -1 }); }} className={`px-2 py-2.5 w-[96px] max-w-[96px] text-left cursor-cell ${isAspCellSelected(-1, -1) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Invoice Number</th>
                     <th className="px-2 py-2.5 w-7"></th>
                     <th data-asp-r={-1} data-asp-c={0} onMouseDown={() => { setAspSelStart({ r: -1, c: 0 }); setAspSelEnd({ r: -1, c: 0 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 0 }); }} className={`px-2.5 py-2.5 cursor-cell ${isAspCellSelected(-1, 0) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>Factory PO</th>
                     <th data-asp-r={-1} data-asp-c={1} onMouseDown={() => { setAspSelStart({ r: -1, c: 1 }); setAspSelEnd({ r: -1, c: 1 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: -1, c: 1 }); }} className={`px-2.5 py-2.5 cursor-cell ${isAspCellSelected(-1, 1) ? 'bg-blue-700 ring-1 ring-inset ring-blue-300' : ''}`}>PO Number</th>
@@ -3061,7 +3108,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 <tbody className="divide-y divide-slate-200">
                   {filteredAspRows.length === 0 ? (
                     <tr>
-                      <td colSpan={18} className="py-10 text-center text-slate-400">
+                      <td colSpan={19} className="py-10 text-center text-slate-400">
                         No matching {activeGroupLabel} orders found.
                       </td>
                     </tr>
@@ -3087,6 +3134,54 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                                 }}
                                 className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                               />
+                            </td>
+                            <td
+                              data-asp-r={rowIdx}
+                              data-asp-c={-1}
+                              onMouseDown={() => {
+                                if (editingInvoiceFpo === row.fpo) return;
+                                setAspSelStart({ r: rowIdx, c: -1 });
+                                setAspSelEnd({ r: rowIdx, c: -1 });
+                                setIsAspDragging(true);
+                              }}
+                              onMouseEnter={() => {
+                                if (isAspDragging && editingInvoiceFpo !== row.fpo) {
+                                  setAspSelEnd({ r: rowIdx, c: -1 });
+                                }
+                              }}
+                              onDoubleClick={() => setEditingInvoiceFpo(row.fpo)}
+                              className={`px-2 py-2 whitespace-nowrap text-xs cursor-cell select-text ${isAspCellSelected(rowIdx, -1) ? 'bg-blue-100 ring-1 ring-inset ring-blue-400' : ''}`}
+                              title={isVi ? 'Kéo chọn + Ctrl+C để copy. Double-click để nhập tay Invoice Number (Enter hoặc click ra ngoài để lưu & đồng bộ với Orders Summary)' : 'Drag + Ctrl+C to copy. Double-click to edit Invoice Number'}
+                            >
+                              {editingInvoiceFpo === row.fpo ? (
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  defaultValue={invoiceMap[String(row.fpo || '').trim().toUpperCase()] || ''}
+                                  disabled={savingInvoiceFpo === row.fpo}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      (e.target as HTMLInputElement).blur();
+                                    } else if (e.key === 'Escape') {
+                                      setEditingInvoiceFpo(null);
+                                    }
+                                  }}
+                                  onBlur={(e) => {
+                                    const nextVal = e.target.value.trim();
+                                    const curVal = invoiceMap[String(row.fpo || '').trim().toUpperCase()] || '';
+                                    if (nextVal !== curVal) {
+                                      void saveInvoiceToShippingSummary(row.fpo, nextVal);
+                                    } else {
+                                      setEditingInvoiceFpo(null);
+                                    }
+                                  }}
+                                  className="w-[88px] px-1 py-0.5 text-xs border border-blue-500 bg-white rounded outline-none disabled:opacity-50"
+                                />
+                              ) : (
+                                <span className="inline-block min-w-[60px] text-slate-800">
+                                  {invoiceMap[String(row.fpo || '').trim().toUpperCase()] || '—'}
+                                </span>
+                              )}
                             </td>
                             <td className="px-2 py-2 text-slate-400">
                               <button
@@ -3219,7 +3314,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                           </tr>
                           {isExp && (
                             <tr className="bg-slate-50/70">
-                              <td colSpan={18} className="px-10 py-3">
+                              <td colSpan={19} className="px-10 py-3">
                                 {row.history.length === 0 ? (
                                   <div className="text-slate-400 italic">
                                     Chưa có đợt giao hàng nào cho FPO này.
