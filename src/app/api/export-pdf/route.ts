@@ -163,6 +163,47 @@ async function applyStampToPdf(pdfBuf: Buffer, stampBytes: Buffer): Promise<Buff
   return Buffer.from(stampedBytes);
 }
 
+
+async function convertBatchXlsxViaGotenberg(
+  items: { buf: Buffer; outName: string }[]
+): Promise<{ pdfBuf: Buffer; outName: string }[]> {
+  const baseUrl = (process.env.GOTENBERG_URL || '').replace(/\/+$/, '');
+  if (!baseUrl) {
+    throw new Error('Missing GOTENBERG_URL');
+  }
+  const results: { pdfBuf: Buffer; outName: string }[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const fd = new FormData();
+    const blob = new Blob([new Uint8Array(item.buf)], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const inName = item.outName.replace(/\.pdf$/i, '.xlsx') || `input_${i}.xlsx`;
+    fd.append('files', blob, inName);
+
+    const res = await fetch(`${baseUrl}/forms/libreoffice/convert`, {
+      method: 'POST',
+      body: fd,
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Gotenberg convert failed (${res.status}): ${errText}`);
+    }
+    const pdfBuf = Buffer.from(await res.arrayBuffer());
+    results.push({ pdfBuf, outName: item.outName });
+  }
+  return results;
+}
+
+async function convertBatchXlsxSmart(
+  items: { buf: Buffer; outName: string }[]
+): Promise<{ pdfBuf: Buffer; outName: string }[]> {
+  if (process.env.GOTENBERG_URL && process.env.GOTENBERG_URL.trim()) {
+    return convertBatchXlsxViaGotenberg(items);
+  }
+  return convertBatchXlsxViaExcelCom(items);
+}
+
 export async function POST(req: NextRequest) {
   try {
     const form = await req.formData();
@@ -188,7 +229,7 @@ export async function POST(req: NextRequest) {
         }))
       );
 
-      const converted = await convertBatchXlsxViaExcelCom(items);
+      const converted = await convertBatchXlsxSmart(items);
       const outFiles = [];
       for (const item of converted) {
         let finalBuf = item.pdfBuf;
@@ -215,7 +256,7 @@ export async function POST(req: NextRequest) {
     const rawName = (file.name || 'document.xlsx').replace(/\.xlsx$/i, '') + '.pdf';
     const buf = Buffer.from(await file.arrayBuffer());
 
-    const [converted] = await convertBatchXlsxViaExcelCom([{ buf, outName: rawName }]);
+    const [converted] = await convertBatchXlsxSmart([{ buf, outName: rawName }]);
     let pdfBuf = converted.pdfBuf;
 
     if (stampBytes) {
