@@ -279,7 +279,7 @@ export async function POST(req: NextRequest) {
 
     // Lấy chiều cao và style mẫu từ dòng 13 của template (nơi bắt đầu dữ liệu)
     const DATA_START_ROW = 13;
-    const ROWS_PER_PAGE = 30; // Dòng 13..43 (khớp printTitleRows 1:12 lặp ở mọi trang in A4)
+    const ROWS_PER_PAGE = 29; // Dòng 13..41 (khớp printTitleRows 1:12 lặp ở mọi trang in A4)
 
     const sampleRow = ws.getRow(DATA_START_ROW);
     const templateRowHeight = sampleRow.height || 18;
@@ -328,7 +328,7 @@ export async function POST(req: NextRequest) {
     // Giữ nguyên Print Titles (lặp phần đầu của PKL từ dòng 1..12 ở mọi trang)
     ws.pageSetup.printTitlesRow = '1:12';
     // Mở rộng vùng in bao trọn tất cả các dòng đã ghi
-    ws.pageSetup.printArea = `A1:I${Math.max(42, lastRowWritten)}`;
+    ws.pageSetup.printArea = `A1:I${Math.max(41, lastRowWritten)}`;
 
     const outBuf = await outWb.xlsx.writeBuffer();
     const safePo = (parsed.poNumber || fallbackPo || 'PO').replace(/[^a-zA-Z0-9_-]/g, '_');
