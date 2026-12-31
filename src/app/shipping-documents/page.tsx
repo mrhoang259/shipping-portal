@@ -2212,7 +2212,7 @@ export default function ShippingDocumentsPage() {
                   }
                   void (async () => {
                     try {
-                      const BATCH_SIZE = 5;
+                      const BATCH_SIZE = 3;
                       const totalBatches = Math.ceil(picked.length / BATCH_SIZE);
                       let completedCount = 0;
                       setPdfBatchProgress({
@@ -2270,7 +2270,7 @@ export default function ShippingDocumentsPage() {
                             completedFiles: completedCount,
                           });
                           if (i < files.length - 1) {
-                            await new Promise((r) => setTimeout(r, 120));
+                            await new Promise((r) => setTimeout(r, 400));
                           }
                         }
                       }

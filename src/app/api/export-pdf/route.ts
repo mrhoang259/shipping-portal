@@ -181,14 +181,14 @@ async function convertBatchXlsxViaGotenberg(
     fd.append('files', blob, inName);
 
     let res: Response | null = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       res = await fetch(`${baseUrl}/forms/libreoffice/convert`, {
         method: 'POST',
         body: fd,
       });
       if (res.ok) break;
-      if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt === 0) {
-        await new Promise((r) => setTimeout(r, 2500));
+      if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < 2) {
+        await new Promise((r) => setTimeout(r, 2500 + attempt * 2000));
         continue;
       }
       break;
@@ -213,7 +213,7 @@ async function convertBatchXlsxViaGotenberg(
   };
 
   // Chạy song song tối đa 3 file mỗi đợt để nhanh hơn mà vẫn an toàn RAM trên Render Free
-  const CONCURRENCY = 3;
+  const CONCURRENCY = 2;
   const results: { pdfBuf: Buffer; outName: string }[] = [];
   for (let i = 0; i < items.length; i += CONCURRENCY) {
     const chunk = items.slice(i, i + CONCURRENCY);
