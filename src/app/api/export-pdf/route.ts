@@ -147,7 +147,7 @@ async function applyStampToPdf(pdfBuf: Buffer, stampBytes: Buffer): Promise<Buff
       const page = pages[i - 1];
       const { width, height } = page.getSize();
       if (match.y < height * 0.85) {
-        const x = Math.min(Math.max(20, match.x + 10), width - targetWidthPt - 10);
+        const x = Math.min(Math.max(20, match.x + 5), width - targetWidthPt - 15);
         const y = Math.max(15, match.y - targetHeightPt - 4);
         page.drawImage(stampImg, {
           x,
