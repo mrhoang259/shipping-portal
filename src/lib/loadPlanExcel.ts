@@ -2272,7 +2272,11 @@ export async function exportWeeklyLoadPlan(rows: LoadPlanRow[]) {
       const yyyy = d.getUTCFullYear();
       return `${mm}.${yyyy}`;
     };
-    const swedMonthText = toMmYyyy(r.swed);
+    const swedMonthText =
+      toMmYyyy(r.swed) ||
+      toMmYyyy(r.new_swed) ||
+      toMmYyyy(rAny.ship_window_end_date ?? rAny.ship_window_end) ||
+      String(r.swed_month || '').trim();
     cells.push(buildCellXml(4, rIdx, swedMonthText, false, st(4)));
 
     cells.push(buildCellXml(5, rIdx, rAny.final_destination_nxs ?? rAny.final_destination ?? '', false, st(5)));
