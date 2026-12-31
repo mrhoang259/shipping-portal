@@ -397,6 +397,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
   // Đổi Consignee/Address tự động khi đổi khách hàng
   const applyCustomerDefaults = (cust: CustomerType, sampleSS?: any) => {
     setCustomer(cust);
+    if (cust === 'ASP') setDeliveredBy('');
     if (cust === 'ASP') {
       setConsignee(ASP_CONSIGNEE);
       setAddress(ASP_ADDRESS);
@@ -476,11 +477,11 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
     if (fwdLower.includes('fedex')) setDeliveredBy('Fedex');
     else if (fwdLower.includes('ups')) setDeliveredBy('UPS');
     else if (fwdLower.includes('dhl')) setDeliveredBy('DHL');
-    else setDeliveredBy('AN NGUYÊN PHÁT');
+    else setDeliveredBy(customer === 'ASP' ? '' : 'AN NGUYÊN PHÁT');
 
     const firstSS = matchedSS[0] || matchedLP[0];
     const buyerRaw = getSSBuyer(firstSS).toUpperCase();
-    const detectedCustomer: CustomerType = buyerRaw.includes('ASP') || buyerRaw.includes('AUGUST') ? 'ASP' : 'ON';
+    const detectedCustomer: CustomerType = customer;
     applyCustomerDefaults(detectedCustomer, firstSS);
 
     setCountry(
