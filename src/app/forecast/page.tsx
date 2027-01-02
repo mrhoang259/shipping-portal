@@ -1355,7 +1355,7 @@ export default function ForecastPage() {
                     {yrRows.length} dòng — Tổng: {Math.round(yrGrandQty).toLocaleString('en-US')} PRS
                   </span>
                 </div>
-                <div className="bg-white rounded-xl border border-slate-300 shadow-sm overflow-auto max-h-[520px]">
+                <div className={`bg-white rounded-xl border border-slate-300 shadow-sm overflow-auto ${yr === '2026' ? 'max-h-[520px]' : 'max-h-[85vh]'}`}>
                   <table className="w-full text-xs text-left border-collapse">
                     <thead className="bg-[#0B1F3A] text-white sticky top-0 z-20">
                       <tr>
@@ -1612,7 +1612,7 @@ export default function ForecastPage() {
                     </span>
                   </div>
 
-                  <div className="bg-white rounded-xl border border-slate-300 shadow-sm overflow-auto max-h-[520px]">
+                  <div className={`bg-white rounded-xl border border-slate-300 shadow-sm overflow-auto ${yr === '2026' ? 'max-h-[520px]' : 'max-h-[85vh]'}`}>
                     <table className="w-full text-xs text-left border-collapse">
                       <thead className="bg-[#0B1F3A] text-white sticky top-0 z-20">
                         <tr>
