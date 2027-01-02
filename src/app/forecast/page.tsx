@@ -54,18 +54,7 @@ function getModelGroupKey(model: string): string {
 }
 
 function sortRows(list: MatrixRow[]): MatrixRow[] {
-  return [...list].sort((a, b) => {
-    if (a.buyer_name !== b.buyer_name) {
-      if (a.buyer_name === 'ON') return -1;
-      if (b.buyer_name === 'ON') return 1;
-      return a.buyer_name.localeCompare(b.buyer_name);
-    }
-    const gA = getModelGroupKey(a.model);
-    const gB = getModelGroupKey(b.model);
-    if (gA !== gB) return gA.localeCompare(gB);
-    if (a.model !== b.model) return a.model.localeCompare(b.model);
-    return a.item.localeCompare(b.item);
-  });
+  return [...list];
 }
 
 export default function ForecastPage() {
@@ -410,7 +399,7 @@ export default function ForecastPage() {
 
           if (rawBuyer) lastBuyer = rawBuyer;
           const buyer = rawBuyer || lastBuyer || 'ON';
-          const styleName = [model, item, color].filter(Boolean).join(' | ');
+          const styleName = [model, item, color].join(' | ');
           if (!styleName) continue;
 
           const key = `${buyer}||${styleName}`;
@@ -428,7 +417,7 @@ export default function ForecastPage() {
           for (const mc of sec.monthCols) {
             const rawVal = row[mc.colIdx];
             const cleaned = String(rawVal ?? '').replace(/,/g, '').replace(/-/g, '').trim();
-            const num = parseInt(cleaned || '0', 10);
+            const num = Math.round(parseFloat(cleaned || '0'));
             if (!Number.isNaN(num) && num > 0) {
               existing.months[mc.monthKey] = (existing.months[mc.monthKey] || 0) + num;
               totalQty += num;
@@ -1365,7 +1354,7 @@ export default function ForecastPage() {
                     {yrRows.length} dòng — Tổng: {Math.round(yrGrandQty).toLocaleString('en-US')} PRS
                   </span>
                 </div>
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-auto max-h-[420px]">
                   <table className="w-full text-xs text-left border-collapse">
                     <thead className="bg-[#0B1F3A] text-white sticky top-0 z-20">
                       <tr>
