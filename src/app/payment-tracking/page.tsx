@@ -89,6 +89,11 @@ function isShipped(r: SummaryRow): boolean {
   return String(r.old_swed || '').trim() === 'Shipped';
 }
 
+function isSampleOrder(r: SummaryRow): boolean {
+  const txt = `${r.po_category || ''} ${r.order_type || ''} ${r.po_type || ''} ${r.category || ''} ${r.remark || ''}`.toLowerCase();
+  return /(sample|sms|proto|cfm|dev|salesman)/.test(txt);
+}
+
 function parseDate(s?: string | null): Date | null {
   if (!s) return null;
   const d = new Date(s);
@@ -190,6 +195,7 @@ export default function PaymentTrackingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [customerFilter, setCustomerFilter] = useState<string>('ALL');
+  const [orderTypeFilter, setOrderTypeFilter] = useState<'ALL' | 'BULK' | 'SAMPLE'>('ALL');
   const [selectedYears, setSelectedYears] = useState<string[]>([String(new Date().getFullYear())]);
   const yearLabel = selectedYears.length > 0 ? [...selectedYears].sort().join(', ') : '';
 
@@ -371,10 +377,18 @@ export default function PaymentTrackingPage() {
       label: string;
       dateRange: string;
       newQty: number;
+      newBulkQty: number;
+      newSampleQty: number;
       newRev: number;
+      newBulkRev: number;
+      newSampleRev: number;
       newPOs: Set<string>;
       shippedQty: number;
+      shippedBulkQty: number;
+      shippedSampleQty: number;
       shippedRev: number;
+      shippedBulkRev: number;
+      shippedSampleRev: number;
       invoices: Set<string>;
     };
 
@@ -387,10 +401,18 @@ export default function PaymentTrackingPage() {
           label: `W${String(info.week).padStart(2, '0')} - ${info.year}`,
           dateRange: `${fmtShortDate(info.start)} - ${fmtShortDate(info.end)}`,
           newQty: 0,
+          newBulkQty: 0,
+          newSampleQty: 0,
           newRev: 0,
+          newBulkRev: 0,
+          newSampleRev: 0,
           newPOs: new Set(),
           shippedQty: 0,
+          shippedBulkQty: 0,
+          shippedSampleQty: 0,
           shippedRev: 0,
+          shippedBulkRev: 0,
+          shippedSampleRev: 0,
           invoices: new Set(),
         };
         weekMap.set(info.key, b);
@@ -458,6 +480,13 @@ export default function PaymentTrackingPage() {
           const wb = ensureWeek(cInfo);
           wb.newQty += qty;
           wb.newRev += rev;
+          if (isSampleOrder(r)) {
+            wb.newSampleQty += qty;
+            wb.newSampleRev += rev;
+          } else {
+            wb.newBulkQty += qty;
+            wb.newBulkRev += rev;
+          }
           if (r.factory_po_number) wb.newPOs.add(r.factory_po_number);
         }
         if (cInfo.key === currentWeekInfo.key) {
@@ -504,6 +533,13 @@ export default function PaymentTrackingPage() {
               const wb = ensureWeek(sInfo);
               wb.shippedQty += eQty;
               wb.shippedRev += eRev;
+              if (isSampleOrder(r)) {
+                wb.shippedSampleQty += eQty;
+                wb.shippedSampleRev += eRev;
+              } else {
+                wb.shippedBulkQty += eQty;
+                wb.shippedBulkRev += eRev;
+              }
               if (r.invoice_no) wb.invoices.add(String(r.invoice_no));
             }
           }
@@ -521,6 +557,13 @@ export default function PaymentTrackingPage() {
               const wb = ensureWeek(sInfo);
               wb.shippedQty += effectiveShippedQty;
               wb.shippedRev += effectiveShippedRev;
+              if (isSampleOrder(r)) {
+                wb.shippedSampleQty += effectiveShippedQty;
+                wb.shippedSampleRev += effectiveShippedRev;
+              } else {
+                wb.shippedBulkQty += effectiveShippedQty;
+                wb.shippedBulkRev += effectiveShippedRev;
+              }
               if (r.invoice_no) wb.invoices.add(String(r.invoice_no));
             }
           }
@@ -530,14 +573,26 @@ export default function PaymentTrackingPage() {
 
     const sortedWeeks = Array.from(weekMap.values()).sort((a, b) => a.key.localeCompare(b.key));
     let cumQty = 0;
+    let cumBulkQty = 0;
+    let cumSampleQty = 0;
     let cumRev = 0;
+    let cumBulkRev = 0;
+    let cumSampleRev = 0;
     const weeklyRows = sortedWeeks.map((w) => {
       cumQty += w.shippedQty;
+      cumBulkQty += w.shippedBulkQty || 0;
+      cumSampleQty += w.shippedSampleQty || 0;
       cumRev += w.shippedRev;
+      cumBulkRev += w.shippedBulkRev || 0;
+      cumSampleRev += w.shippedSampleRev || 0;
       return {
         ...w,
         cumQty,
+        cumBulkQty,
+        cumSampleQty,
         cumRev,
+        cumBulkRev,
+        cumSampleRev,
         invoiceCount: w.invoices.size,
         invoiceList: Array.from(w.invoices).slice(0, 3).join(', '),
         poCount: w.newPOs.size,
@@ -1154,51 +1209,84 @@ export default function PaymentTrackingPage() {
               </div>
             </div>
           </div>
+          <div className="flex items-center justify-end gap-1.5 px-4 py-2 border-t border-slate-100 bg-slate-50/70">
+            {([
+              { key: 'ALL', label: isVi ? 'Tất cả (All)' : 'All Orders' },
+              { key: 'BULK', label: 'Bulk Only' },
+              { key: 'SAMPLE', label: 'Sample Only' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setOrderTypeFilter(opt.key)}
+                className={`px-2.5 h-7 text-xs font-semibold rounded-lg border transition ${
+                  orderTypeFilter === opt.key
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-xs">
               <thead>
-                <tr className="bg-slate-800 text-white text-left text-xs">
-                  <th className="py-3 px-4 font-semibold">{isVi ? 'Tuần' : 'Week'}</th>
-                  <th className="py-3 px-4 font-semibold">{isVi ? 'Khoảng ngày' : 'Date Range'}</th>
-                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Đơn mới (Đôi)' : 'New Orders (PRS)'}</th>
-                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tiền đơn mới ($)' : 'New Order Value ($)'}</th>
-                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Xuất trong tuần (Đôi)' : 'Shipped (PRS)'}</th>
-                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tiền trong tuần ($)' : 'Weekly Value ($)'}</th>
-                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Đã xuất lũy kế (Đôi)' : 'Shipped YTD (PRS)'}</th>
-                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Doanh thu lũy kế ($)' : 'Value YTD ($)'}</th>
-                  <th className="py-3 px-4 font-semibold">{isVi ? 'Số Inv / PO' : 'Invoices / POs'}</th>
+                <tr className="bg-slate-800 text-white text-center">
+                  <th rowSpan={2} className="py-2.5 px-3 font-semibold text-left border-r border-slate-500">{isVi ? 'Tuần' : 'Week'}</th>
+                  <th rowSpan={2} className="py-2.5 px-3 font-semibold text-left border-r border-slate-500">{isVi ? 'Khoảng ngày' : 'Date Range'}</th>
+                  <th colSpan={orderTypeFilter === 'ALL' ? 2 : 1} className="py-1.5 px-2 font-semibold border-b border-r border-slate-500">{isVi ? 'Đơn mới (Đôi)' : 'New Orders (PRS)'}</th>
+                  <th colSpan={orderTypeFilter === 'ALL' ? 2 : 1} className="py-1.5 px-2 font-semibold border-b border-r border-slate-500">{isVi ? 'Tiền đơn mới ($)' : 'New Order Value ($)'}</th>
+                  <th colSpan={orderTypeFilter === 'ALL' ? 2 : 1} className="py-1.5 px-2 font-semibold border-b border-r border-slate-500">{isVi ? 'Xuất trong tuần (Đôi)' : 'Shipped (PRS)'}</th>
+                  <th colSpan={orderTypeFilter === 'ALL' ? 2 : 1} className="py-1.5 px-2 font-semibold border-b border-r border-slate-500">{isVi ? 'Tiền trong tuần ($)' : 'Weekly Value ($)'}</th>
+                  <th colSpan={orderTypeFilter === 'ALL' ? 2 : 1} className="py-1.5 px-2 font-semibold border-b border-r border-slate-500">{isVi ? 'Đã xuất lũy kế (Đôi)' : 'Shipped YTD (PRS)'}</th>
+                  <th colSpan={orderTypeFilter === 'ALL' ? 2 : 1} className="py-1.5 px-2 font-semibold border-b border-slate-700">{isVi ? 'Doanh thu lũy kế ($)' : 'Value YTD ($)'}</th>
+                </tr>
+                <tr className="bg-slate-700 text-slate-100 text-[11px] text-right">
+                  {orderTypeFilter !== 'SAMPLE' && <th className="py-1 px-2 font-medium">Bulk</th>}
+                  {orderTypeFilter !== 'BULK' && <th className="py-1 px-2 font-medium border-r border-slate-500">Sample</th>}
+                  {orderTypeFilter !== 'SAMPLE' && <th className="py-1 px-2 font-medium">Bulk</th>}
+                  {orderTypeFilter !== 'BULK' && <th className="py-1 px-2 font-medium border-r border-slate-500">Sample</th>}
+                  {orderTypeFilter !== 'SAMPLE' && <th className="py-1 px-2 font-medium">Bulk</th>}
+                  {orderTypeFilter !== 'BULK' && <th className="py-1 px-2 font-medium border-r border-slate-500">Sample</th>}
+                  {orderTypeFilter !== 'SAMPLE' && <th className="py-1 px-2 font-medium">Bulk</th>}
+                  {orderTypeFilter !== 'BULK' && <th className="py-1 px-2 font-medium border-r border-slate-500">Sample</th>}
+                  {orderTypeFilter !== 'SAMPLE' && <th className="py-1 px-2 font-medium">Bulk</th>}
+                  {orderTypeFilter !== 'BULK' && <th className="py-1 px-2 font-medium border-r border-slate-500">Sample</th>}
+                  {orderTypeFilter !== 'SAMPLE' && <th className="py-1 px-2 font-medium">Bulk</th>}
+                  {orderTypeFilter !== 'BULK' && <th className="py-1 px-2 font-medium">Sample</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={9} className="py-8 text-center text-slate-400">
+                    <td colSpan={orderTypeFilter === 'ALL' ? 14 : 8} className="py-8 text-center text-slate-400">
                       Đang tải dữ liệu...
                     </td>
                   </tr>
                 ) : report.weeklyRows.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-8 text-center text-slate-400">
+                    <td colSpan={orderTypeFilter === 'ALL' ? 14 : 8} className="py-8 text-center text-slate-400">
                       Chưa có dữ liệu xuất hàng hoặc đơn mới trong năm {yearLabel}.
                     </td>
                   </tr>
                 ) : (
-                  visibleWeeklyRows.map((w) => (
+                  visibleWeeklyRows.map((w: any) => (
                     <tr key={w.key} className="hover:bg-slate-50">
-                      <td className="py-2.5 px-4 font-semibold text-slate-900 whitespace-nowrap">{w.label}</td>
-                      <td className="py-2.5 px-4 text-slate-600 whitespace-nowrap">{w.dateRange}</td>
-                      <td className="py-2.5 px-4 text-right font-medium text-emerald-700">
-                        {fmtNumber(w.newQty)}
-                      </td>
-                      <td className="py-2.5 px-4 text-right text-emerald-700">{fmtUSD(w.newRev)}</td>
-                      <td className="py-2.5 px-4 text-right font-medium">{fmtNumber(w.shippedQty)}</td>
-                      <td className="py-2.5 px-4 text-right font-medium">{fmtUSD(w.shippedRev)}</td>
-                      <td className="py-2.5 px-4 text-right font-semibold">{fmtNumber(w.cumQty)}</td>
-                      <td className="py-2.5 px-4 text-right font-semibold">{fmtUSD(w.cumRev)}</td>
-                      <td className="py-2.5 px-4 text-xs text-slate-500">
-                        {w.invoiceCount} Inv / {w.poCount} PO
-                        {w.invoiceList ? ` (${w.invoiceList})` : ''}
-                      </td>
+                      <td className="py-2 px-3 font-semibold text-slate-900 whitespace-nowrap border-r border-slate-300">{w.label}</td>
+                      <td className="py-2 px-3 text-slate-600 whitespace-nowrap border-r border-slate-300">{w.dateRange}</td>
+                      {orderTypeFilter !== 'SAMPLE' && <td className="py-2 px-2 text-right font-medium text-emerald-700">{fmtNumber(w.newBulkQty || 0)}</td>}
+                      {orderTypeFilter !== 'BULK' && <td className="py-2 px-2 text-right text-amber-700 border-r border-slate-300">{fmtNumber(w.newSampleQty || 0)}</td>}
+                      {orderTypeFilter !== 'SAMPLE' && <td className="py-2 px-2 text-right text-emerald-700">{fmtUSD(w.newBulkRev || 0)}</td>}
+                      {orderTypeFilter !== 'BULK' && <td className="py-2 px-2 text-right text-amber-700 border-r border-slate-300">{fmtUSD(w.newSampleRev || 0)}</td>}
+                      {orderTypeFilter !== 'SAMPLE' && <td className="py-2 px-2 text-right font-medium">{fmtNumber(w.shippedBulkQty || 0)}</td>}
+                      {orderTypeFilter !== 'BULK' && <td className="py-2 px-2 text-right text-slate-600 border-r border-slate-300">{fmtNumber(w.shippedSampleQty || 0)}</td>}
+                      {orderTypeFilter !== 'SAMPLE' && <td className="py-2 px-2 text-right font-medium">{fmtUSD(w.shippedBulkRev || 0)}</td>}
+                      {orderTypeFilter !== 'BULK' && <td className="py-2 px-2 text-right text-slate-600 border-r border-slate-300">{fmtUSD(w.shippedSampleRev || 0)}</td>}
+                      {orderTypeFilter !== 'SAMPLE' && <td className="py-2 px-2 text-right font-semibold">{fmtNumber(w.cumBulkQty || 0)}</td>}
+                      {orderTypeFilter !== 'BULK' && <td className="py-2 px-2 text-right font-medium text-slate-600 border-r border-slate-300">{fmtNumber(w.cumSampleQty || 0)}</td>}
+                      {orderTypeFilter !== 'SAMPLE' && <td className="py-2 px-2 text-right font-semibold">{fmtUSD(w.cumBulkRev || 0)}</td>}
+                      {orderTypeFilter !== 'BULK' && <td className="py-2 px-2 text-right font-medium text-slate-600">{fmtUSD(w.cumSampleRev || 0)}</td>}
                     </tr>
                   ))
                 )}
@@ -1206,31 +1294,21 @@ export default function PaymentTrackingPage() {
               {report.weeklyRows.length > 0 && (
                 <tfoot>
                   <tr className="bg-slate-100 font-bold text-slate-900 border-t border-slate-200">
-                    <td className="py-3 px-4" colSpan={2}>
+                    <td className="py-2.5 px-3 border-r border-slate-400" colSpan={2}>
                       {isVi ? `Tổng cộng (${yearLabel})` : `Total (${yearLabel})`}
                     </td>
-                    <td className="py-3 px-4 text-right">
-                      {fmtNumber(visibleWeeklyRows.reduce((s, w) => s + w.newQty, 0))}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      {fmtUSD(visibleWeeklyRows.reduce((s, w) => s + w.newRev, 0))}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      {fmtNumber(visibleWeeklyRows.reduce((s, w) => s + w.shippedQty, 0))}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      {fmtUSD(visibleWeeklyRows.reduce((s, w) => s + w.shippedRev, 0))}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      {fmtNumber(report.weeklyRows[report.weeklyRows.length - 1]?.cumQty || 0)}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      {fmtUSD(report.weeklyRows[report.weeklyRows.length - 1]?.cumRev || 0)}
-                    </td>
-                    <td className="py-3 px-4 text-xs">
-                      {visibleWeeklyRows.reduce((s, w) => s + w.invoiceCount, 0)} Inv /{' '}
-                      {visibleWeeklyRows.reduce((s, w) => s + w.poCount, 0)} PO
-                    </td>
+                    {orderTypeFilter !== 'SAMPLE' && <td className="py-2.5 px-2 text-right">{fmtNumber(visibleWeeklyRows.reduce((s: number, w: any) => s + (w.newBulkQty || 0), 0))}</td>}
+                    {orderTypeFilter !== 'BULK' && <td className="py-2.5 px-2 text-right border-r border-slate-400">{fmtNumber(visibleWeeklyRows.reduce((s: number, w: any) => s + (w.newSampleQty || 0), 0))}</td>}
+                    {orderTypeFilter !== 'SAMPLE' && <td className="py-2.5 px-2 text-right">{fmtUSD(visibleWeeklyRows.reduce((s: number, w: any) => s + (w.newBulkRev || 0), 0))}</td>}
+                    {orderTypeFilter !== 'BULK' && <td className="py-2.5 px-2 text-right border-r border-slate-400">{fmtUSD(visibleWeeklyRows.reduce((s: number, w: any) => s + (w.newSampleRev || 0), 0))}</td>}
+                    {orderTypeFilter !== 'SAMPLE' && <td className="py-2.5 px-2 text-right">{fmtNumber(visibleWeeklyRows.reduce((s: number, w: any) => s + (w.shippedBulkQty || 0), 0))}</td>}
+                    {orderTypeFilter !== 'BULK' && <td className="py-2.5 px-2 text-right border-r border-slate-400">{fmtNumber(visibleWeeklyRows.reduce((s: number, w: any) => s + (w.shippedSampleQty || 0), 0))}</td>}
+                    {orderTypeFilter !== 'SAMPLE' && <td className="py-2.5 px-2 text-right">{fmtUSD(visibleWeeklyRows.reduce((s: number, w: any) => s + (w.shippedBulkRev || 0), 0))}</td>}
+                    {orderTypeFilter !== 'BULK' && <td className="py-2.5 px-2 text-right border-r border-slate-400">{fmtUSD(visibleWeeklyRows.reduce((s: number, w: any) => s + (w.shippedSampleRev || 0), 0))}</td>}
+                    {orderTypeFilter !== 'SAMPLE' && <td className="py-2.5 px-2 text-right">{fmtNumber((report.weeklyRows[report.weeklyRows.length - 1] as any)?.cumBulkQty || 0)}</td>}
+                    {orderTypeFilter !== 'BULK' && <td className="py-2.5 px-2 text-right border-r border-slate-400">{fmtNumber((report.weeklyRows[report.weeklyRows.length - 1] as any)?.cumSampleQty || 0)}</td>}
+                    {orderTypeFilter !== 'SAMPLE' && <td className="py-2.5 px-2 text-right">{fmtUSD((report.weeklyRows[report.weeklyRows.length - 1] as any)?.cumBulkRev || 0)}</td>}
+                    {orderTypeFilter !== 'BULK' && <td className="py-2.5 px-2 text-right">{fmtUSD((report.weeklyRows[report.weeklyRows.length - 1] as any)?.cumSampleRev || 0)}</td>}
                   </tr>
                 </tfoot>
               )}
