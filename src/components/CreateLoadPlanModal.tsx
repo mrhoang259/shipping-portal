@@ -288,7 +288,7 @@ export default function CreateLoadPlanModal({
               <span className="rounded-full bg-blue-100 px-2.5 py-1 text-blue-700">
                 {result.groupsProcessed} {isVi ? 'nhóm' : 'groups'}
               </span>
-              <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-emerald-700">
+              <span className="rounded-full bg-sky-100 px-2.5 py-1 text-sky-700">
                 {result.containerCount} {isVi ? 'block' : 'blocks'}
               </span>
               {result.checkCount > 0 && (
@@ -351,8 +351,8 @@ export default function CreateLoadPlanModal({
                   )}
                 </div>
               ) : (
-                <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                <div className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-800">
+                  <CheckCircle2 className="h-4 w-4 text-sky-600" />
                   {isVi
                     ? 'Không phát hiện PO trùng hay cảnh báo CHECK / Manual split.'
                     : 'No duplicate POs, CHECK flags, or manual split warnings detected.'}
@@ -502,7 +502,7 @@ export default function CreateLoadPlanModal({
                 }
                 onExportExcel(rowsOut);
               }}
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
             >
               <Download className="h-4 w-4" />
               {isVi ? 'Xuất Excel (Template)' : 'Export Excel (Template)'}

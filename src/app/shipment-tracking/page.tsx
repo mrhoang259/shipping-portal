@@ -2641,13 +2641,13 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
   }, [aspTrackingRows]);
 
   return (
-    <div className={mode === 'tracking' ? "min-h-screen flex flex-col bg-slate-50 p-4 md:p-6" : "min-h-screen bg-slate-50 p-4 md:p-6"}>
+    <div className={mode === 'tracking' ? "min-h-screen flex flex-col bg-transparent p-4 md:p-6" : "min-h-screen bg-transparent p-4 md:p-6"}>
       <SyncOverdueBanner title="Cảnh báo Shipment Tracking (Last DN Date)" items={overdueSyncItems} />
       {/* Toast thông báo góc phải */}
       {toast && (
         <div
           className={`fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white ${
-            toast.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'
+            toast.type === 'success' ? 'bg-sky-600' : 'bg-rose-600'
           }`}
         >
           {toast.type === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
@@ -2819,7 +2819,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                 <button
                   type="button"
                   onClick={handleExportAspTracking}
-                  className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Export Excel
@@ -2876,23 +2876,23 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
             </div>
 
             <div className="bg-white rounded-lg border border-slate-200 px-3 py-2 flex items-center gap-2.5 shadow-xs">
-              <div className="w-8 h-8 rounded-md bg-emerald-50 flex items-center justify-center text-emerald-600 shrink-0">
+              <div className="w-8 h-8 rounded-md bg-sky-50 flex items-center justify-center text-sky-600 shrink-0">
                 <Truck className="w-4 h-4" />
               </div>
               <div className="min-w-0 leading-tight">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[11px] text-slate-500">Shipped</span>
-                  <span className="px-1.5 py-0 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
+                  <span className="px-1.5 py-0 rounded-full bg-sky-100 text-sky-700 text-[10px] font-bold">
                     {aspKpi.pct}%
                   </span>
                   <span className="text-[10px] text-slate-400 truncate">
-                    B: <b className="text-emerald-700">{aspKpi.bulkShipped.toLocaleString('en-US')}</b> · S:{' '}
-                    <b className="text-emerald-700">{aspKpi.sampleShipped.toLocaleString('en-US')}</b>
+                    B: <b className="text-sky-700">{aspKpi.bulkShipped.toLocaleString('en-US')}</b> · S:{' '}
+                    <b className="text-sky-700">{aspKpi.sampleShipped.toLocaleString('en-US')}</b>
                   </span>
                 </div>
-                <div className="text-base font-bold text-emerald-600">
+                <div className="text-base font-bold text-sky-600">
                   {aspKpi.totalShipped.toLocaleString('en-US')}{' '}
-                  <span className="text-[11px] font-medium text-emerald-600/80">PRS</span>
+                  <span className="text-[11px] font-medium text-sky-600/80">PRS</span>
                 </div>
               </div>
             </div>
@@ -3046,7 +3046,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
 
             <div className="flex flex-wrap items-center gap-2 ml-auto">
               <div className="text-xs text-slate-500 flex items-center">
-                <span>Shipped: <b className="text-emerald-700">{filteredAspTotals.shipped.toLocaleString('en-US')}</b></span>
+                <span>Shipped: <b className="text-sky-700">{filteredAspTotals.shipped.toLocaleString('en-US')}</b></span>
               </div>
             </div>
           </div>
@@ -3209,7 +3209,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                             <td data-asp-r={rowIdx} data-asp-c={7} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 7 }); setAspSelEnd({ r: rowIdx, c: 7 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 7 }); }} className={`${isAspCellSelected(rowIdx, 7) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-right font-semibold tabular-nums whitespace-nowrap`}>
                               {row.ss_qty.toLocaleString()}
                             </td>
-                            <td data-asp-r={rowIdx} data-asp-c={8} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 8 }); setAspSelEnd({ r: rowIdx, c: 8 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 8 }); }} className={`${isAspCellSelected(rowIdx, 8) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-right font-semibold text-emerald-700 tabular-nums whitespace-nowrap`}>
+                            <td data-asp-r={rowIdx} data-asp-c={8} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 8 }); setAspSelEnd({ r: rowIdx, c: 8 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 8 }); }} className={`${isAspCellSelected(rowIdx, 8) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-right font-semibold text-sky-700 tabular-nums whitespace-nowrap`}>
                               {row.shipped_qty.toLocaleString()}
                             </td>
                             <td
@@ -3265,7 +3265,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                             </td>
                             <td data-asp-r={rowIdx} data-asp-c={14} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 14 }); setAspSelEnd({ r: rowIdx, c: 14 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 14 }); }} className={`${isAspCellSelected(rowIdx, 14) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center whitespace-nowrap`}>
                               {row.status === 'done' && (
-                                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-[11px]">
+                                <span className="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 font-semibold text-[11px]">
                                   Completed
                                 </span>
                               )}
@@ -3300,7 +3300,7 @@ export default function ShipmentTrackingPage({ mode = 'tracking' }: { mode?: 'dn
                                     }
                                     className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
                                       isSynced
-                                        ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                                        ? 'bg-sky-100 text-sky-800 hover:bg-sky-200'
                                         : isOverdue
                                         ? 'bg-rose-100 text-rose-700 border border-rose-300 hover:bg-rose-200'
                                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'

@@ -1328,7 +1328,7 @@ export default function PackingListPage() {
 
           <button
             onClick={() => setShowUpload(true)}
-            className="bg-emerald-500 hover:bg-emerald-600 text-white font-semibold px-4 h-7.5 rounded-lg text-sm shadow transition cursor-pointer inline-flex items-center justify-center"
+            className="bg-sky-500 hover:bg-sky-600 text-white font-semibold px-4 h-7.5 rounded-lg text-sm shadow transition cursor-pointer inline-flex items-center justify-center"
           >
             + Upload Packing List
           </button>
@@ -1341,7 +1341,7 @@ export default function PackingListPage() {
           <div
             className={`fixed top-4 right-4 z-50 max-w-md px-4 py-3 rounded-lg text-sm font-medium border shadow-lg flex items-center gap-3 ${
               notice.type === 'ok'
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                ? 'bg-sky-50 text-sky-800 border-sky-200'
                 : 'bg-red-50 text-red-800 border-red-200'
             }`}
           >
@@ -1407,7 +1407,7 @@ export default function PackingListPage() {
                       type="button"
                       onClick={handleConvertPklDetails}
                       disabled={busyAction}
-                      className="px-2.5 py-1 text-xs font-medium rounded bg-teal-700 text-white hover:bg-teal-800 disabled:opacity-50"
+                      className="px-2.5 py-1 text-xs font-medium rounded bg-sky-700 text-white hover:bg-sky-800 disabled:opacity-50"
                       title={isEn ? 'Convert selected Packing Lists to Packing Details using Excel template' : 'Chuyển đổi Packing List đã chọn sang file Packing Details theo template'}
                     >
                       {isEn ? 'Convert PKL Details' : 'Xuất PKL chi tiết'} ({selectedRows.length})
@@ -1471,7 +1471,7 @@ export default function PackingListPage() {
                         type="checkbox"
                         checked={allFilteredSelected}
                         onChange={toggleSelectAll}
-                        className="w-3.5 h-3.5 accent-emerald-500 cursor-pointer"
+                        className="w-3.5 h-3.5 accent-sky-500 cursor-pointer"
                       />
                     </th>
                     {PKL_COLUMNS.map((col, cIdx) => {
@@ -1516,14 +1516,14 @@ export default function PackingListPage() {
                       return (
                         <tr
                           key={row.id}
-                          className={`transition ${isRowChecked ? 'bg-emerald-50/70' : 'hover:bg-slate-50'}`}
+                          className={`transition ${isRowChecked ? 'bg-sky-50/70' : 'hover:bg-slate-50'}`}
                         >
                           <td className="px-1.5 py-2 text-center border border-slate-200">
                             <input
                               type="checkbox"
                               checked={isRowChecked}
                               onChange={() => toggleSelectOne(row.id)}
-                              className="w-3.5 h-3.5 accent-emerald-500 cursor-pointer"
+                              className="w-3.5 h-3.5 accent-sky-500 cursor-pointer"
                             />
                           </td>
                           {PKL_COLUMNS.map((col, cIdx) => {
@@ -1603,7 +1603,7 @@ export default function PackingListPage() {
                 <button
                   type="submit"
                   disabled={uploading || selectedFiles.length === 0}
-                  className="px-4 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-normal not-italic disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
+                  className="px-4 h-7 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-normal not-italic disabled:opacity-60 cursor-pointer inline-flex items-center justify-center"
                 >
                   {uploading ? 'Đang đọc & đối chiếu...' : `Tải lên (${selectedFiles.length})`}
                 </button>
@@ -1630,7 +1630,7 @@ export default function PackingListPage() {
                   key={`${item.existing.id}-${idx}`}
                   className={`border rounded-lg p-3.5 ${
                     item.status === 'SAME'
-                      ? 'bg-emerald-50/50 border-emerald-200'
+                      ? 'bg-sky-50/50 border-sky-200'
                       : 'bg-amber-50/50 border-amber-200'
                   }`}
                 >
@@ -1644,7 +1644,7 @@ export default function PackingListPage() {
                     <span
                       className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${
                         item.status === 'SAME'
-                          ? 'bg-emerald-600 text-white'
+                          ? 'bg-sky-600 text-white'
                           : 'bg-amber-500 text-white'
                       }`}
                     >
@@ -1653,7 +1653,7 @@ export default function PackingListPage() {
                   </div>
 
                   {item.status === 'SAME' ? (
-                    <p className="text-xs text-emerald-800">
+                    <p className="text-xs text-sky-800">
                       Tất cả thông tin (PO, Color, QTY, CTNS, N.W, G.W, CBM và chi tiết từng size) đều trùng khớp hoàn toàn với Packing List hiện có trên hệ thống.
                     </p>
                   ) : (

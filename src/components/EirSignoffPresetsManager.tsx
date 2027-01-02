@@ -116,7 +116,7 @@ export default function EirSignoffPresetsManager() {
           <div
             className={`text-xs px-3 py-2 rounded-lg border ${
               msg.type === 'ok'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                ? 'bg-sky-50 border-sky-200 text-sky-700'
                 : 'bg-rose-50 border-rose-200 text-rose-700'
             }`}
           >
@@ -188,7 +188,7 @@ export default function EirSignoffPresetsManager() {
                               className="p-1 rounded hover:bg-slate-100"
                             >
                               {row.is_active ? (
-                                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                <CheckCircle2 className="w-4 h-4 text-sky-600" />
                               ) : (
                                 <XCircle className="w-4 h-4 text-slate-400" />
                               )}

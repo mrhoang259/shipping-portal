@@ -2,7 +2,20 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #0f172a;
+  --portal-bg: radial-gradient(circle at 88% 12%, rgba(147, 197, 253, 0.28) 0%, transparent 40%), linear-gradient(to left, #dbeafe 0%, #eff6ff 45%, #f8fafc 100%);
+}
+
+html.theme-light {
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --portal-bg: radial-gradient(circle at 88% 12%, rgba(147, 197, 253, 0.28) 0%, transparent 40%), linear-gradient(to left, #dbeafe 0%, #eff6ff 45%, #f8fafc 100%);
+}
+
+html.theme-dark {
+  --background: #242528;
+  --foreground: #e8eaed;
+  --portal-bg: #242528;
 }
 
 @theme inline {
@@ -12,27 +25,196 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
-  background: var(--background);
+  background: var(--portal-bg);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
 
-/* Highlight dong (dam hon) - cot (nhat hon) - o giao diem (noi bat) */
-td.hl-col {
+/* ================= CHROME FLAT GRAY DARK THEME (DIU MAT, RO TIEU DE) ================= */
+html.theme-dark,
+html.theme-dark body,
+html.theme-dark main {
+  background: #242528 !important;
+  background-image: none !important;
+}
+
+html.theme-dark header,
+html.theme-dark aside {
+  background: #202124 !important;
+  background-image: none !important;
+  border-color: #3c4043 !important;
+  color: #e8eaed !important;
+}
+
+html.theme-dark .bg-white,
+html.theme-dark [class*="bg-white"] {
+  background-color: #2d2e32 !important;
+}
+
+html.theme-dark .bg-slate-50,
+html.theme-dark .bg-slate-50\/80,
+html.theme-dark .bg-slate-50\/90,
+html.theme-dark .bg-slate-100,
+html.theme-dark .bg-gray-50,
+html.theme-dark .bg-gray-100 {
+  background-color: #292a2e !important;
+}
+
+html.theme-dark .bg-blue-50,
+html.theme-dark .bg-blue-50\/70,
+html.theme-dark .bg-sky-50\/40,
+html.theme-dark .bg-emerald-50,
+html.theme-dark .bg-amber-50,
+html.theme-dark .bg-rose-50 {
+  background-color: #303338 !important;
+}
+
+html.theme-dark .border-slate-100,
+html.theme-dark .border-slate-200,
+html.theme-dark .border-slate-200\/70,
+html.theme-dark .border-slate-200\/80,
+html.theme-dark .border-slate-300,
+html.theme-dark .border-gray-200,
+html.theme-dark .border-blue-200,
+html.theme-dark .border-blue-200\/70,
+html.theme-dark .border-blue-200\/80 {
+  border-color: #3c4043 !important;
+}
+
+/* Tieu de trang & tieu de lon: bat buoc hien ro chu sang, khong bi gradient/clip-text che */
+html.theme-dark h1,
+html.theme-dark h2,
+html.theme-dark h3,
+html.theme-dark [class*="text-xl"],
+html.theme-dark [class*="text-2xl"],
+html.theme-dark [class*="text-3xl"] {
+  color: #f8fafc !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  background-image: none !important;
+}
+
+html.theme-dark .text-slate-900,
+html.theme-dark .text-slate-800,
+html.theme-dark .text-gray-900,
+html.theme-dark .text-gray-800 {
+  color: #f1f3f4 !important;
+}
+
+html.theme-dark .text-slate-700,
+html.theme-dark .text-slate-600,
+html.theme-dark .text-gray-700,
+html.theme-dark .text-gray-600 {
+  color: #dadce0 !important;
+}
+
+html.theme-dark .text-slate-500,
+html.theme-dark .text-slate-400,
+html.theme-dark .text-gray-500,
+html.theme-dark .text-gray-400 {
+  color: #b0b6be !important;
+}
+
+html.theme-dark .text-blue-700,
+html.theme-dark .text-blue-600 {
+  color: #8ab4f8 !important;
+}
+
+html.theme-dark .hover\:bg-slate-50:hover,
+html.theme-dark .hover\:bg-slate-100:hover,
+html.theme-dark .hover\:bg-white\/75:hover,
+html.theme-dark .hover\:bg-blue-100\/70:hover,
+html.theme-dark .hover\:bg-blue-50:hover {
+  background-color: #35363a !important;
+}
+
+/* ================= SIDEBAR ICON COLORS IN DARK THEME ================= */
+html.theme-dark aside nav a span.rounded-lg {
+  background-color: #292b30 !important;
+  border: 1px solid #3c4043;
+}
+
+/* Mau icon tung phan he trong theme dark (diu mat, de phan biet) */
+html.theme-dark aside nav a .text-sky-600 { color: #38bdf8 !important; }
+html.theme-dark aside nav a .text-blue-600 { color: #60a5fa !important; }
+html.theme-dark aside nav a .text-indigo-600 { color: #818cf8 !important; }
+html.theme-dark aside nav a .text-teal-600 { color: #2dd4bf !important; }
+html.theme-dark aside nav a .text-amber-600 { color: #fbbf24 !important; }
+html.theme-dark aside nav a .text-emerald-600 { color: #34d399 !important; }
+html.theme-dark aside nav a .text-purple-600 { color: #c084fc !important; }
+html.theme-dark aside nav a .text-cyan-600 { color: #22d3ee !important; }
+html.theme-dark aside nav a .text-rose-600 { color: #fb7185 !important; }
+html.theme-dark aside nav a .text-violet-600 { color: #a78bfa !important; }
+
+/* Muc dang chon (active): nen xanh noi bat, icon trang sac net */
+html.theme-dark aside nav a.bg-blue-600 span.rounded-lg {
+  background-color: rgba(255, 255, 255, 0.18) !important;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+html.theme-dark aside nav a.bg-blue-600 span.rounded-lg svg {
+  color: #ffffff !important;
+}
+
+/* Cac badge/tag -100 khac (ngoai sidebar nav) giu nen xam diu */
+html.theme-dark :not(aside) [class*="bg-"][class*="-100"] {
+  background-color: #35373b !important;
+}
+
+html.theme-dark input,
+html.theme-dark select,
+html.theme-dark textarea {
+  background-color: #202124 !important;
+  color: #f1f3f4 !important;
+  border-color: #4a4e54 !important;
+}
+
+html.theme-dark input::placeholder,
+html.theme-dark textarea::placeholder {
+  color: #9aa0a6 !important;
+}
+
+html.theme-dark table,
+html.theme-dark thead,
+html.theme-dark tbody,
+html.theme-dark tr,
+html.theme-dark th,
+html.theme-dark td {
+  border-color: #383a3e !important;
+}
+
+html.theme-dark thead th {
+  background-color: #27282c !important;
+  color: #d2d6dc !important;
+}
+
+html.theme-dark tbody tr:nth-child(even) td {
+  background-color: #25262a !important;
+}
+
+html.theme-dark tbody tr:hover td {
+  background-color: rgba(138, 180, 248, 0.1) !important;
+}
+
+html.theme-dark td.hl-col {
+  background-color: rgba(138, 180, 248, 0.12) !important;
+}
+html.theme-dark tr.hl-row > td {
+  background-color: rgba(138, 180, 248, 0.2) !important;
+}
+html.theme-dark tr.hl-row > td.hl-cell {
+  background-color: rgba(138, 180, 248, 0.28) !important;
+  outline: 2px solid #8ab4f8;
+  outline-offset: -2px;
+}
+
+/* ================= LIGHT THEME ================= */
+html.theme-light td.hl-col {
   background-color: #eff6ff !important;
 }
-tr.hl-row > td {
+html.theme-light tr.hl-row > td {
   background-color: #dbeafe !important;
 }
-tr.hl-row > td.hl-cell {
+html.theme-light tr.hl-row > td.hl-cell {
   background-color: #bfdbfe !important;
   outline: 2px solid #2563eb;
   outline-offset: -2px;
@@ -63,4 +245,221 @@ input[placeholder*="Tìm" i]:not([data-keep-size="true"]) {
   padding-bottom: 0 !important;
   line-height: 28px !important;
   box-sizing: border-box !important;
+}
+
+
+/* ================= TANG TUONG PHAN CHU & NEN KHOI CANH BAO / NUT ================= */
+html.theme-dark [class*="bg-blue-50"],
+html.theme-dark [class*="bg-sky-50"],
+html.theme-dark [class*="bg-indigo-50"],
+html.theme-dark [class*="bg-purple-50"],
+html.theme-dark [class*="bg-violet-50"],
+html.theme-dark [class*="bg-teal-50"],
+html.theme-dark [class*="bg-cyan-50"],
+html.theme-dark [class*="bg-emerald-50"],
+html.theme-dark [class*="bg-amber-50"],
+html.theme-dark [class*="bg-rose-50"],
+html.theme-dark [class*="bg-red-50"] {
+  background-color: #2d3036 !important;
+  border-color: #454952 !important;
+}
+
+/* Chu tren cac khoi / nut trong theme dark luon ro rang, de doc */
+html.theme-dark [class*="text-blue-"],
+html.theme-dark [class*="text-indigo-"],
+html.theme-dark [class*="text-sky-"],
+html.theme-dark [class*="text-violet-"] {
+  color: #93c5fd !important;
+}
+
+html.theme-dark [class*="text-emerald-"],
+html.theme-dark [class*="text-teal-"] {
+  color: #6ee7b7 !important;
+}
+
+html.theme-dark [class*="text-amber-"],
+html.theme-dark [class*="text-yellow-"] {
+  color: #fcd34d !important;
+}
+
+html.theme-dark [class*="text-rose-"],
+html.theme-dark [class*="text-red-"] {
+  color: #fca5a5 !important;
+}
+
+/* Nut bam trong theme dark co nen xam noi nhe + chu sang ro net */
+html.theme-dark button:not([data-keep-size="true"]) {
+  color: #f1f3f4 !important;
+}
+
+
+/* ================= BO NEN HIGHLIGHT BANG (FORECAST & ESTIMATED PRICE) ================= */
+td.hl-col,
+tr.hl-row > td,
+tr.hl-row > td.hl-cell,
+html.theme-dark td.hl-col,
+html.theme-dark tr.hl-row > td,
+html.theme-dark tr.hl-row > td.hl-cell,
+html.theme-light td.hl-col,
+html.theme-light tr.hl-row > td,
+html.theme-light tr.hl-row > td.hl-cell {
+  background-color: transparent !important;
+  outline: none !important;
+}
+
+html.theme-dark tbody tr:hover td {
+  background-color: transparent !important;
+}
+
+
+/* ================= DONG NHAT NEN XAM TOI TRONG BANG (BO MANG SANG XEN KE) ================= */
+html.theme-dark [class*="bg-"][class*="-200"],
+html.theme-dark [class*="bg-"][class*="-300"] {
+  background-color: #32343a !important;
+  border-color: #454850 !important;
+}
+
+html.theme-dark table td,
+html.theme-dark table th {
+  background-image: none !important;
+}
+
+html.theme-dark tbody tr td {
+  background-color: #24262a !important;
+  color: #e8eaed !important;
+}
+
+html.theme-dark tbody tr:nth-child(even) td {
+  background-color: #282a2f !important;
+}
+
+/* Dong tong nhom / tong cong giu xam dam nhe, chu sang ro rang */
+html.theme-dark tbody tr[class*="total"] td,
+html.theme-dark tbody tr[class*="Total"] td,
+html.theme-dark tbody tr[class*="subtotal"] td,
+html.theme-dark tbody tr[class*="Subtotal"] td,
+html.theme-dark tfoot tr td,
+html.theme-dark tfoot tr th {
+  background-color: #2f3238 !important;
+  color: #f8fafc !important;
+}
+
+/* O input / o so ben trong bang giu nen xam dong bo, khong loang sang-toi */
+html.theme-dark table input,
+html.theme-dark table select {
+  background-color: #1e2024 !important;
+  color: #f1f3f4 !important;
+  border-color: #3c4047 !important;
+}
+
+
+/* ================= LAM RO NOI DUNG TEM CARTON TRONG THEME DARK ================= */
+html.theme-dark [class*="carton"] .bg-white,
+html.theme-dark [class*="label"] .bg-white,
+html.theme-dark [id*="label"] .bg-white,
+html.theme-dark [id*="carton"] .bg-white {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.theme-dark [class*="carton"] .bg-white *,
+html.theme-dark [class*="label"] .bg-white *,
+html.theme-dark [id*="label"] .bg-white *,
+html.theme-dark [id*="carton"] .bg-white * {
+  color: #0f172a !important;
+  -webkit-text-fill-color: #0f172a !important;
+}
+
+
+/* ================= VIEN & NOI DUNG TEM CARTON TRONG THEME DARK ================= */
+html.theme-dark .border-black {
+  border-color: #9aa0a6 !important;
+}
+
+
+/* ================= LABEL KHONG BI ANH HUONG BOI THEME DARK ================= */
+html.theme-dark [data-theme-exempt="true"],
+html.theme-dark [data-theme-exempt="true"] * {
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
+}
+
+html.theme-dark [data-theme-exempt="true"] {
+  border-color: #000000 !important;
+}
+
+html.theme-dark [data-theme-exempt="true"] .border-black,
+html.theme-dark [data-theme-exempt="true"] [class*="border-"] {
+  border-color: #000000 !important;
+}
+
+/* ================= LIGHT THEME XANH NUOC BIEN NHAT RO TONG ================= */
+html.theme-light,
+html.theme-light body,
+html.theme-light main {
+  --background: #d4ecf9;
+  --foreground: #0f172a;
+  --portal-bg: linear-gradient(180deg, #cfe9f8 0%, #dcf1fc 55%, #e5f5fd 100%) !important;
+  background: var(--portal-bg) !important;
+  color: #0f172a !important;
+}
+
+html.theme-light header,
+html.theme-light aside {
+  background: #c7e4f5 !important;
+  background-image: none !important;
+  border-color: #93c6e6 !important;
+  color: #0f172a !important;
+}
+
+html.theme-light .bg-white:not([data-theme-exempt="true"]):not([data-theme-exempt="true"] *) {
+  background-color: #eef8fe !important;
+}
+
+html.theme-light .bg-slate-50:not([data-theme-exempt="true"]):not([data-theme-exempt="true"] *),
+html.theme-light .bg-slate-50\/80:not([data-theme-exempt="true"]):not([data-theme-exempt="true"] *),
+html.theme-light .bg-slate-50\/90:not([data-theme-exempt="true"]):not([data-theme-exempt="true"] *),
+html.theme-light .bg-slate-100:not([data-theme-exempt="true"]):not([data-theme-exempt="true"] *) {
+  background-color: #dceefa !important;
+}
+
+html.theme-light .border-slate-100:not([data-theme-exempt="true"]):not([data-theme-exempt="true"] *),
+html.theme-light .border-slate-200:not([data-theme-exempt="true"]):not([data-theme-exempt="true"] *),
+html.theme-light .border-slate-200\/70:not([data-theme-exempt="true"]):not([data-theme-exempt="true"] *),
+html.theme-light .border-slate-200\/80:not([data-theme-exempt="true"]):not([data-theme-exempt="true"] *),
+html.theme-light .border-slate-300:not([data-theme-exempt="true"]):not([data-theme-exempt="true"] *) {
+  border-color: #96c7e7 !important;
+}
+
+html.theme-light h1,
+html.theme-light h2,
+html.theme-light h3 {
+  color: #0f172a !important;
+}
+
+html.theme-light .text-slate-900,
+html.theme-light .text-slate-800 {
+  color: #0f172a !important;
+}
+
+html.theme-light .text-slate-700,
+html.theme-light .text-slate-600 {
+  color: #16324f !important;
+}
+
+html.theme-light .text-slate-500,
+html.theme-light .text-slate-400 {
+  color: #355878 !important;
+}
+
+html.theme-light table,
+html.theme-light thead,
+html.theme-light tbody,
+html.theme-light tr,
+html.theme-light th,
+html.theme-light td {
+  border-color: #9ecce9 !important;
 }

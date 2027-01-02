@@ -64,7 +64,7 @@ interface LoadPlanItem {
   swed_month?: string;
 }
 
-const PIE_COLORS = ['#0d9488', '#2563eb', '#f59e0b', '#8b5cf6', '#ec4899', '#64748b'];
+const PIE_COLORS = ['#38bdf8', '#2563eb', '#f59e0b', '#8b5cf6', '#ec4899', '#64748b'];
 
 function toNum(v: unknown): number {
   if (v === null || v === undefined || v === '') return 0;
@@ -528,7 +528,7 @@ export default function DashboardPage() {
   }, [lpRows, selectedDate, next3Dates]);
 
   return (
-    <div className="min-h-screen bg-slate-50 p-5 md:p-6">
+    <div className="min-h-screen bg-transparent p-5 md:p-6">
       <div className="max-w-[1600px] mx-auto space-y-5">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -676,10 +676,10 @@ export default function DashboardPage() {
             <div>
               <div className="flex items-center justify-between mb-1">
                 <div className="flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-emerald-600" />
+                  <Truck className="w-4 h-4 text-sky-600" />
                   <h2 className="text-sm font-semibold text-slate-900">{isVi ? 'Đơn hàng đã xuất' : 'Orders Shipped'}</h2>
                 </div>
-                <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                <span className="text-[11px] font-medium text-sky-700 bg-sky-50 px-2 py-0.5 rounded-full">
                   {weeklyShipped.list.length} {isVi ? 'tuần' : 'wks'}
                 </span>
               </div>
@@ -709,7 +709,7 @@ export default function DashboardPage() {
                         </span>
                         <div className="w-full max-w-[38px] h-14 bg-slate-100 rounded-t-md flex items-end overflow-hidden">
                           <div
-                            className="w-full bg-emerald-500 rounded-t-md transition-all"
+                            className="w-full bg-sky-500 rounded-t-md transition-all"
                             style={{ height: `${hPct}%` }}
                           />
                         </div>
@@ -747,7 +747,7 @@ export default function DashboardPage() {
                           <span className="text-[11px] font-semibold text-slate-700">{label}</span>
                           <div className="w-full max-w-[44px] bg-slate-100 rounded-t-md h-28 flex items-end overflow-hidden">
                             <div
-                              className="w-full bg-teal-600 rounded-t-md transition-all"
+                              className="w-full bg-sky-600 rounded-t-md transition-all"
                               style={{ height: `${hPct}%` }}
                             />
                           </div>
@@ -778,7 +778,7 @@ export default function DashboardPage() {
                       </span>
                       <Link
                         href="/"
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-600 text-white text-[11px] font-medium hover:bg-emerald-700 whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-sky-600 text-white text-[11px] font-medium hover:bg-sky-700 whitespace-nowrap shrink-0"
                         title="Về trang Shipping Summary và bấm Sync Shipped"
                       >
                         Sync
@@ -835,7 +835,7 @@ export default function DashboardPage() {
                     mismatchList.length === 0 &&
                     missingInvoiceCount === 0 &&
                     nexusDocsAlertList.length === 0 && (
-                      <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
+                      <div className="flex items-center gap-2 p-3 rounded-lg bg-sky-50 border border-sky-200 text-xs font-medium text-sky-800">
                         <CheckCircle2 className="w-4 h-4 shrink-0" />
                         {isVi ? 'Không có cảnh báo nào cần xử lý.' : 'No alerts requiring action.'}
                       </div>
@@ -853,7 +853,7 @@ export default function DashboardPage() {
                 <select
                   value={distMonth}
                   onChange={(e) => setDistMonth(e.target.value)}
-                  className="text-xs font-medium border border-slate-300 rounded-md px-2 py-1 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="text-xs font-medium border border-slate-300 rounded-md px-2 py-1 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
                 >
                   <option value="ALL">{isVi ? 'Tất cả các tháng' : 'All months'}</option>
                   {swedMonthsAvailable.map((m) => (
@@ -900,7 +900,7 @@ export default function DashboardPage() {
                         </div>
                         <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-teal-500 rounded-full"
+                            className="h-full bg-sky-500 rounded-full"
                             style={{ width: `${m.pct}%` }}
                           />
                         </div>
@@ -930,7 +930,7 @@ export default function DashboardPage() {
                   type="date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
-                  className="px-2.5 py-1 text-xs border border-slate-300 rounded-md bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="px-2.5 py-1 text-xs border border-slate-300 rounded-md bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
                 {selectedDate && (
                   <button
@@ -1002,7 +1002,7 @@ export default function DashboardPage() {
                         </td>
                         <td className="px-2.5 py-2 text-slate-700 whitespace-nowrap flex items-center gap-1">
                           {s.status.toLowerCase().includes('shipped') && (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                            <CheckCircle2 className="w-3.5 h-3.5 text-sky-500" />
                           )}
                           {s.method}
                         </td>
@@ -1104,7 +1104,7 @@ export default function DashboardPage() {
             </div>
             <div className="overflow-auto flex-1 p-4">
               {mismatchList.length === 0 ? (
-                <div className="py-8 text-center text-sm text-emerald-700 font-medium">
+                <div className="py-8 text-center text-sm text-sky-700 font-medium">
                   Tất cả PO đã có Packing List đều khớp tổng số lượng với Shipping Summary.
                 </div>
               ) : (
@@ -1185,7 +1185,7 @@ export default function DashboardPage() {
             </div>
             <div className="overflow-auto flex-1 p-4">
               {mismatchList.length === 0 ? (
-                <div className="py-8 text-center text-sm text-emerald-700 font-medium">
+                <div className="py-8 text-center text-sm text-sky-700 font-medium">
                   Tất cả PO đã có Packing List đều khớp tổng số lượng với Shipping Summary.
                 </div>
               ) : (

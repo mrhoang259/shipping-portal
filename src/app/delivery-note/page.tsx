@@ -2242,12 +2242,12 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
   }, [aspTrackingRows]);
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-6">
+    <div className="min-h-screen bg-transparent p-4 md:p-6">
       {/* Toast thông báo góc phải */}
       {toast && (
         <div
           className={`fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white ${
-            toast.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'
+            toast.type === 'success' ? 'bg-sky-600' : 'bg-rose-600'
           }`}
         >
           {toast.type === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
@@ -2369,7 +2369,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                 />
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-emerald-600 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg border border-sky-600 text-sky-700 bg-sky-50 hover:bg-sky-100 text-xs font-semibold"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   {isVi ? 'Nhập tệp thực xuất ASP (.xlsx)' : 'Import Shipment File (.xlsx)'}
@@ -2770,7 +2770,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                               </button>)}
                               {canEdit && (<button
                                 onClick={() => handleIssueDraftDirect(dn)}
-                                className="p-1 text-emerald-600 hover:bg-emerald-50 rounded"
+                                className="p-1 text-sky-600 hover:bg-sky-50 rounded"
                                 title={isVi ? 'Phát hành phiếu chính thức' : 'Issue Note'}
                               >
                                 <CheckCircle2 className="w-4 h-4" />
@@ -3012,14 +3012,14 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
             </div>
 
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-start gap-3">
-              <div className="p-2.5 rounded-lg bg-emerald-50 text-emerald-600">
+              <div className="p-2.5 rounded-lg bg-sky-50 text-sky-600">
                 <Truck className="w-5 h-5" />
               </div>
               <div>
                 <div className="text-xs font-medium text-slate-500">Đã xuất</div>
-                <div className="text-2xl font-bold text-emerald-700 mt-0.5 flex items-center gap-2">
+                <div className="text-2xl font-bold text-sky-700 mt-0.5 flex items-center gap-2">
                   <span>{aspKpi.totalShipped.toLocaleString()}</span>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">
                     {aspKpi.pct}%
                   </span>
                 </div>
@@ -3099,7 +3099,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
             </div>
             <button
               onClick={handleExportAspTracking}
-              className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-normal not-italic"
+              className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg bg-sky-600 text-white hover:bg-sky-700 text-xs font-normal not-italic"
             >
               <Download className="w-3.5 h-3.5" />
               Xuất file
@@ -3201,7 +3201,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                             <td data-asp-r={rowIdx} data-asp-c={7} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 7 }); setAspSelEnd({ r: rowIdx, c: 7 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 7 }); }} className={`${isAspCellSelected(rowIdx, 7) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-right font-semibold tabular-nums whitespace-nowrap`}>
                               {row.ss_qty.toLocaleString()}
                             </td>
-                            <td data-asp-r={rowIdx} data-asp-c={8} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 8 }); setAspSelEnd({ r: rowIdx, c: 8 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 8 }); }} className={`${isAspCellSelected(rowIdx, 8) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-right font-semibold text-emerald-700 tabular-nums whitespace-nowrap`}>
+                            <td data-asp-r={rowIdx} data-asp-c={8} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 8 }); setAspSelEnd({ r: rowIdx, c: 8 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 8 }); }} className={`${isAspCellSelected(rowIdx, 8) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-right font-semibold text-sky-700 tabular-nums whitespace-nowrap`}>
                               {row.shipped_qty.toLocaleString()}
                             </td>
                             <td
@@ -3243,7 +3243,7 @@ export default function DeliveryNotePage({ mode = 'dn' }: { mode?: 'dn' | 'track
                             </td>
                             <td data-asp-r={rowIdx} data-asp-c={14} onMouseDown={(e) => { if ((e.target as HTMLElement).closest('button,input,a')) return; setAspSelStart({ r: rowIdx, c: 14 }); setAspSelEnd({ r: rowIdx, c: 14 }); setIsAspDragging(true); }} onMouseEnter={() => { if (isAspDragging) setAspSelEnd({ r: rowIdx, c: 14 }); }} className={`${isAspCellSelected(rowIdx, 14) ? 'bg-blue-100/80 ring-1 ring-inset ring-blue-400 ' : ''}px-2.5 py-2 text-center whitespace-nowrap`}>
                               {row.status === 'done' && (
-                                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-[11px]">
+                                <span className="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 font-semibold text-[11px]">
                                   Completed
                                 </span>
                               )}

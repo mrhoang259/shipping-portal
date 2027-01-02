@@ -71,7 +71,7 @@ export default function SyncModal({
           className={`px-5 py-3.5 flex items-center justify-between border-b ${
             mode === 'result'
               ? ok
-                ? 'bg-emerald-50 border-emerald-200'
+                ? 'bg-sky-50 border-sky-200'
                 : 'bg-rose-50 border-rose-200'
               : 'bg-slate-50 border-slate-200'
           }`}
@@ -81,7 +81,7 @@ export default function SyncModal({
               className={`inline-flex w-2.5 h-2.5 rounded-full ${
                 mode === 'result'
                   ? ok
-                    ? 'bg-emerald-500'
+                    ? 'bg-sky-500'
                     : 'bg-rose-500'
                   : 'bg-indigo-500'
               }`}
@@ -124,7 +124,7 @@ export default function SyncModal({
                 {mode === 'confirm_asp' && (
                   <div className="flex justify-between gap-2">
                     <span className="text-slate-500">Recipient:</span>
-                    <span className="font-semibold text-emerald-700">{recipient}</span>
+                    <span className="font-semibold text-sky-700">{recipient}</span>
                   </div>
                 )}
               </div>
@@ -139,7 +139,7 @@ export default function SyncModal({
                     value={dateVal}
                     onChange={(e) => setDateVal(e.target.value)}
                     disabled={mode === 'confirm_ls'}
-                    className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 disabled:bg-slate-100 disabled:text-slate-600"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:bg-slate-100 disabled:text-slate-600"
                   />
                 </div>
 
@@ -153,7 +153,7 @@ export default function SyncModal({
                       value={noteVal}
                       onChange={(e) => setNoteVal(e.target.value)}
                       placeholder="Nhập ghi chú nếu có..."
-                      className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      className="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
                     />
                   </div>
                 )}
@@ -162,7 +162,7 @@ export default function SyncModal({
           ) : (
             <>
               {message && (
-                <p className={`text-xs font-medium ${ok ? 'text-emerald-800' : 'text-rose-700'}`}>
+                <p className={`text-xs font-medium ${ok ? 'text-sky-800' : 'text-rose-700'}`}>
                   {message}
                 </p>
               )}
@@ -192,7 +192,7 @@ export default function SyncModal({
                 type="button"
                 onClick={onClose}
                 className={`px-4 h-8 rounded-lg text-xs font-semibold text-white cursor-pointer ${
-                  ok ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
+                  ok ? 'bg-sky-600 hover:bg-sky-700' : 'bg-rose-600 hover:bg-rose-700'
                 }`}
               >
                 {autoCloseSec != null ? `Đóng (${autoCloseSec}s)` : 'Đóng'}
@@ -212,7 +212,7 @@ export default function SyncModal({
                 type="button"
                 onClick={() => onConfirm?.({ date: dateVal, note: noteVal.trim() })}
                 disabled={loading || !/^\d{4}-\d{2}-\d{2}$/.test(dateVal)}
-                className="px-4 h-8 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer disabled:opacity-40"
+                className="px-4 h-8 rounded-lg bg-sky-600 text-white text-xs font-semibold hover:bg-sky-700 cursor-pointer disabled:opacity-40"
               >
                 {loading ? 'Đang chạy...' : 'Chạy Sync (Dry Run)'}
               </button>

@@ -31,7 +31,7 @@ export default function PdfBatchProgressModal({
         <div
           className={`flex items-center gap-3 px-5 py-4 border-b ${
             isDone
-              ? 'bg-emerald-50 border-emerald-100'
+              ? 'bg-sky-50 border-sky-100'
               : isRunning
               ? 'bg-sky-50 border-sky-100'
               : 'bg-amber-50 border-amber-100'
@@ -40,7 +40,7 @@ export default function PdfBatchProgressModal({
           <div
             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-bold ${
               isDone
-                ? 'bg-emerald-100 text-emerald-700'
+                ? 'bg-sky-100 text-sky-700'
                 : isRunning
                 ? 'bg-blue-100 text-blue-600'
                 : 'bg-amber-100 text-amber-700'
@@ -60,7 +60,7 @@ export default function PdfBatchProgressModal({
             </h3>
             <p
               className={`text-xs mt-0.5 ${
-                isDone ? 'text-emerald-700' : isRunning ? 'text-blue-700' : 'text-amber-700'
+                isDone ? 'text-sky-700' : isRunning ? 'text-blue-700' : 'text-amber-700'
               }`}
             >
               {isDone
@@ -90,7 +90,7 @@ export default function PdfBatchProgressModal({
             <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  isDone ? 'bg-emerald-500' : 'bg-blue-600'
+                  isDone ? 'bg-sky-500' : 'bg-blue-600'
                 }`}
                 style={{ width: `${isDone ? 100 : Math.max(4, pct)}%` }}
               />

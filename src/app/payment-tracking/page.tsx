@@ -1179,7 +1179,7 @@ export default function PaymentTrackingPage() {
     };
   }, [rows, forecastRows, selectedYears, customerFilter, estPriceMap]);
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 p-6">
+    <div className="min-h-screen bg-transparent text-slate-900 p-6">
       <div className="max-w-[1440px] mx-auto space-y-6">
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -1318,9 +1318,9 @@ export default function PaymentTrackingPage() {
             <div className="text-xs text-slate-500 mt-1">{isVi ? 'Tính theo tổng đơn hàng đang có' : 'Based on all current orders'}</div>
           </div>
 
-          <div className="bg-white rounded-xl border border-emerald-200 p-4 shadow-sm">
+          <div className="bg-white rounded-xl border border-sky-200 p-4 shadow-sm">
             <div className="text-xs font-medium text-slate-500">{isVi ? 'Đơn mới nhận tuần này' : 'New Orders This Week'}</div>
-            <div className="text-2xl font-bold text-emerald-600 mt-1">
+            <div className="text-2xl font-bold text-sky-600 mt-1">
               +{fmtNumber(report.newThisWeekQty)} PRS
             </div>
             <div className="text-xs text-slate-500 mt-1">
@@ -1328,9 +1328,9 @@ export default function PaymentTrackingPage() {
             </div>
           </div>
 
-          <div className="bg-white rounded-xl border border-emerald-200 p-4 shadow-sm">
+          <div className="bg-white rounded-xl border border-sky-200 p-4 shadow-sm">
             <div className="text-xs font-medium text-slate-500">{isVi ? 'Tiền dự kiến (Đơn mới)' : 'Expected Value (New Orders)'}</div>
-            <div className="text-2xl font-bold text-emerald-600 mt-1">
+            <div className="text-2xl font-bold text-sky-600 mt-1">
               +{fmtUSD(report.newThisWeekRev)}
             </div>
             <div className="text-xs text-slate-500 mt-1">{isVi ? 'Ước tính từ đơn mới nhận tuần này' : 'From new orders received this week'}</div>
@@ -1382,10 +1382,10 @@ export default function PaymentTrackingPage() {
                     <td className="py-2.5 px-4 font-bold text-slate-900">{c.customer}</td>
                     <td className="py-2.5 px-4 text-right">{fmtNumber(c.totalQty)}</td>
                     <td className="py-2.5 px-4 text-right">{fmtUSD(c.projectedRev)}</td>
-                    <td className="py-2.5 px-4 text-right text-emerald-700">
+                    <td className="py-2.5 px-4 text-right text-sky-700">
                       {fmtNumber(c.newWeekQty)}
                     </td>
-                    <td className="py-2.5 px-4 text-right text-emerald-700">
+                    <td className="py-2.5 px-4 text-right text-sky-700">
                       {fmtUSD(c.newWeekRev)}
                     </td>
                     <td className="py-2.5 px-4 text-right text-blue-700 font-medium">
@@ -1419,10 +1419,10 @@ export default function PaymentTrackingPage() {
                   <td className="py-3 px-4">{isVi ? 'TỔNG CỘNG' : 'TOTAL'}</td>
                   <td className="py-3 px-4 text-right">{fmtNumber(report.onHandQty)}</td>
                   <td className="py-3 px-4 text-right">{fmtUSD(report.projectedRev)}</td>
-                  <td className="py-3 px-4 text-right text-emerald-700">
+                  <td className="py-3 px-4 text-right text-sky-700">
                     {fmtNumber(report.newThisWeekQty)}
                   </td>
-                  <td className="py-3 px-4 text-right text-emerald-700">
+                  <td className="py-3 px-4 text-right text-sky-700">
                     {fmtUSD(report.newThisWeekRev)}
                   </td>
                   <td className="py-3 px-4 text-right text-blue-700">
@@ -1612,9 +1612,9 @@ export default function PaymentTrackingPage() {
                     <tr key={w.key} className="hover:bg-slate-50">
                       <td className="py-2 px-3 font-semibold text-slate-900 whitespace-nowrap border-r border-slate-300">{w.label}</td>
                       <td className="py-2 px-3 text-slate-600 whitespace-nowrap border-r border-slate-300">{w.dateRange}</td>
-                      {orderTypeFilter !== 'SAMPLE' && <td className="py-2 px-2 text-right font-medium text-emerald-700">{fmtNumber(w.newBulkQty || 0)}</td>}
+                      {orderTypeFilter !== 'SAMPLE' && <td className="py-2 px-2 text-right font-medium text-sky-700">{fmtNumber(w.newBulkQty || 0)}</td>}
                       {orderTypeFilter !== 'BULK' && <td className="py-2 px-2 text-right text-amber-700 border-r border-slate-300">{fmtNumber(w.newSampleQty || 0)}</td>}
-                      {orderTypeFilter !== 'SAMPLE' && <td className="py-2 px-2 text-right text-emerald-700">{fmtUSD(w.newBulkRev || 0)}</td>}
+                      {orderTypeFilter !== 'SAMPLE' && <td className="py-2 px-2 text-right text-sky-700">{fmtUSD(w.newBulkRev || 0)}</td>}
                       {orderTypeFilter !== 'BULK' && <td className="py-2 px-2 text-right text-amber-700 border-r border-slate-300">{fmtUSD(w.newSampleRev || 0)}</td>}
                       {orderTypeFilter !== 'SAMPLE' && <td className="py-2 px-2 text-right font-medium">{fmtNumber(w.shippedBulkQty || 0)}</td>}
                       {orderTypeFilter !== 'BULK' && <td className="py-2 px-2 text-right text-slate-600 border-r border-slate-300">{fmtNumber(w.shippedSampleQty || 0)}</td>}
@@ -1656,7 +1656,7 @@ export default function PaymentTrackingPage() {
         {/* Du kien xuat & doanh thu theo Forecast (khi nam chua co don xuat thuc te) */}
         {forecastYearPlan.targetYr.length > 0 && forecastYearPlan.rows.length > 0 && (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mt-6">
-            <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-emerald-50/50">
+            <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-sky-50/50">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
                   {isVi
@@ -1673,7 +1673,7 @@ export default function PaymentTrackingPage() {
                 <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800">
                   {isVi ? 'Tổng SL' : 'Total Qty'}: {Math.round(forecastYearPlan.totalQty).toLocaleString('en-US')} PRS
                 </span>
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">
+                <span className="px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800">
                   {isVi ? 'Doanh thu dự kiến' : 'Est. Revenue'}: {fmtUSD(forecastYearPlan.totalRev)}
                 </span>
               </div>
@@ -1712,10 +1712,10 @@ export default function PaymentTrackingPage() {
                       <td className="py-2.5 px-4 text-right text-slate-600">
                         ~{m.estWeeklyQty.toLocaleString('en-US')}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-semibold text-emerald-700">
+                      <td className="py-2.5 px-4 text-right font-semibold text-sky-700">
                         {fmtUSD(m.estRev)}
                       </td>
-                      <td className="py-2.5 px-4 text-right text-emerald-600">
+                      <td className="py-2.5 px-4 text-right text-sky-600">
                         ~{fmtUSD(m.estWeeklyRev)}
                       </td>
                       <td className="py-2.5 px-4 text-right">
@@ -1724,7 +1724,7 @@ export default function PaymentTrackingPage() {
                             {isVi ? 'Thiếu giá' : 'Missing Price'} ({Math.round(m.missingPriceQty).toLocaleString('en-US')} PRS)
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[11px] font-semibold">
+                          <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-700 text-[11px] font-semibold">
                             {isVi ? 'Đơn giá dự tính' : 'Est. Price'}
                           </span>
                         )}

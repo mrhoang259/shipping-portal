@@ -1849,7 +1849,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
   }, [filtered]);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 p-4 md:p-6">
+    <div className="min-h-screen bg-transparent text-slate-800 p-4 md:p-6">
       <div className="max-w-full mx-auto space-y-3">
         {/* Header & Toolbar */}
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
@@ -1877,7 +1877,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                 <button
                   onClick={handleOpenSyncShippedModal}
                   disabled={shippedLoading}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium normal-case transition bg-teal-600 hover:bg-teal-700 text-white shadow-sm disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium normal-case transition bg-sky-600 hover:bg-sky-700 text-white shadow-sm disabled:opacity-50 cursor-pointer"
                   title="Dò PO Shipped từ cả 2 sheet Đang theo dõi & Lưu trữ trên Load Plan"
                 >
                   {shippedLoading ? (isVi ? 'Đang quét...' : 'Scanning...') : (isVi ? 'Đồng bộ Đã xuất' : 'Sync Shipped')}
@@ -2103,7 +2103,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
 
                     exportShippingSummary(selectedRows, 'xlsx', historyRows);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-600 text-white text-sm font-medium hover:bg-sky-700"
                 >
                   <Download className="w-4 h-4" /> {isVi ? 'Xuất Excel' : 'Export Excel'}
                 </button>
@@ -2152,7 +2152,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
               onClick={() => setActiveTab('shipped')}
               className={`px-4 py-2 rounded-lg text-sm font-semibold transition ${
                 activeTab === 'shipped'
-                  ? 'bg-emerald-600 text-white shadow-sm'
+                  ? 'bg-sky-600 text-white shadow-sm'
                   : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
               }`}
             >
@@ -2178,7 +2178,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                   <button
                     disabled={processingPOs}
                     onClick={() => moveSelectedPOs('shipped')}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-normal text-white bg-sky-600 hover:bg-sky-700 disabled:opacity-50"
                   >
                     <ArrowRightCircle className="w-4 h-4" />
                     To shipped ({checkedPOs.size})
@@ -2335,7 +2335,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
           <div
             className={`fixed top-4 right-4 z-[9999] shadow-lg px-3.5 py-2 rounded-lg text-sm inline-flex items-center gap-2 ${
               statusMsg.type === 'ok'
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                ? 'bg-sky-50 text-sky-800 border border-sky-200'
                 : 'bg-red-50 text-red-800 border border-red-200'
             }`}
           >
@@ -2466,7 +2466,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                     checked={allFilteredChecked}
                     onChange={toggleCheckAll}
                     title={allFilteredChecked ? 'Bỏ chọn tất cả' : 'Chọn tất cả dòng đang hiển thị'}
-                    className="w-3.5 h-3.5 accent-emerald-500 cursor-pointer"
+                    className="w-3.5 h-3.5 accent-sky-500 cursor-pointer"
                   />
                 </th>
 
@@ -2843,7 +2843,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                   key={item.factory_po_number}
                   className={`p-3 rounded-lg border text-sm ${
                     item.status === 'new'
-                      ? 'bg-emerald-50 border-emerald-200'
+                      ? 'bg-sky-50 border-sky-200'
                       : item.status === 'changed'
                       ? 'bg-amber-50 border-amber-200'
                       : item.status === 'moved_shipped'
@@ -2872,7 +2872,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                     <span
                       className={`px-2 py-0.5 rounded text-xs font-semibold ${
                         item.status === 'new'
-                          ? 'bg-emerald-600 text-white'
+                          ? 'bg-sky-600 text-white'
                           : item.status === 'changed'
                           ? 'bg-amber-500 text-white'
                           : item.status === 'moved_shipped'
@@ -3071,7 +3071,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
               <div>
                 <h3 className="text-base font-semibold text-slate-900">Đối chiếu Packing Data</h3>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Tổng: <b>{plPreviewRows.length}</b> PO | Khớp: <b className="text-emerald-700">{plPreviewRows.filter((r) => r.status === 'match').length}</b> | Lệch/Thiếu: <b className="text-red-600">{plPreviewRows.filter((r) => r.status !== 'match').length}</b>
+                  Tổng: <b>{plPreviewRows.length}</b> PO | Khớp: <b className="text-sky-700">{plPreviewRows.filter((r) => r.status === 'match').length}</b> | Lệch/Thiếu: <b className="text-red-600">{plPreviewRows.filter((r) => r.status !== 'match').length}</b>
                 </p>
               </div>
               <button
@@ -3107,7 +3107,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                       <td className="px-3 py-2 text-right">{row.cbm ?? '-'}</td>
                       <td className="px-3 py-2">
                         {row.status === 'match' ? (
-                          <span className="inline-flex px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-medium">Khớp</span>
+                          <span className="inline-flex px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-medium">Khớp</span>
                         ) : (
                           <span className="inline-flex px-2 py-0.5 rounded bg-red-100 text-red-700 font-medium">{row.note}</span>
                         )}
@@ -3145,7 +3145,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                 </h3>
                 <p className="text-xs text-slate-600 mt-0.5">
                   Quét từ cả Đang theo dõi &amp; Lưu trữ • Tìm thấy: <b>{shippedPreviewRows.length}</b> PO |
-                  Khớp SL: <b className="text-emerald-700">{shippedPreviewRows.filter((r) => r.status === 'match').length}</b> |
+                  Khớp SL: <b className="text-sky-700">{shippedPreviewRows.filter((r) => r.status === 'match').length}</b> |
                   Lệch SL: <b className="text-rose-600">{shippedPreviewRows.filter((r) => r.status === 'qty_mismatch').length}</b>
                 </p>
               </div>
@@ -3166,7 +3166,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                 value={shippedComment}
                 onChange={(e) => setShippedComment(e.target.value)}
                 placeholder="VD: Synced as Shipped from Load Plan on 19-Dec-2026 hoặc lý do chuyển Shipped..."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
             </div>
 
@@ -3185,7 +3185,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                             setShippedSelected(new Set());
                           }
                         }}
-                        className="w-3.5 h-3.5 accent-emerald-600 cursor-pointer"
+                        className="w-3.5 h-3.5 accent-sky-600 cursor-pointer"
                       />
                     </th>
                     <th className="p-2.5 text-left font-semibold">Factory PO</th>
@@ -3201,7 +3201,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                   {shippedPreviewRows.map((r) => {
                     const checked = shippedSelected.has(r.factory_po_number);
                     return (
-                      <tr key={r.factory_po_number} className={checked ? 'bg-emerald-50/50' : 'hover:bg-slate-50'}>
+                      <tr key={r.factory_po_number} className={checked ? 'bg-sky-50/50' : 'hover:bg-slate-50'}>
                         <td className="p-2.5 text-center">
                           <input
                             type="checkbox"
@@ -3214,7 +3214,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                                 return next;
                               });
                             }}
-                            className="w-3.5 h-3.5 accent-emerald-600 cursor-pointer"
+                            className="w-3.5 h-3.5 accent-sky-600 cursor-pointer"
                           />
                         </td>
                         <td className="p-2.5 font-semibold text-slate-900">{r.factory_po_number}</td>
@@ -3225,7 +3225,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
                         <td className="p-2.5 text-center text-slate-600">{r.actualShipDate || '-'}</td>
                         <td className="p-2.5">
                           {r.status === 'match' ? (
-                            <span className="inline-flex px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-medium">
+                            <span className="inline-flex px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-medium">
                               Khớp ({r.lpStatus})
                             </span>
                           ) : (
@@ -3251,7 +3251,7 @@ function matchesSearchQuery(rawInput: string, candidates: string[]): boolean {
               <button
                 onClick={handleConfirmSyncShipped}
                 disabled={shippedSyncing || shippedSelected.size === 0}
-                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700 disabled:opacity-50 cursor-pointer"
               >
                 {shippedSyncing ? 'Đang chuyển...' : `Xác nhận chuyển Shipped (${shippedSelected.size} PO)`}
               </button>

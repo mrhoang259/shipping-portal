@@ -2017,7 +2017,7 @@ const table = tableRef.current;
           title={isSynced ? 'Đã Sync LightSpray (bấm để đổi)' : 'Chưa Sync (bấm để đổi)'}
           className={
             isSynced
-              ? 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200 hover:bg-emerald-200'
+              ? 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-700 border border-sky-200 hover:bg-sky-200'
               : 'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500 border border-slate-200 hover:bg-slate-200'
           }
         >
@@ -2104,7 +2104,7 @@ const table = tableRef.current;
           : st === 'WARNING'
           ? 'bg-amber-100 text-amber-800 border-amber-300'
           : st === 'BOOKED'
-          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+          ? 'bg-sky-100 text-sky-800 border-sky-300'
           : st === 'ON TRACK'
           ? 'bg-sky-100 text-sky-800 border-sky-300'
           : 'text-slate-400';
@@ -2317,7 +2317,7 @@ const table = tableRef.current;
           <button
             type="button"
             onClick={() => ppFileInputRef.current?.click()}
-            className="px-3 h-7 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm inline-flex items-center justify-center"
+            className="px-3 h-7 text-xs font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700 shadow-sm inline-flex items-center justify-center"
           >
             Import PP No.
           </button>
@@ -2343,7 +2343,7 @@ const table = tableRef.current;
                 <button
                   type="button"
                   onClick={() => { exportFinalLoadPlan(rows); setShowExportMenu(false); }}
-                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 font-medium"
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-sky-50 hover:text-sky-700 font-medium"
                 >
                   Final Load Plan (.xlsx)
                 </button>
@@ -2369,21 +2369,21 @@ const table = tableRef.current;
                     exportShipmentSchedule(notShipped);
                     setShowExportMenu(false);
                   }}
-                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-teal-50 hover:text-teal-700 font-medium"
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-sky-50 hover:text-sky-700 font-medium"
                 >
                   02. Shipment schedule
                 </button>
                 <button
                   type="button"
                   onClick={() => { exportWeeklyLoadPlan(rows); setShowExportMenu(false); }}
-                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-cyan-50 hover:text-cyan-700 font-medium"
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-sky-50 hover:text-sky-700 font-medium"
                 >
                   03. Weekly loading plan
                 </button>
                 <button
                   type="button"
                   onClick={handleExportShipmentDetails}
-                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-cyan-50 hover:text-cyan-700 font-normal not-italic border-t border-slate-100"
+                  className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-sky-50 hover:text-sky-700 font-normal not-italic border-t border-slate-100"
                 >
                   04. Shipment details
                 </button>
@@ -2451,7 +2451,7 @@ const table = tableRef.current;
                         type="button"
                         onClick={handleSyncLS}
                         disabled={syncingLS}
-                        className="px-3 h-7 text-xs font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 shrink-0 inline-flex items-center justify-center"
+                        className="px-3 h-7 text-xs font-medium rounded-lg bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50 shrink-0 inline-flex items-center justify-center"
                       >
                         {syncingLS ? 'Syncing...' : 'SyncLS'}
                       </button>
@@ -2482,7 +2482,7 @@ const table = tableRef.current;
                   <button
                     type="button"
                     onClick={() => handleRestoreRows(selectedIds)}
-                    className="px-3 h-7 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 shrink-0 inline-flex items-center justify-center"
+                    className="px-3 h-7 text-xs font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700 shrink-0 inline-flex items-center justify-center"
                   >
                     {isVi ? `Khôi phục đã chọn (${selectedIds.length} dòng)` : `Restore Selected (${selectedIds.length} rows)`}
                   </button>
@@ -2821,7 +2821,7 @@ const table = tableRef.current;
                 <div className="text-[11px] font-medium text-slate-500">
                   {isVi ? 'N.W / G.W (kg)' : 'N.W / G.W (kg)'}
                 </div>
-                <div className="text-base font-bold text-emerald-700 mt-0.5 tabular-nums">
+                <div className="text-base font-bold text-sky-700 mt-0.5 tabular-nums">
                   <span className="text-xs font-normal text-slate-500">N.W:</span> {Number((activeStats as any).nw ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-500">Kgs</span> / <span className="text-xs font-normal text-slate-500">G.W:</span> {activeStats.gw.toLocaleString('en-US', { maximumFractionDigits: 2 })} <span className="text-xs font-normal text-slate-500">Kgs</span>
                 </div>
               </div>
@@ -3043,7 +3043,7 @@ const table = tableRef.current;
                           <button
                             type="button"
                             onClick={() => handleRestoreRows([getRowKey(r, rIdx)])}
-                            className="px-2 py-0.5 text-[11px] font-semibold rounded bg-emerald-600 text-white hover:bg-emerald-700"
+                            className="px-2 py-0.5 text-[11px] font-semibold rounded bg-sky-600 text-white hover:bg-sky-700"
                           >
                             Restore
                           </button>
@@ -3617,9 +3617,9 @@ const table = tableRef.current;
                 <div className="text-[11px] text-blue-600">Đã khớp</div>
                 <div className="text-lg font-semibold text-blue-700">{ppImportResult.matched}</div>
               </div>
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
-                <div className="text-[11px] text-emerald-600">Cập nhật mới</div>
-                <div className="text-lg font-semibold text-emerald-700">{ppImportResult.updated}</div>
+              <div className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2">
+                <div className="text-[11px] text-sky-600">Cập nhật mới</div>
+                <div className="text-lg font-semibold text-sky-700">{ppImportResult.updated}</div>
               </div>
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
                 <div className="text-[11px] text-amber-600">Không khớp</div>
@@ -3644,7 +3644,7 @@ const table = tableRef.current;
                 onClick={() => setPpModalFilter('updated')}
                 className={`px-3 h-7 text-xs rounded-md border ${
                   ppModalFilter === 'updated'
-                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    ? 'bg-sky-600 text-white border-sky-600'
                     : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
                 }`}
               >
@@ -3692,7 +3692,7 @@ const table = tableRef.current;
                         <td className="px-2.5 py-1.5 font-mono text-slate-800">{r.pp}</td>
                         <td className="px-2.5 py-1.5">
                           {r.status === 'updated' && (
-                            <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px]">
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 text-[10px]">
                               Đã cập nhật
                             </span>
                           )}

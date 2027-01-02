@@ -57,6 +57,16 @@ export default function OnlineUsers() {
         avatar_url: profile?.avatar_url || authUser.user_metadata?.avatar_url || '',
       };
 
+      if (!isMounted) return;
+
+      // Xoa channel trung ten neu con ton tai truoc khi tao moi
+      supabase
+        .getChannels()
+        .filter((ch) => ch.topic === 'realtime:wsv-online-users')
+        .forEach((ch) => {
+          supabase.removeChannel(ch);
+        });
+
       channel = supabase.channel('wsv-online-users', {
         config: {
           presence: { key: me.id },
@@ -112,7 +122,7 @@ export default function OnlineUsers() {
                   {getInitials(u.name)}
                 </div>
               )}
-              <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-emerald-400 ring-1 ring-slate-900" />
+              <span className="absolute -bottom-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-sky-400 ring-1 ring-slate-900" />
               <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-1.5 py-0.5 rounded bg-slate-950 text-white text-[9px] whitespace-nowrap border border-slate-700 shadow-lg z-50">
                 {u.name}
               </div>
@@ -126,12 +136,12 @@ export default function OnlineUsers() {
         </div>
       ) : (
         <div className="flex items-center gap-1.5">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+          <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
           <span className="text-[10px] text-slate-300">Online</span>
         </div>
       )}
 
-      <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-medium">
+      <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-sky-500/20 text-sky-300 text-[10px] font-medium">
         {users.length}
       </span>
     </div>

@@ -200,7 +200,7 @@ function LabelCard({
         fontFamily: 'Arial, Helvetica, sans-serif',
       }}
     >
-      <div className="w-full h-full border-[1.5px] border-black flex flex-col">
+      <div className="w-full h-full border-[1.5px] border-black flex flex-col" data-theme-exempt="true">
         {/* ROW 1: Manufacturer */}
         <div className="border-b-[1.5px] border-black px-3 py-2 text-[11px] leading-[1.35]">
           <div>Manufacturer:</div>
@@ -735,7 +735,7 @@ export default function CartonInOutPage() {
           <h1 className="text-2xl font-bold text-slate-900">Carton Label &amp; In-Out Scan</h1>
         </div>
         <div className="flex items-center gap-2">
-          <label className="cursor-pointer rounded-lg inline-flex items-center justify-center h-7 px-3 text-xs font-semibold rounded-lg inline-flex items-center justify-center bg-emerald-600 hover:bg-emerald-700 text-white ">
+          <label className="cursor-pointer rounded-lg inline-flex items-center justify-center h-7 px-3 text-xs font-semibold rounded-lg inline-flex items-center justify-center bg-sky-600 hover:bg-sky-700 text-white ">
             {importing ? 'Đang import...' : 'Import Packing List'}
             <input type="file" accept=".xlsx,.xlsm,.xls" className="hidden" onChange={handleImportFile} disabled={importing} />
           </label>
@@ -908,7 +908,7 @@ export default function CartonInOutPage() {
                         <span
                           className={
                             it.scan_out_status === 'PASS'
-                              ? 'px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-semibold'
+                              ? 'px-2 py-0.5 rounded bg-sky-100 text-sky-700 font-semibold'
                               : 'px-2 py-0.5 rounded bg-slate-100 text-slate-600'
                           }
                         >
@@ -946,9 +946,9 @@ export default function CartonInOutPage() {
               <div className="text-xs font-semibold text-slate-500">TOTAL CARTONS</div>
               <div className="text-3xl font-black text-slate-900 mt-1">{totalCartons}</div>
             </div>
-            <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-200 shadow-sm">
-              <div className="text-xs font-semibold text-emerald-700">PASS (UNIQUE)</div>
-              <div className="text-3xl font-black text-emerald-700 mt-1">{passedCartons}</div>
+            <div className="bg-sky-50 p-4 rounded-xl border border-sky-200 shadow-sm">
+              <div className="text-xs font-semibold text-sky-700">PASS (UNIQUE)</div>
+              <div className="text-3xl font-black text-sky-700 mt-1">{passedCartons}</div>
             </div>
             <div className="bg-amber-50 p-4 rounded-xl border border-amber-200 shadow-sm">
               <div className="text-xs font-semibold text-amber-700">REMAINING</div>
@@ -1001,7 +1001,7 @@ export default function CartonInOutPage() {
               {scanState === 'STOPPED' && (
                 <button
                   onClick={handleStartSession}
-                  className="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm"
+                  className="px-6 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm"
                 >
                   START
                 </button>
@@ -1020,7 +1020,7 @@ export default function CartonInOutPage() {
                     setScanState('RUNNING');
                     setTimeout(() => inputRef.current?.focus(), 50);
                   }}
-                  className="px-6 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm"
+                  className="px-6 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-sm"
                 >
                   RESUME
                 </button>
@@ -1063,7 +1063,7 @@ export default function CartonInOutPage() {
               <div
                 className={`p-3 rounded-xl font-bold flex items-center justify-between ${
                   lastResult.status === 'PASS'
-                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                    ? 'bg-sky-100 text-sky-800 border border-sky-300'
                     : lastResult.status === 'DUPLICATE'
                     ? 'bg-amber-100 text-amber-800 border border-amber-300'
                     : lastResult.status === 'INVALID QR'
@@ -1107,7 +1107,7 @@ export default function CartonInOutPage() {
                         <span
                           className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                             lg.result === 'PASS'
-                              ? 'bg-emerald-100 text-emerald-700'
+                              ? 'bg-sky-100 text-sky-700'
                               : lg.result === 'DUPLICATE'
                               ? 'bg-amber-100 text-amber-700'
                               : 'bg-rose-100 text-rose-700'

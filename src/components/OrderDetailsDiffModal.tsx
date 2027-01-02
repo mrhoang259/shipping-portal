@@ -469,7 +469,7 @@ export default function OrderDetailsDiffModal({ records, onUpdated }: OrderDetai
                             {d.destChanged ? (
                               <div className="space-y-0.5">
                                 <div className="text-gray-400 line-through">{d.oldDest || '—'}</div>
-                                <div className="font-semibold text-emerald-700">{d.newDest}</div>
+                                <div className="font-semibold text-sky-700">{d.newDest}</div>
                               </div>
                             ) : (
                               <span className="text-gray-500">{d.oldDest || '—'}</span>

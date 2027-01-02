@@ -1236,7 +1236,7 @@ export default function ShippingDocumentsPage() {
                           <button
                             type="button"
                             onClick={() => downloadSingleShippingDoc(d)}
-                            className="px-2 py-1 text-xs font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300"
+                            className="px-2 py-1 text-xs font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-sky-50 hover:text-sky-700 hover:border-sky-300"
                           >
                             Tải
                           </button>
@@ -1272,7 +1272,7 @@ export default function ShippingDocumentsPage() {
             />
             <div className="flex items-center gap-3 text-xs text-slate-500">
               {copyToast ? (
-                <span className="text-emerald-600 font-medium">{copyToast}</span>
+                <span className="text-sky-600 font-medium">{copyToast}</span>
               ) : bounds ? (
                 <span>
                   Đang chọn {(bounds.rMax - bounds.rMin + 1) * (bounds.cMax - bounds.cMin + 1)} ô — bấm <b>Ctrl+C</b> để copy
@@ -1768,7 +1768,7 @@ export default function ShippingDocumentsPage() {
                 <button
                   type="button"
                   onClick={() => downloadSingleShippingDoc(previewDoc)}
-                  className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+                  className="px-3.5 py-1.5 text-xs font-medium rounded-lg bg-sky-600 text-white hover:bg-sky-700"
                 >
                   Download Excel (.xlsx)
                 </button>

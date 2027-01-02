@@ -18,7 +18,13 @@ export default function RootLayout({
 }) {
   return (
     <html lang="vi">
-      <body className="bg-slate-50 text-slate-800 antialiased">
+            <body
+        className="text-slate-800 antialiased min-h-screen"
+        style={{
+          background:
+            'radial-gradient(circle at 88% 12%, rgba(147, 197, 253, 0.28) 0%, transparent 40%), linear-gradient(to left, #dbeafe 0%, #eff6ff 45%, #f8fafc 100%)',
+        }}
+      >
         <LanguageProvider>
           <AuthProvider>
             <div className="flex min-h-screen">
@@ -26,7 +32,7 @@ export default function RootLayout({
               <main className="flex-1 min-w-0 overflow-x-hidden">
                 <UserHeaderBadge />
                 <AuthAuditListener />
-        {children}
+                {children}
               </main>
             </div>
           </AuthProvider>

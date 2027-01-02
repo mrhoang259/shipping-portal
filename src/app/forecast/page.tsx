@@ -1141,7 +1141,7 @@ export default function ForecastPage() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
+              className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700"
             >
               Import Forecast
             </button>
@@ -1177,8 +1177,8 @@ export default function ForecastPage() {
             onClick={() => setActiveTab('price')}
             className={`px-5 py-2 text-sm font-bold rounded-lg transition-all cursor-pointer ${
               activeTab === 'price'
-                ? 'bg-emerald-600 text-white shadow-md ring-2 ring-emerald-600/20'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-emerald-50 hover:text-emerald-700'
+                ? 'bg-sky-600 text-white shadow-md ring-2 ring-sky-600/20'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-sky-50 hover:text-sky-700'
             }`}
           >
             Estimated Price
@@ -1208,7 +1208,7 @@ export default function ForecastPage() {
           <div
             className={`px-4 py-2 rounded-lg text-sm ${
               msg.type === 'ok'
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                ? 'bg-sky-50 text-sky-800 border border-sky-200'
                 : 'bg-red-50 text-red-700 border border-red-200'
             }`}
           >
@@ -1603,7 +1603,7 @@ export default function ForecastPage() {
                         Nhập giá chung ở dòng <b>Model</b> để áp nhanh cho cả nhóm năm {yr}, hoặc sửa riêng từng <b>Màu</b> (tự động lưu khi rời ô).
                       </p>
                     </div>
-                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-lg">
+                    <span className="text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 px-3 py-1 rounded-lg">
                       Total Est. Value {yr}: $
                       {yrTotalVal.toLocaleString('en-US', {
                         minimumFractionDigits: 2,
@@ -1683,7 +1683,7 @@ export default function ForecastPage() {
                                       </button>
                                     </div>
                                   </td>
-                                  <td className="py-1.5 px-3 text-right text-emerald-700">
+                                  <td className="py-1.5 px-3 text-right text-sky-700">
                                     $
                                     {groupTotalVal.toLocaleString('en-US', {
                                       minimumFractionDigits: 2,
@@ -1837,17 +1837,17 @@ export default function ForecastPage() {
       {importPreview && (
         <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-4 bg-emerald-700 text-white flex items-center justify-between shrink-0">
+            <div className="px-5 py-4 bg-sky-700 text-white flex items-center justify-between shrink-0">
               <div>
                 <h2 className="text-base font-bold">Xác nhận &amp; Đối chiếu Import Forecast</h2>
-                <p className="text-[11px] text-emerald-100">
+                <p className="text-[11px] text-sky-100">
                   {importPreview.fileName} — Năm {importPreview.detectedYear} ({importPreview.monthCount} cột tháng) — Đối chiếu theo BUYER / MODEL / ITEM / COLOR
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setImportPreview(null)}
-                className="text-emerald-100 hover:text-white text-lg leading-none"
+                className="text-sky-100 hover:text-white text-lg leading-none"
               >
                 ×
               </button>
@@ -1866,9 +1866,9 @@ export default function ForecastPage() {
                     {Math.round(importPreview.totalQty).toLocaleString('en-US')}
                   </div>
                 </div>
-                <div className="bg-emerald-50 rounded-lg p-2.5 border border-emerald-200">
-                  <div className="text-[11px] text-emerald-700 font-semibold">Mới (NEW)</div>
-                  <div className="text-lg font-bold text-emerald-700">{importPreview.newCount}</div>
+                <div className="bg-sky-50 rounded-lg p-2.5 border border-sky-200">
+                  <div className="text-[11px] text-sky-700 font-semibold">Mới (NEW)</div>
+                  <div className="text-lg font-bold text-sky-700">{importPreview.newCount}</div>
                 </div>
                 <div className="bg-amber-50 rounded-lg p-2.5 border border-amber-200">
                   <div className="text-[11px] text-amber-700 font-semibold">Thay đổi (CHANGED)</div>
@@ -1899,13 +1899,13 @@ export default function ForecastPage() {
                     {importPreview.diffItems.map((d) => {
                       const rowBg =
                         d.status === 'NEW'
-                          ? 'bg-emerald-50/70'
+                          ? 'bg-sky-50/70'
                           : d.status === 'CHANGED'
                           ? 'bg-amber-50/70'
                           : 'bg-white text-slate-500';
                       const badgeCls =
                         d.status === 'NEW'
-                          ? 'bg-emerald-600 text-white'
+                          ? 'bg-sky-600 text-white'
                           : d.status === 'CHANGED'
                           ? 'bg-amber-500 text-white'
                           : 'bg-slate-200 text-slate-700';
@@ -1926,7 +1926,7 @@ export default function ForecastPage() {
                             {d.status === 'SAME' ? (
                               <span className="text-slate-400">Không thay đổi</span>
                             ) : d.changes.length === 0 ? (
-                              <span className="text-emerald-700">Dòng mới (chưa có SL)</span>
+                              <span className="text-sky-700">Dòng mới (chưa có SL)</span>
                             ) : (
                               <div className="flex flex-wrap gap-1">
                                 {d.changes.map((ch) => (
@@ -1963,7 +1963,7 @@ export default function ForecastPage() {
                 type="button"
                 onClick={confirmImport}
                 disabled={saving}
-                className="px-4 py-1.5 text-sm font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                className="px-4 py-1.5 text-sm font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50"
               >
                 {saving ? 'Đang lưu...' : 'Lưu'}
               </button>

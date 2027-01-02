@@ -525,7 +525,7 @@ export default function AdminUsersPage() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-6">
+    <div className="min-h-screen bg-transparent p-4 md:p-6">
       <div className="max-w-6xl mx-auto space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <div>
@@ -546,7 +546,7 @@ export default function AdminUsersPage() {
         </div>
 
         {message && (
-          <div className={`px-4 py-2.5 rounded-lg text-xs border ${message.type === 'ok' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-red-50 border-red-200 text-red-700'}`}>
+          <div className={`px-4 py-2.5 rounded-lg text-xs border ${message.type === 'ok' ? 'bg-sky-50 border-sky-200 text-sky-700' : 'bg-red-50 border-red-200 text-red-700'}`}>
             {message.text}
           
 </div>
@@ -566,7 +566,7 @@ export default function AdminUsersPage() {
             Quản lý User ({users.length})
           </button>
           <button type="button" onClick={() => { setMessage(null); setDeptCodeInput(''); setDeptNameInput(''); setDeptDescInput(''); setShowDeptModal(true); }} className="ml-auto px-4 py-2 text-xs font-semibold rounded-lg bg-slate-800 text-white hover:bg-slate-900">+ Tạo phòng ban</button>
-          <button type="button" onClick={() => { setMessage(null); if (!newDeptCode && departments.length > 0) setNewDeptCode(departments[0].code); setShowCreateModal(true); }} className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">+ Tạo User mới</button>
+          <button type="button" onClick={() => { setMessage(null); if (!newDeptCode && departments.length > 0) setNewDeptCode(departments[0].code); setShowCreateModal(true); }} className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-600 text-white hover:bg-sky-700">+ Tạo User mới</button>
         </div>
 
         {tab === 'users' ? (
@@ -586,7 +586,7 @@ export default function AdminUsersPage() {
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-slate-800">{u.full_name || u.email}</span>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full ${u.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
+                    <span className={`text-[10px] px-2 py-0.5 rounded-full ${u.is_active ? 'bg-sky-100 text-sky-700' : 'bg-red-100 text-red-700'}`}>
                       {u.is_active ? 'Hoạt động' : 'Đã khóa'}
                     </span>
                   </div>
@@ -632,7 +632,7 @@ export default function AdminUsersPage() {
                       <span
                         className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                           selectedUser.is_active
-                            ? 'bg-emerald-100 text-emerald-700'
+                            ? 'bg-sky-100 text-sky-700'
                             : 'bg-red-100 text-red-700'
                         }`}
                       >
@@ -655,7 +655,7 @@ export default function AdminUsersPage() {
                         className={`px-3 py-1.5 text-[11px] font-medium rounded-lg border disabled:opacity-60 ${
                           selectedUser.is_active
                             ? 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100'
-                            : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                            : 'border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100'
                         }`}
                       >
                         {selectedUser.is_active ? 'Vô hiệu hóa (Disable)' : 'Mở khóa (Enable)'}

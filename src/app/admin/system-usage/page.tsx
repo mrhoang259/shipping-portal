@@ -59,7 +59,7 @@ function fmtBytes(bytes = 0): string {
 function barColor(pct = 0): string {
   if (pct >= 90) return 'bg-red-500';
   if (pct >= 70) return 'bg-amber-500';
-  return 'bg-emerald-500';
+  return 'bg-sky-500';
 }
 
 export default function AdminSystemUsagePage() {
@@ -86,7 +86,7 @@ export default function AdminSystemUsagePage() {
   const vc = data?.vercel;
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-6">
+    <div className="min-h-screen bg-transparent p-4 md:p-6">
       <div className="max-w-7xl mx-auto space-y-5">
         {/* Header */}
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
@@ -129,7 +129,7 @@ export default function AdminSystemUsagePage() {
           {/* SUPABASE */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-4">
             <div className="flex items-center gap-2 text-slate-900 font-bold text-sm">
-              <Database className="w-4 h-4 text-emerald-600" />
+              <Database className="w-4 h-4 text-sky-600" />
               Supabase (Free Tier)
             </div>
             {sb?.ok ? (
