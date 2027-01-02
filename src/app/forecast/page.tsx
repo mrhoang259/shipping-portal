@@ -402,7 +402,8 @@ export default function ForecastPage() {
           const styleName = [model, item, color].join(' | ');
           if (!styleName) continue;
 
-          const key = `${buyer}||${styleName}`;
+          const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+          const key = `${norm(buyer)}||${norm(model)}||${norm(item)}||${norm(color)}`;
           const existing: MatrixRow = importedMap.get(key) || {
             key,
             buyer_name: buyer,
@@ -1354,7 +1355,7 @@ export default function ForecastPage() {
                     {yrRows.length} dòng — Tổng: {Math.round(yrGrandQty).toLocaleString('en-US')} PRS
                   </span>
                 </div>
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-auto max-h-[420px]">
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-auto max-h-[70vh]">
                   <table className="w-full text-xs text-left border-collapse">
                     <thead className="bg-[#0B1F3A] text-white sticky top-0 z-20">
                       <tr>
