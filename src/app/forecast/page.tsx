@@ -1298,6 +1298,7 @@ export default function ForecastPage() {
             Đang tải dữ liệu...
           </div>
         ) : (
+          /* each year rendered in its own independent rolling box */
           selectedYears.map((yr) => {
             const yrMonthKeys = MONTHS.map((m) => `${yr}-${m}`);
             const yrRows = filteredRows.filter((r) =>
@@ -1355,7 +1356,7 @@ export default function ForecastPage() {
                     {yrRows.length} dòng — Tổng: {Math.round(yrGrandQty).toLocaleString('en-US')} PRS
                   </span>
                 </div>
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-auto max-h-[70vh]">
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-auto max-h-[520px]">
                   <table className="w-full text-xs text-left border-collapse">
                     <thead className="bg-[#0B1F3A] text-white sticky top-0 z-20">
                       <tr>
@@ -1612,7 +1613,7 @@ export default function ForecastPage() {
                     </span>
                   </div>
 
-                  <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+                  <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-auto max-h-[520px]">
                     <table className="w-full text-xs text-left border-collapse">
                       <thead className="bg-[#0B1F3A] text-white sticky top-0 z-20">
                         <tr>
