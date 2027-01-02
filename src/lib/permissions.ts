@@ -30,7 +30,9 @@
   | 'view_sync_alerts'
   | 'create_load_plan'
   | 'export_details'
-  | 'config_eir_lock_days';
+  | 'config_eir_lock_days'
+  | 'scan_out'
+  | 'scan_in';
 
 export type ModuleKey =
   | 'dashboard'
@@ -45,6 +47,7 @@ export type ModuleKey =
   | 'seal_verification'
   | 'payment_tracking'
   | 'forecast'
+  | 'carton_in_out'
   | 'admin_users'
   | 'audit_logs'
   | 'system_usage';
@@ -271,6 +274,18 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
     ],
   },
   {
+    key: 'carton_in_out',
+    label: 'Carton Label & In-Out Scan',
+    actions: ['view', 'create', 'export_pdf', 'scan_out', 'scan_in'],
+    actionItems: [
+      { key: 'view', label: 'Xem danh sách PO & bảng QR chi tiết' },
+      { key: 'create', label: 'Import Data từ Packing List / Upload Excel (ghi đè hoặc bỏ qua PO trùng)' },
+      { key: 'export_pdf', label: 'Preview & In / Export PDF tem QR / Barcode' },
+      { key: 'scan_out', label: 'Quét xuất kho (Tab Scan Out)' },
+      { key: 'scan_in', label: 'Quét nhập kho (Tab Scan In)' },
+    ],
+  },
+  {
     key: 'admin_users',
     label: '8. Quản lý User & Phân quyền',
     actions: ['view', 'create', 'edit', 'lock', 'delete', 'manage_eir_signoff', 'config_eir_lock_days'],
@@ -336,4 +351,6 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   view_sync_alerts: 'Xem cảnh báo quá hạn SYNC (> 2 ngày)',
   create_load_plan: 'Tạo Load Plan',
   export_details: 'Xuất PKL chi tiết',
+  scan_out: 'Quét xuất kho (Scan Out)',
+  scan_in: 'Quét nhập kho (Scan In)',
 };

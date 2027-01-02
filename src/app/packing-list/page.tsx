@@ -14,6 +14,7 @@ type PackingListRow = {
   destination_country?: string | null;
   warehouse_code?: string | null;
   order_type?: string | null;
+  ship_window_end_date?: string | null;
   id: string;
   invoice_no: string;
   po_number: string;
@@ -77,7 +78,7 @@ const PKL_COLUMNS = [
   { key: 'gw', label: 'G.W', align: 'text-right' },
   { key: 'cbm', label: 'CBM', align: 'text-right' },
   { key: 'file_name', label: 'Tên file', align: 'text-left font-medium text-slate-800' },
-  { key: 'uploaded_at', label: 'Ngày upload', align: 'text-left text-slate-600' },
+  { key: 'ship_window_end_date', label: 'Ship Window End Date', align: 'text-left text-slate-600' },
   { key: 'note', label: 'Ghi chú', align: 'text-left text-slate-600' },
 ] as const;
 
@@ -393,7 +394,17 @@ function getDisplayValue(row: PackingListRow, idx: number, key: PklColKey): stri
       return formatNum(row.cbm, 3);
     case 'file_name':
       return row.file_name || '-';
-    case 'uploaded_at':
+    case 'ship_window_end_date':
+      if (!row.ship_window_end_date) return '-';
+      try {
+        const d = new Date(row.ship_window_end_date);
+        if (Number.isNaN(d.getTime())) return String(row.ship_window_end_date);
+        const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        return `${String(d.getDate()).padStart(2, '0')}-${months[d.getMonth()]}-${d.getFullYear()}`;
+      } catch {
+        return String(row.ship_window_end_date);
+      }
+    case 'ship_window_end_date':
       return formatDateTime(row.uploaded_at);
     case 'note':
       return row.note || '-';
@@ -646,7 +657,7 @@ export default function PackingListPage() {
           .order('factory_po_number', { ascending: true }),
         supabase
           .from('shipping_summary')
-          .select('factory_po_number, buyer_item_number, destination_country, warehouse_code, order_type'),
+          .select('factory_po_number, buyer_item_number, destination_country, warehouse_code, order_type, ship_window_end_date'),
       ]);
       if (error) throw error;
 
@@ -655,6 +666,7 @@ export default function PackingListPage() {
         destination_country?: string | null;
         warehouse_code?: string | null;
         order_type?: string | null;
+        ship_window_end_date?: string | null;
       }>();
       for (const s of ssData ?? []) {
         const key = String(s.factory_po_number ?? '').trim().toLowerCase();
@@ -672,6 +684,7 @@ export default function PackingListPage() {
           destination_country: ss?.destination_country ?? null,
           warehouse_code: ss?.warehouse_code ?? null,
           order_type: ss?.order_type ?? null,
+          ship_window_end_date: ss?.ship_window_end_date ?? null,
         } as PackingListRow;
       });
       setRows(merged);
@@ -857,7 +870,7 @@ export default function PackingListPage() {
       gw: calcColumnWidthPt(list.map((r) => formatNum(r.gw, 2))),
       cbm: calcColumnWidthPt(list.map((r) => formatNum(r.cbm, 3))),
       file_name: calcColumnWidthPt(list.map((r) => r.file_name || '-')),
-      uploaded_at: calcColumnWidthPt(list.map((r) => formatDateTime(r.uploaded_at))),
+      ship_window_end_date: calcColumnWidthPt(list.map((r) => formatDateTime(r.uploaded_at))),
     };
   }, [filteredRows]);
 
