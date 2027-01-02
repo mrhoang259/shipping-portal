@@ -361,6 +361,8 @@ export default function PaymentTrackingPage() {
     let shippedRevYTD = 0;
     let newThisWeekQty = 0;
     let newThisWeekRev = 0;
+    let shippedThisWeekQty = 0;
+    let shippedThisWeekRev = 0;
     let newThisWeekPOs = 0;
 
     type WeekBucket = {
@@ -401,6 +403,8 @@ export default function PaymentTrackingPage() {
       projectedRev: number;
       newWeekQty: number;
       newWeekRev: number;
+      shippedWeekQty: number;
+      shippedWeekRev: number;
       shippedQty: number;
       shippedRev: number;
     };
@@ -414,6 +418,8 @@ export default function PaymentTrackingPage() {
           projectedRev: 0,
           newWeekQty: 0,
           newWeekRev: 0,
+          shippedWeekQty: 0,
+          shippedWeekRev: 0,
           shippedQty: 0,
           shippedRev: 0,
         };
@@ -482,6 +488,12 @@ export default function PaymentTrackingPage() {
         const shipDate = parseDate(aspInfo?.lastDate || r.actual_ship_date || r.invoice_date);
         if (shipDate) {
           const sInfo = getISOWeekInfo(shipDate);
+          if (sInfo.key === currentWeekInfo.key) {
+            shippedThisWeekQty += effectiveShippedQty;
+            shippedThisWeekRev += effectiveShippedRev;
+            cb.shippedWeekQty += effectiveShippedQty;
+            cb.shippedWeekRev += effectiveShippedRev;
+          }
           if (selectedYears.includes(String(sInfo.year))) {
             const wb = ensureWeek(sInfo);
             wb.shippedQty += effectiveShippedQty;
@@ -529,6 +541,8 @@ export default function PaymentTrackingPage() {
       completionPct,
       newThisWeekQty,
       newThisWeekRev,
+      shippedThisWeekQty,
+      shippedThisWeekRev,
       newThisWeekPOs,
       weeklyRows,
       customerRows,
@@ -562,6 +576,8 @@ export default function PaymentTrackingPage() {
       { header: 'Projected Rev ($)', key: 'projectedRev', width: 20 },
       { header: 'New This Week (PRS)', key: 'newWeekQty', width: 20 },
       { header: 'New Projected Rev ($)', key: 'newWeekRev', width: 22 },
+      { header: 'Shipped This Week (PRS)', key: 'shippedWeekQty', width: 22 },
+      { header: 'Shipped Week Value ($)', key: 'shippedWeekRev', width: 22 },
       { header: 'Shipped (PRS)', key: 'shippedQty', width: 16 },
       { header: 'Actual Revenue ($)', key: 'shippedRev', width: 20 },
       { header: 'Remaining (PRS)', key: 'remainingQty', width: 18 },
@@ -935,6 +951,8 @@ export default function PaymentTrackingPage() {
                   <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tổng tiền dự kiến ($)' : 'Expected Value ($)'}</th>
                   <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Mới tuần này (Đôi)' : 'New This Week (PRS)'}</th>
                   <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tiền mới tuần này ($)' : 'New Week Value ($)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Xuất tuần này (Đôi)' : 'Shipped This Week (PRS)'}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tiền xuất tuần này ($)' : 'Shipped Week Value ($)'}</th>
                   <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Đã xuất (Đôi)' : 'Shipped (PRS)'}</th>
                   <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Tiền đã xuất ($)' : 'Shipped Value ($)'}</th>
                   <th className="py-3 px-4 font-semibold text-right">{isVi ? 'Chưa xuất (Đôi)' : 'Remaining (PRS)'}</th>
@@ -953,6 +971,12 @@ export default function PaymentTrackingPage() {
                     </td>
                     <td className="py-2.5 px-4 text-right text-emerald-700">
                       {fmtUSD(c.newWeekRev)}
+                    </td>
+                    <td className="py-2.5 px-4 text-right text-blue-700 font-medium">
+                      {fmtNumber(c.shippedWeekQty)}
+                    </td>
+                    <td className="py-2.5 px-4 text-right text-blue-700 font-medium">
+                      {fmtUSD(c.shippedWeekRev)}
                     </td>
                     <td className="py-2.5 px-4 text-right font-medium">{fmtNumber(c.shippedQty)}</td>
                     <td className="py-2.5 px-4 text-right font-medium">{fmtUSD(c.shippedRev)}</td>
@@ -984,6 +1008,12 @@ export default function PaymentTrackingPage() {
                   </td>
                   <td className="py-3 px-4 text-right text-emerald-700">
                     {fmtUSD(report.newThisWeekRev)}
+                  </td>
+                  <td className="py-3 px-4 text-right text-blue-700">
+                    {fmtNumber(report.shippedThisWeekQty)}
+                  </td>
+                  <td className="py-3 px-4 text-right text-blue-700">
+                    {fmtUSD(report.shippedThisWeekRev)}
                   </td>
                   <td className="py-3 px-4 text-right">{fmtNumber(report.shippedQtyYTD)}</td>
                   <td className="py-3 px-4 text-right">{fmtUSD(report.shippedRevYTD)}</td>
