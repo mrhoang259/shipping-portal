@@ -461,7 +461,7 @@ export default function CartonInOutPage() {
   const [message, setMessage] = useState<string>('');
 
   // Label filters
-  const [selectedPO, setSelectedPO] = useState<string>('ALL');
+  const [selectedPO, setSelectedPO] = useState<string>('');
   const [codeType, setCodeType] = useState<'QR' | 'BARCODE'>('QR');
   const [fromCarton, setFromCarton] = useState<string>('1');
   const [toCarton, setToCarton] = useState<string>('9999');
@@ -511,14 +511,53 @@ export default function CartonInOutPage() {
     return Array.from(s).sort();
   }, [items]);
 
+  // Parse danh sach PO nguoi dung nhap/dan (ngan cach boi xuong dong, dau phay, cham phay, khoang trang)
+  const parsedPOs = useMemo(() => {
+    return Array.from(
+      new Set(
+        selectedPO
+          .split(/[\s,;\r\n]+/)
+          .map((s) => s.trim().toUpperCase())
+          .filter(Boolean)
+      )
+    );
+  }, [selectedPO]);
+
+  // Cac dong khop voi danh sach PO da nhap/dan (ho tro ca po_number lan factory_po_number)
+  const matchedPOItems = useMemo(() => {
+    if (parsedPOs.length === 0) return items;
+    return items.filter((i) => {
+      const po = (i.po_number || '').trim().toUpperCase();
+      const fpo = (i.factory_po_number || '').trim().toUpperCase();
+      return parsedPOs.includes(po) || parsedPOs.includes(fpo);
+    });
+  }, [items, parsedPOs]);
+
+  // Tu dong cap nhat To Carton khi nguoi dung nhap/dan PO hoac load xong du lieu
+  useEffect(() => {
+    if (items.length === 0) return;
+    if (parsedPOs.length === 0) {
+      setToCarton(String(items.length));
+      return;
+    }
+    if (parsedPOs.length === 1) {
+      const maxNo = matchedPOItems.reduce((m, it) => Math.max(m, it.carton_no || 0), 0);
+      setToCarton(String(maxNo > 0 ? maxNo : matchedPOItems.length));
+    } else {
+      setToCarton(String(matchedPOItems.length));
+    }
+  }, [parsedPOs, matchedPOItems, items.length]);
+
   // Label items filtered
   const labelItems = useMemo(() => {
-    const lo = parseInt(fromCarton, 10) || 1;
-    const hi = parseInt(toCarton, 10) || 9999;
-    return items.filter(
-      (i) => (selectedPO === 'ALL' || i.po_number === selectedPO) && i.carton_no >= lo && i.carton_no <= hi
-    );
-  }, [items, selectedPO, fromCarton, toCarton]);
+    const lo = Math.max(1, parseInt(fromCarton, 10) || 1);
+    const hi = parseInt(toCarton, 10) || matchedPOItems.length || 9999;
+    if (parsedPOs.length === 1) {
+      return matchedPOItems.filter((i) => i.carton_no >= lo && i.carton_no <= hi);
+    }
+    // Nhieu PO hoac de trong: cat theo thu tu dong tu lo -> hi (dung tong so carton)
+    return matchedPOItems.slice(lo - 1, hi);
+  }, [matchedPOItems, parsedPOs.length, fromCarton, toCarton]);
 
   const expandedLabels = useMemo(() => {
     const arr: CartonItem[] = [];
@@ -935,19 +974,31 @@ export default function CartonInOutPage() {
         <div className="space-y-4">
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-end gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">PO Number</label>
-              <select
-                value={selectedPO}
-                onChange={(e) => setSelectedPO(e.target.value)}
-                className="border border-slate-300 rounded-lg px-3 min-w-[180px] h-7 text-xs"
-              >
-                <option value="ALL">All POs ({items.length} cartons)</option>
-                {poList.map((po) => (
-                  <option key={po} value={po}>
-                    {po} ({items.filter((i) => i.po_number === po).length} cartons)
-                  </option>
-                ))}
-              </select>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                PO Number <span className="font-normal text-slate-400">({matchedPOItems.length} cartons)</span>
+              </label>
+              <div className="flex items-center gap-1">
+                <textarea
+                  rows={1}
+                  value={selectedPO}
+                  onChange={(e) => setSelectedPO(e.target.value)}
+                  placeholder="Nhập/dán 1 hoặc nhiều PO (trống = tất cả)"
+                  className="border border-slate-300 rounded-lg px-2.5 py-1 min-w-[240px] max-w-[320px] h-7 text-xs resize-none leading-tight focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
+                {selectedPO && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedPO('');
+                      setFromCarton('1');
+                    }}
+                    title="Xóa PO để xem tất cả"
+                    className="h-7 px-2 text-xs rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-600"
+                  >
+                    Xóa
+                  </button>
+                )}
+              </div>
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Label Type</label>
