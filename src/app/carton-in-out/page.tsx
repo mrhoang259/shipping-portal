@@ -1,4 +1,5 @@
 ﻿'use client';
+import { useAuth } from '@/components/AuthProvider';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -456,6 +457,10 @@ function LabelCard({
 }
 
 export default function CartonInOutPage() {
+  const { hasPermission, isAdmin } = useAuth();
+  const canPrintQR = isAdmin || hasPermission('carton_in_out', 'print_qr');
+  const canPrintBarcode = isAdmin || hasPermission('carton_in_out', 'print_barcode');
+
   const [activeTab, setActiveTab] = useState<'LABEL' | 'SCAN_OUT' | 'SCAN_IN'>('LABEL');
 
   const [items, setItems] = useState<CartonItem[]>([]);
@@ -1292,8 +1297,9 @@ export default function CartonInOutPage() {
                 onChange={(e) => setCodeType(e.target.value as 'QR' | 'BARCODE')}
                 className="border border-slate-300 rounded-lg px-3 h-7 text-xs"
               >
-                <option value="QR">QR Code (mặc định)</option>
-                <option value="BARCODE">Barcode (Code 128)</option>
+                {canPrintQR && <option value="QR">QR Code (mặc định)</option>}
+                {canPrintBarcode && <option value="BARCODE">Barcode (Code 128)</option>}
+                {!canPrintQR && !canPrintBarcode && <option value="" disabled>Không có quyền in tem</option>}
               </select>
             </div>
             <div>

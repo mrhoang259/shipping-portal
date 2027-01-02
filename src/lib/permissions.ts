@@ -32,7 +32,9 @@
   | 'export_details'
   | 'config_eir_lock_days'
   | 'scan_out'
-  | 'scan_in';
+  | 'scan_in'
+  | 'print_qr'
+  | 'print_barcode';
 
 export type ModuleKey =
   | 'dashboard'
@@ -276,11 +278,13 @@ export const PERMISSION_MODULES: ModuleDefinition[] = [
   {
     key: 'carton_in_out',
     label: 'Carton Label & In-Out Scan',
-    actions: ['view', 'create', 'export_pdf', 'scan_out', 'scan_in'],
+    actions: ['view', 'create', 'export_pdf', 'print_qr', 'print_barcode', 'scan_out', 'scan_in'],
     actionItems: [
       { key: 'view', label: 'Xem danh sách PO & bảng QR chi tiết' },
       { key: 'create', label: 'Import Data từ Packing List / Upload Excel (ghi đè hoặc bỏ qua PO trùng)' },
       { key: 'export_pdf', label: 'Preview & In / Export PDF tem QR / Barcode' },
+      { key: 'print_qr', label: 'Chọn & In tem QR Code' },
+      { key: 'print_barcode', label: 'Chọn & In tem Barcode (Code 128)' },
       { key: 'scan_out', label: 'Quét xuất kho (Tab Scan Out)' },
       { key: 'scan_in', label: 'Quét nhập kho (Tab Scan In)' },
     ],
@@ -353,4 +357,6 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   export_details: 'Xuất PKL chi tiết',
   scan_out: 'Quét xuất kho (Scan Out)',
   scan_in: 'Quét nhập kho (Scan In)',
+  print_qr: 'Chọn & In tem QR Code',
+  print_barcode: 'Chọn & In tem Barcode (Code 128)',
 };
