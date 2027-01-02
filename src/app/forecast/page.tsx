@@ -1346,7 +1346,7 @@ export default function ForecastPage() {
             }
 
             return (
-              <div key={yr} className="space-y-1.5">
+              <div key={yr} className="space-y-2 mb-6">
                 <div className="flex items-center justify-between px-1">
                   <h2 className="text-base font-bold text-slate-900 tracking-wide">
                     WSV ORDER FORECAST {yr}
@@ -1357,7 +1357,7 @@ export default function ForecastPage() {
                 </div>
                 <div className={`bg-white rounded-xl border border-slate-300 shadow-sm overflow-auto ${yr === '2026' ? 'max-h-[520px]' : 'max-h-[85vh]'}`}>
                   <table className="w-full text-xs text-left border-collapse">
-                    <thead className="bg-[#0B1F3A] text-white sticky top-0 z-20">
+                    <thead className="bg-[#0B1F3A] text-white sticky top-0 z-20 shadow-sm">
                       <tr>
                         <th className="py-2.5 px-2 text-center border-r border-slate-700 sticky left-0 bg-[#0B1F3A] z-30 w-10">
                           <input
