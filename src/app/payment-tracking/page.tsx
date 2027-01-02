@@ -629,45 +629,382 @@ export default function PaymentTrackingPage() {
   }, [activeRows, selectedYears, currentWeekInfo.key]);
 
   const handleExportExcel = async () => {
-    if (!canExport) { alert('Bạn không có quyền Export Excel báo cáo thanh toán.'); return; }
+    if (!canExport) {
+      alert('Bạn không có quyền Export Excel báo cáo thanh toán.');
+      return;
+    }
     const wb = new ExcelJS.Workbook();
-    const ws1 = wb.addWorksheet('Weekly Shipment & Revenue');
-    ws1.columns = [
-      { header: 'Week', key: 'label', width: 14 },
-      { header: 'Date Range', key: 'dateRange', width: 24 },
-      { header: 'New Orders (PRS)', key: 'newQty', width: 18 },
-      { header: 'Projected Rev (New) ($)', key: 'newRev', width: 22 },
-      { header: 'Weekly Shipped (PRS)', key: 'shippedQty', width: 20 },
-      { header: 'Weekly Revenue ($)', key: 'shippedRev', width: 20 },
-      { header: 'Cum. Shipped (PRS)', key: 'cumQty', width: 18 },
-      { header: 'Cum. Revenue ($)', key: 'cumRev', width: 18 },
-      { header: 'Invoices', key: 'invoiceCount', width: 12 },
-      { header: 'New POs', key: 'poCount', width: 12 },
-    ];
-    ws1.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    ws1.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
-    report.weeklyRows.forEach((w) => ws1.addRow(w));
+    wb.creator = 'Shipping Portal';
+    wb.created = new Date();
 
-    const ws2 = wb.addWorksheet('Customer Summary');
-    ws2.columns = [
-      { header: 'Customer', key: 'customer', width: 16 },
-      { header: 'Total On-Hand (PRS)', key: 'totalQty', width: 20 },
-      { header: 'Projected Rev ($)', key: 'projectedRev', width: 20 },
-      { header: 'New This Week (PRS)', key: 'newWeekQty', width: 20 },
-      { header: 'New Projected Rev ($)', key: 'newWeekRev', width: 22 },
-      { header: 'Shipped This Week (PRS)', key: 'shippedWeekQty', width: 22 },
-      { header: 'Shipped Week Value ($)', key: 'shippedWeekRev', width: 22 },
-      { header: 'Shipped (PRS)', key: 'shippedQty', width: 16 },
-      { header: 'Actual Revenue ($)', key: 'shippedRev', width: 20 },
-      { header: 'Remaining (PRS)', key: 'remainingQty', width: 18 },
-      { header: 'Remaining Rev ($)', key: 'remainingRev', width: 20 },
-      { header: 'Completion %', key: 'completionPct', width: 15 },
+    const exportDateStr = new Date().toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+
+    const thinBorder: Partial<ExcelJS.Borders> = {
+      top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+    };
+
+    const totalBorder: Partial<ExcelJS.Borders> = {
+      top: { style: 'medium', color: { argb: 'FF334155' } },
+      left: { style: 'thin', color: { argb: 'FF94A3B8' } },
+      bottom: { style: 'double', color: { argb: 'FF334155' } },
+      right: { style: 'thin', color: { argb: 'FF94A3B8' } },
+    };
+
+    // ==================== SHEET 1: By Week ====================
+    const ws1 = wb.addWorksheet('By Week', {
+      views: [{ state: 'frozen', ySplit: 5, zoomScale: 85 }],
+      pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    });
+
+    ws1.mergeCells('A1:N1');
+    const t1 = ws1.getCell('A1');
+    t1.value = 'PAYMENT & REVENUE TRACKING — WEEKLY SUMMARY';
+    t1.font = { name: 'Calibri', size: 18, bold: true, color: { argb: 'FF1D4ED8' } };
+    t1.alignment = { vertical: 'middle', horizontal: 'left', wrapText: false };
+    ws1.getRow(1).height = 30;
+
+    ws1.mergeCells('A2:N2');
+    const sub1 = ws1.getCell('A2');
+    sub1.value = `Year: ${yearLabel}   |   Exported: ${exportDateStr}   |   Customer: ${report.customerRows.length === 1 ? report.customerRows[0].customer : 'All Customers'}`;
+    sub1.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
+    sub1.alignment = { vertical: 'middle', horizontal: 'left' };
+    ws1.getRow(2).height = 18;
+    ws1.getRow(3).height = 8;
+
+    // 2-tier Header (Row 4 & Row 5)
+    ws1.getRow(4).values = [
+      'Week',
+      'Date Range',
+      'New Orders (PRS)',
+      '',
+      'New Order Value ($)',
+      '',
+      'Shipped (PRS)',
+      '',
+      'Weekly Value ($)',
+      '',
+      'Shipped YTD (PRS)',
+      '',
+      'Value YTD ($)',
+      '',
     ];
-    ws2.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    ws2.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
-    report.customerRows.forEach((c) =>
-      ws2.addRow({ ...c, completionPct: Number(c.completionPct.toFixed(1)) })
-    );
+    ws1.getRow(5).values = [
+      '',
+      '',
+      'Bulk',
+      'Sample',
+      'Bulk',
+      'Sample',
+      'Bulk',
+      'Sample',
+      'Bulk',
+      'Sample',
+      'Bulk',
+      'Sample',
+      'Bulk',
+      'Sample',
+    ];
+
+    ws1.mergeCells('A4:A5');
+    ws1.mergeCells('B4:B5');
+    ws1.mergeCells('C4:D4');
+    ws1.mergeCells('E4:F4');
+    ws1.mergeCells('G4:H4');
+    ws1.mergeCells('I4:J4');
+    ws1.mergeCells('K4:L4');
+    ws1.mergeCells('M4:N4');
+
+    ws1.getRow(4).height = 22;
+    ws1.getRow(5).height = 20;
+
+    for (let r = 4; r <= 5; r++) {
+      for (let col = 1; col <= 14; col++) {
+        const cell = ws1.getCell(r, col);
+        cell.font = {
+          name: 'Calibri',
+          size: r === 4 ? 10 : 9,
+          bold: true,
+          color: { argb: 'FFFFFFFF' },
+        };
+        const hColor =
+          col >= 3 && col <= 6
+            ? (r === 4 ? 'FF065F46' : 'FF047857') // New Orders - xanh lá
+            : col >= 7 && col <= 10
+            ? (r === 4 ? 'FF1E40AF' : 'FF1D4ED8') // Weekly Shipped - xanh dương
+            : col >= 11 && col <= 14
+            ? (r === 4 ? 'FF0F766E' : 'FF0D9488') // YTD Cumulative - xanh ngọc
+            : (r === 4 ? 'FF1E293B' : 'FF334155'); // Week & Date Range - slate
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: hColor },
+        };
+        cell.alignment = {
+          vertical: 'middle',
+          horizontal: col <= 2 ? 'left' : 'center',
+          wrapText: false,
+        };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FF64748B' } },
+          left: { style: 'thin', color: { argb: 'FF64748B' } },
+          bottom: { style: 'thin', color: { argb: 'FF64748B' } },
+          right: { style: 'thin', color: { argb: 'FF64748B' } },
+        };
+      }
+    }
+
+    const wStartRow = 6;
+    report.weeklyRows.forEach((w: any, idx: number) => {
+      const row = ws1.addRow([
+        w.label,
+        w.dateRange,
+        w.newBulkQty || 0,
+        w.newSampleQty || 0,
+        w.newBulkRev || 0,
+        w.newSampleRev || 0,
+        w.shippedBulkQty || 0,
+        w.shippedSampleQty || 0,
+        w.shippedBulkRev || 0,
+        w.shippedSampleRev || 0,
+        w.cumBulkQty || 0,
+        w.cumSampleQty || 0,
+        w.cumBulkRev || 0,
+        w.cumSampleRev || 0,
+      ]);
+      row.height = 20;
+      const isAlt = idx % 2 === 1;
+      for (let col = 1; col <= 14; col++) {
+        const cell = row.getCell(col);
+        cell.font = { name: 'Calibri', size: 10, bold: col === 1 };
+        cell.border = thinBorder;
+        if (col >= 3 && col <= 6) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
+          cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF047857' } };
+        } else if (col >= 7 && col <= 10) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
+          cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1D4ED8' } };
+        } else if (col >= 11 && col <= 14) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0FDFA' } };
+          cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF0F766E' } };
+        } else if (isAlt) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        }
+        if (col <= 2) {
+          cell.alignment = { vertical: 'middle', horizontal: 'left' };
+        } else {
+          cell.alignment = { vertical: 'middle', horizontal: 'right' };
+          if ([3, 4, 7, 8, 11, 12].includes(col)) {
+            cell.numFmt = '#,##0';
+          } else {
+            cell.numFmt = '"$"#,##0';
+          }
+        }
+      }
+    });
+
+    const wEndRow = ws1.rowCount;
+    if (report.weeklyRows.length > 0) {
+      const totRow = ws1.addRow([
+        `Total (${yearLabel})`,
+        '',
+        { formula: `SUM(C${wStartRow}:C${wEndRow})` },
+        { formula: `SUM(D${wStartRow}:D${wEndRow})` },
+        { formula: `SUM(E${wStartRow}:E${wEndRow})` },
+        { formula: `SUM(F${wStartRow}:F${wEndRow})` },
+        { formula: `SUM(G${wStartRow}:G${wEndRow})` },
+        { formula: `SUM(H${wStartRow}:H${wEndRow})` },
+        { formula: `SUM(I${wStartRow}:I${wEndRow})` },
+        { formula: `SUM(J${wStartRow}:J${wEndRow})` },
+        { formula: `K${wEndRow}` },
+        { formula: `L${wEndRow}` },
+        { formula: `M${wEndRow}` },
+        { formula: `N${wEndRow}` },
+      ]);
+      ws1.mergeCells(`A${totRow.number}:B${totRow.number}`);
+      totRow.height = 24;
+      for (let col = 1; col <= 14; col++) {
+        const cell = totRow.getCell(col);
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        cell.border = totalBorder;
+        if (col <= 2) {
+          cell.alignment = { vertical: 'middle', horizontal: 'left' };
+        } else {
+          cell.alignment = { vertical: 'middle', horizontal: 'right' };
+          cell.numFmt = [3, 4, 7, 8, 11, 12].includes(col) ? '#,##0' : '"$"#,##0';
+        }
+      }
+    }
+
+    const wWidths = [14, 24, 12, 11, 15, 13, 12, 11, 15, 13, 12, 11, 15, 13];
+    wWidths.forEach((width, i) => {
+      ws1.getColumn(i + 1).width = width;
+    });
+
+    // ==================== SHEET 2: By Customer ====================
+    const ws2 = wb.addWorksheet('By Customer', {
+      views: [{ state: 'frozen', ySplit: 4, zoomScale: 85 }],
+      pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    });
+
+    ws2.mergeCells('A1:L1');
+    const t2 = ws2.getCell('A1');
+    t2.value = 'PAYMENT & REVENUE TRACKING — SUMMARY BY CUSTOMER';
+    t2.font = { name: 'Calibri', size: 18, bold: true, color: { argb: 'FF1D4ED8' } };
+    t2.alignment = { vertical: 'middle', horizontal: 'left', wrapText: false };
+    ws2.getRow(1).height = 30;
+
+    ws2.mergeCells('A2:L2');
+    const sub2 = ws2.getCell('A2');
+    sub2.value = `Year: ${yearLabel}   |   Exported: ${exportDateStr}`;
+    sub2.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
+    sub2.alignment = { vertical: 'middle', horizontal: 'left' };
+    ws2.getRow(2).height = 18;
+    ws2.getRow(3).height = 8;
+
+    const cHeaders = [
+      'Customer',
+      'Total Orders (PRS)',
+      'Expected Value ($)',
+      'New This Week (PRS)',
+      'New Week Value ($)',
+      'Shipped This Week (PRS)',
+      'Shipped Week Value ($)',
+      'Total Shipped (PRS)',
+      'Total Shipped Value ($)',
+      'Remaining (PRS)',
+      'Remaining Value ($)',
+      'Progress %',
+    ];
+    const cHeaderRow = ws2.addRow(cHeaders);
+    cHeaderRow.height = 26;
+    for (let col = 1; col <= 12; col++) {
+      const cell = cHeaderRow.getCell(col);
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      const hColor =
+        col === 4 || col === 5
+          ? 'FF065F46' // New This Week - xanh lá đậm
+          : col === 6 || col === 7
+          ? 'FF1E40AF' // Shipped This Week - xanh dương đậm
+          : col === 8 || col === 9
+          ? 'FF0F766E' // Total Shipped - xanh ngọc đậm
+          : col === 10 || col === 11
+          ? 'FFB45309' // Remaining - cam đậm
+          : 'FF1E293B'; // Còn lại - slate đậm
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: hColor } };
+      cell.alignment = {
+        vertical: 'middle',
+        horizontal: col === 1 ? 'left' : 'right',
+        wrapText: false,
+      };
+      cell.border = {
+        top: { style: 'thin', color: { argb: 'FF64748B' } },
+        left: { style: 'thin', color: { argb: 'FF64748B' } },
+        bottom: { style: 'thin', color: { argb: 'FF64748B' } },
+        right: { style: 'thin', color: { argb: 'FF64748B' } },
+      };
+    }
+
+    const cStartRow = 5;
+    report.customerRows.forEach((c: any, idx: number) => {
+      const row = ws2.addRow([
+        c.customer,
+        c.totalQty || 0,
+        c.projectedRev || 0,
+        c.newWeekQty || 0,
+        c.newWeekRev || 0,
+        c.shippedWeekQty || 0,
+        c.shippedWeekRev || 0,
+        c.shippedQty || 0,
+        c.shippedRev || 0,
+        c.remainingQty || 0,
+        c.remainingRev || 0,
+        c.totalQty > 0 ? c.shippedQty / c.totalQty : 0,
+      ]);
+      row.height = 21;
+      const isAlt = idx % 2 === 1;
+      for (let col = 1; col <= 12; col++) {
+        const cell = row.getCell(col);
+        cell.font = { name: 'Calibri', size: 10, bold: col === 1 };
+        cell.border = thinBorder;
+        if (col === 4 || col === 5) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFECFDF5' } };
+          cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF047857' } };
+        } else if (col === 6 || col === 7) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
+          cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1D4ED8' } };
+        } else if (col === 8 || col === 9) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0FDFA' } };
+          cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF0F766E' } };
+        } else if (col === 10 || col === 11) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFBEB' } };
+          cell.font = { name: 'Calibri', size: 10, color: { argb: 'FFB45309' } };
+        } else if (isAlt) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF8FAFC' } };
+        }
+        if (col === 1) {
+          cell.alignment = { vertical: 'middle', horizontal: 'left' };
+        } else {
+          cell.alignment = { vertical: 'middle', horizontal: 'right' };
+          if (col === 12) {
+            cell.numFmt = '0.0%';
+          } else if ([2, 4, 6, 8, 10].includes(col)) {
+            cell.numFmt = '#,##0';
+          } else {
+            cell.numFmt = '"$"#,##0';
+          }
+        }
+      }
+    });
+
+    const cEndRow = ws2.rowCount;
+    if (report.customerRows.length > 0) {
+      const totRow2 = ws2.addRow([
+        'TOTAL',
+        { formula: `SUM(B${cStartRow}:B${cEndRow})` },
+        { formula: `SUM(C${cStartRow}:C${cEndRow})` },
+        { formula: `SUM(D${cStartRow}:D${cEndRow})` },
+        { formula: `SUM(E${cStartRow}:E${cEndRow})` },
+        { formula: `SUM(F${cStartRow}:F${cEndRow})` },
+        { formula: `SUM(G${cStartRow}:G${cEndRow})` },
+        { formula: `SUM(H${cStartRow}:H${cEndRow})` },
+        { formula: `SUM(I${cStartRow}:I${cEndRow})` },
+        { formula: `SUM(J${cStartRow}:J${cEndRow})` },
+        { formula: `SUM(K${cStartRow}:K${cEndRow})` },
+        { formula: `IF(B${cEndRow + 1}>0,H${cEndRow + 1}/B${cEndRow + 1},0)` },
+      ]);
+      totRow2.height = 24;
+      for (let col = 1; col <= 12; col++) {
+        const cell = totRow2.getCell(col);
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        cell.border = totalBorder;
+        if (col === 1) {
+          cell.alignment = { vertical: 'middle', horizontal: 'left' };
+        } else {
+          cell.alignment = { vertical: 'middle', horizontal: 'right' };
+          if (col === 12) {
+            cell.numFmt = '0.0%';
+          } else if ([2, 4, 6, 8, 10].includes(col)) {
+            cell.numFmt = '#,##0';
+          } else {
+            cell.numFmt = '"$"#,##0';
+          }
+        }
+      }
+    }
+
+    const cWidths = [16, 20, 19, 20, 21, 22, 22, 19, 21, 17, 19, 14];
+    cWidths.forEach((width, i) => {
+      ws2.getColumn(i + 1).width = width;
+    });
 
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], {
