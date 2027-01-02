@@ -1288,7 +1288,7 @@ export default function ForecastPage() {
         </React.Fragment>
         )}
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1">
+        <div className="flex-1 min-h-0 overflow-hidden flex flex-col gap-3">
         {activeTab === 'forecast' && (
         <React.Fragment>
         {/* Matrix Tables - tach rieng tung nam xep chong tren/duoi giong file Excel */}
@@ -1346,7 +1346,7 @@ export default function ForecastPage() {
             }
 
             return (
-              <div key={yr} className="space-y-2 mb-6">
+              <div key={yr} className="flex-1 min-h-0 flex flex-col gap-1.5">
                 <div className="flex items-center justify-between px-1">
                   <h2 className="text-base font-bold text-slate-900 tracking-wide">
                     WSV ORDER FORECAST {yr}
@@ -1355,8 +1355,8 @@ export default function ForecastPage() {
                     {yrRows.length} dòng — Tổng: {Math.round(yrGrandQty).toLocaleString('en-US')} PRS
                   </span>
                 </div>
-                <div className={`bg-white rounded-xl border border-slate-300 shadow-sm overflow-auto ${yr === '2026' ? 'max-h-[520px]' : 'max-h-[85vh]'}`}>
-                  <table className="w-full text-xs text-left border-collapse">
+                <div className="flex-1 min-h-0 bg-white rounded-xl border border-slate-300 shadow-sm overflow-auto">
+                  <table className="w-full text-xs text-left border-separate border-spacing-0">
                     <thead className="bg-[#0B1F3A] text-white sticky top-0 z-20 shadow-sm">
                       <tr>
                         <th className="py-2.5 px-2 text-center border-r border-slate-700 sticky left-0 bg-[#0B1F3A] z-30 w-10">
@@ -1612,8 +1612,8 @@ export default function ForecastPage() {
                     </span>
                   </div>
 
-                  <div className={`bg-white rounded-xl border border-slate-300 shadow-sm overflow-auto ${yr === '2026' ? 'max-h-[520px]' : 'max-h-[85vh]'}`}>
-                    <table className="w-full text-xs text-left border-collapse">
+                  <div className="bg-white rounded-xl border border-slate-300 shadow-sm overflow-auto max-h-[56vh]">
+                    <table className="w-full text-xs text-left border-separate border-spacing-0">
                       <thead className="bg-[#0B1F3A] text-white sticky top-0 z-20">
                         <tr>
                           <th className="py-2.5 px-3 border-r border-slate-700 w-16">BUYER</th>
@@ -1882,7 +1882,7 @@ export default function ForecastPage() {
 
               {/* Bang doi chieu chi tiet */}
               <div className="border border-slate-200 rounded-lg overflow-x-auto max-h-[52vh] overflow-y-auto">
-                <table className="w-full text-xs text-left border-collapse">
+                <table className="w-full text-xs text-left border-separate border-spacing-0">
                   <thead className="bg-slate-800 text-white sticky top-0 z-10">
                     <tr>
                       <th className="py-2 px-2.5 w-24">Trạng thái</th>
