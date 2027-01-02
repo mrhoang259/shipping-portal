@@ -167,10 +167,12 @@ function LabelCard({
       try {
         JsBarcode(barcodeRef.current, item.serial_number, {
           format: 'CODE128',
-          width: 1.3,
-          height: 58,
+          width: 1.15,
+          height: 52,
           displayValue: false,
-          margin: 0,
+          margin: 4,
+          background: '#ffffff',
+          lineColor: '#000000',
         });
       } catch {
         // ignore invalid char
@@ -189,41 +191,164 @@ function LabelCard({
     });
   const isMixed = sizePairs.length > 1;
 
+  // 1. LAYOUT CU CHO QR CODE
+  if (codeType === 'QR') {
+    return (
+      <div
+        className="label-page bg-white text-black" data-theme-exempt="true"
+        style={{
+        backgroundColor: '#ffffff',
+        padding: '0.1in',
+          width: '4in',
+          height: '6in',
+          pageBreakAfter: 'always',
+          boxSizing: 'border-box',
+          fontFamily: 'Arial, Helvetica, sans-serif',
+        contentVisibility: 'auto',
+        contain: 'layout paint',
+        containIntrinsicSize: '4in 6in',
+        }}
+      >
+        <div className="w-full h-full border-[1.5px] border-black flex flex-col" data-theme-exempt="true">
+          {/* ROW 1: Manufacturer */}
+          <div className="border-b-[1.5px] border-black px-3 py-2 text-[11px] leading-[1.35]">
+            <div>Manufacturer:</div>
+            <div>WHISTLING SCIF (VIET NAM) CO., LTD</div>
+            <div>Lot B-5B5-CN, My Phuoc 3</div>
+            <div>Industrial Park, Thoi Hoa Ward</div>
+            <div>Ho Chi Minh, VIETNAM</div>
+          </div>
+
+          {/* ROW 2: Consignee */}
+          <div className="border-b-[1.5px] border-black px-3 py-2 text-[11px] leading-[1.35]">
+            <div>Consignee:</div>
+            <div>AUGUST SPORTS CO., LTD</div>
+            <div>Road No.8, Tam Phuoc Industrial</div>
+            <div>Tam Phuoc Ward, Dong Nai City</div>
+            <div>Vietnam</div>
+          </div>
+
+          {/* ROW 3: Product Info (left ~72%) | Carton no. X of Y (right ~28%) */}
+          <div className="border-b-[1.5px] border-black flex" style={{ minHeight: '1.65in' }}>
+            <div className="w-[72%] border-r-[1.5px] border-black px-3 py-2 flex flex-col justify-between text-[11px] leading-[1.35]">
+              <div>
+                <div>Brand: ON</div>
+                <div>Description of goods: Shoes upper</div>
+                <div>Style: {item.style || ''}</div>
+                <div>Item: {item.buyer_item_number || ''}</div>
+                <div>Color: {item.color || ''}</div>
+                <div>Gender: {item.gender || ''}</div>
+              </div>
+              <div className="pt-2 text-[11px]">
+                Factory PO: <span className="font-bold text-[15px] tracking-tight">{item.factory_po_number}</span>
+              </div>
+            </div>
+
+            <div className="w-[28%] px-2 py-2 flex flex-col items-center justify-between text-center">
+              <div className="text-[11px]">Carton no.</div>
+              <div className="text-[28px] font-bold leading-none">{item.carton_no}</div>
+              <div className="text-[12px]">of</div>
+              <div className="text-[26px] font-bold leading-none">{totalCartons}</div>
+            </div>
+          </div>
+
+          {/* ROW 4: PO / Size / Qty / Weights (left ~58%) | QR (right ~42%) */}
+          <div className="flex flex-1 min-h-0">
+            <div className="w-[58%] border-r-[1.5px] border-black px-3 py-2.5 flex flex-col justify-between text-[11px] leading-[1.45]">
+              <div className="space-y-2">
+                <div>
+                  <span className="text-[11.5px]">PO: </span>
+                  <span className="font-bold text-[16px] tracking-tight">{item.po_number}</span>
+                </div>
+
+                {isMixed ? (
+                  <div>
+                    <div className="font-bold text-[12px] mb-1">US Size:</div>
+                    <table className="border-collapse border border-black text-center text-[10.5px]">
+                      <tbody>
+                        <tr>
+                          {sizePairs.map((sp, i) => (
+                            <td key={i} className="border border-black px-2 py-0.5 font-bold">{sp.size}</td>
+                          ))}
+                        </tr>
+                        <tr>
+                          {sizePairs.map((sp, i) => (
+                            <td key={i} className="border border-black px-2 py-0.5">{sp.qty}</td>
+                          ))}
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="font-bold text-[15px]">
+                    US Size: {item.us_size || ''}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-0.5 pt-2 text-[11px]">
+                <div>QUANTITY: {item.qty_pairs} pair</div>
+                <div>Net Weight: {item.nw_kg ?? ''} KG</div>
+                <div>Gross Weight: {item.gw_kg ?? ''} KG</div>
+                <div>Carton size: {item.dimensions_cm || ''}</div>
+                <div>Made in: VIETNAM</div>
+              </div>
+            </div>
+
+            <div className="w-[42%] px-2 py-2 flex flex-col items-center justify-center">
+              {qrUrl && <img src={qrUrl} alt={item.serial_number} className="w-[1.28in] h-[1.28in] object-contain" />}
+              <div className="text-[8.5px] font-sans tracking-tight mt-2 text-center break-all">
+                {item.serial_number}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. LAYOUT V2 (74/26, MA VACH XOAY DOC) CHO BARCODE
   return (
     <div
-      className="label-page bg-white text-black p-2"
+      className="label-page bg-white text-black" data-theme-exempt="true"
       style={{
+        backgroundColor: '#ffffff',
+        padding: '0.1in',
         width: '4in',
         height: '6in',
         pageBreakAfter: 'always',
         boxSizing: 'border-box',
         fontFamily: 'Arial, Helvetica, sans-serif',
+        contentVisibility: 'auto',
+        contain: 'layout paint',
+        containIntrinsicSize: '4in 6in',
       }}
     >
-      <div className="w-full h-full border-[1.5px] border-black flex flex-col" data-theme-exempt="true">
-        {/* ROW 1: Manufacturer */}
-        <div className="border-b-[1.5px] border-black px-3 py-2 text-[11px] leading-[1.35]">
-          <div>Manufacturer:</div>
-          <div>WHISTLING SCIF (VIET NAM) CO., LTD</div>
-          <div>Lot B-5B5-CN, My Phuoc 3</div>
-          <div>Industrial Park, Thoi Hoa Ward</div>
-          <div>Ho Chi Minh, VIETNAM</div>
-        </div>
+      <div className="w-full h-full border-[1.5px] border-black flex flex-row" data-theme-exempt="true">
+        {/* LEFT COLUMN (74%): Manufacturer, Consignee, Item Info, PO/Size/Weights */}
+        <div className="w-[74%] border-r-[1.5px] border-black flex flex-col">
+          {/* Manufacturer */}
+          <div className="border-b-[1.5px] border-black px-3 py-2 text-[11px] leading-[1.35]">
+            <div>Manufacturer:</div>
+            <div className="font-bold">WHISTLING SCIF (VIET NAM) CO., LTD</div>
+            <div>Lot B-5B5-CN, My Phuoc 3</div>
+            <div>Industrial Park, Thoi Hoa Ward</div>
+            <div>Ho Chi Minh, VIETNAM</div>
+          </div>
 
-        {/* ROW 2: Consignee */}
-        <div className="border-b-[1.5px] border-black px-3 py-2 text-[11px] leading-[1.35]">
-          <div>Consignee:</div>
-          <div>AUGUST SPORTS CO., LTD</div>
-          <div>Road No.8, Tam Phuoc Industrial</div>
-          <div>Tam Phuoc Ward, Dong Nai City</div>
-          <div>Vietnam</div>
-        </div>
+          {/* Consignee */}
+          <div className="border-b-[1.5px] border-black px-3 py-2 text-[11px] leading-[1.35]">
+            <div>Consignee:</div>
+            <div className="font-bold">AUGUST SPORTS CO., LTD</div>
+            <div>Road No.8, Tam Phuoc Industrial</div>
+            <div>Tam Phuoc Ward, Dong Nai City</div>
+            <div>Vietnam</div>
+          </div>
 
-        {/* ROW 3: Product Info (left ~72%) | Carton no. X of Y (right ~28%) */}
-        <div className="border-b-[1.5px] border-black flex" style={{ minHeight: '1.65in' }}>
-          <div className="w-[72%] border-r-[1.5px] border-black px-3 py-2 flex flex-col justify-between text-[11px] leading-[1.35]">
+          {/* Product Info */}
+          <div className="border-b-[1.5px] border-black px-3 py-2 flex-1 flex flex-col justify-between text-[11px] leading-[1.38]">
             <div>
-              <div>Brand: ON</div>
+              <div>Brand: <span className="font-bold">ON</span></div>
               <div>Description of goods: Shoes upper</div>
               <div>Style: {item.style || ''}</div>
               <div>Item: {item.buyer_item_number || ''}</div>
@@ -231,25 +356,16 @@ function LabelCard({
               <div>Gender: {item.gender || ''}</div>
             </div>
             <div className="pt-2 text-[11px]">
-              Factory PO: <span className="font-bold text-[15px] tracking-tight">{item.factory_po_number}</span>
+              Factory PO: <span className="font-bold text-[14px] tracking-tight">{item.factory_po_number}</span>
             </div>
           </div>
 
-          <div className="w-[28%] px-2 py-2 flex flex-col items-center justify-between text-center">
-            <div className="text-[11px]">Carton no.</div>
-            <div className="text-[28px] font-bold leading-none">{item.carton_no}</div>
-            <div className="text-[12px]">of</div>
-            <div className="text-[26px] font-bold leading-none">{totalCartons}</div>
-          </div>
-        </div>
-
-        {/* ROW 4: PO / Size / Qty / Weights (left ~58%) | QR/Barcode (right ~42%) */}
-        <div className="flex flex-1 min-h-0">
-          <div className="w-[58%] border-r-[1.5px] border-black px-3 py-2.5 flex flex-col justify-between text-[11px] leading-[1.45]">
-            <div className="space-y-2">
+          {/* PO / Size / Qty / Weights */}
+          <div className="px-3 py-2.5 flex flex-col justify-between text-[11px] leading-[1.45]" style={{ minHeight: '2.05in' }}>
+            <div className="space-y-1.5">
               <div>
                 <span className="text-[11.5px]">PO: </span>
-                <span className="font-bold text-[16px] tracking-tight">{item.po_number}</span>
+                <span className="font-bold text-[15px] tracking-tight">{item.po_number}</span>
               </div>
 
               {isMixed ? (
@@ -285,15 +401,49 @@ function LabelCard({
               <div>Made in: VIETNAM</div>
             </div>
           </div>
+        </div>
 
-          <div className="w-[42%] px-2 py-2 flex flex-col items-center justify-center">
-            {codeType === 'QR' ? (
-              qrUrl && <img src={qrUrl} alt={item.serial_number} className="w-[1.28in] h-[1.28in] object-contain" />
-            ) : (
-              <svg ref={barcodeRef} className="max-w-full" />
-            )}
-            <div className="text-[8.5px] font-sans tracking-tight mt-2 text-center break-all">
-              {item.serial_number}
+        {/* RIGHT COLUMN (26%): Carton no. (aligned with Manufacturer:) + Vertical Barcode */}
+        <div className="w-[26%] flex flex-col">
+          {/* Carton no. */}
+          <div
+            className="border-b-[1.5px] border-black px-1 pt-2 pb-3 flex flex-col items-center text-center"
+            style={{ height: '2.15in' }}
+          >
+            <div className="text-[11px] font-semibold leading-[1.35]">Carton no.</div>
+            <div className="flex-1 flex flex-col items-center justify-evenly w-full">
+              <div className="text-[44px] font-bold leading-none">{item.carton_no}</div>
+              <div className="text-[14px] font-semibold leading-none">of</div>
+              <div className="text-[36px] font-bold leading-none">{totalCartons}</div>
+            </div>
+          </div>
+
+          {/* Barcode (rotated -90deg) */}
+          <div className="flex-1 flex items-center justify-center overflow-hidden bg-white px-0.5 py-2">
+            <div
+              style={{
+                transform: 'rotate(-90deg)',
+                transformOrigin: 'center center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <svg ref={barcodeRef} />
+              <div
+                style={{
+                  fontFamily: '"Courier New", monospace',
+                  fontSize: '10px',
+                  fontWeight: 700,
+                  letterSpacing: '0.3px',
+                  marginTop: '2px',
+                  color: '#000000',
+                }}
+              >
+                {item.serial_number}
+              </div>
             </div>
           </div>
         </div>
@@ -301,7 +451,6 @@ function LabelCard({
     </div>
   );
 }
-
 
 export default function CartonInOutPage() {
   const [activeTab, setActiveTab] = useState<'LABEL' | 'SCAN_OUT' | 'SCAN_IN'>('LABEL');
@@ -318,6 +467,7 @@ export default function CartonInOutPage() {
   const [toCarton, setToCarton] = useState<string>('9999');
   const [copies, setCopies] = useState<number>(1);
   const [showPrintPreview, setShowPrintPreview] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
 
   // Scan Out state
   const [scanPO, setScanPO] = useState<string>('ALL');
@@ -723,6 +873,8 @@ export default function CartonInOutPage() {
             width: 4in;
           }
           .label-page {
+            content-visibility: visible !important;
+            contain: none !important;
             border: none !important;
           }
         }
@@ -753,7 +905,7 @@ export default function CartonInOutPage() {
       )}
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200 gap-2">
+      <div className="flex border-b border-slate-200 gap-2 sticky top-0 z-30">
         <button
           onClick={() => setActiveTab('LABEL')}
           className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition ${
@@ -847,7 +999,23 @@ export default function CartonInOutPage() {
               <button
                 onClick={() => {
                   setShowPrintPreview(true);
-                  setTimeout(() => window.print(), 300);
+                  setIsPrinting(true);
+                  const prevTitle = document.title;
+                  const factoryPOs = Array.from(
+                    new Set(
+                      expandedLabels
+                        .map((x) => (x.factory_po_number || '').trim())
+                        .filter(Boolean)
+                    )
+                  );
+                  const safeSuffix = (factoryPOs.length > 0 ? factoryPOs.join('_') : 'ALL')
+                    .replace(/[\\/:*?"<>|]/g, '-');
+                  document.title = `WSV_Label_${safeSuffix}`;
+                  setTimeout(() => {
+                    window.print();
+                    setIsPrinting(false);
+                    document.title = prevTitle;
+                  }, 350);
                 }}
                 className=" rounded-lg inline-flex items-center justify-center h-7 px-3 text-xs font-semibold rounded-lg inline-flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white "
               >
@@ -857,17 +1025,23 @@ export default function CartonInOutPage() {
           </div>
 
           {showPrintPreview && (
-            <div className="print-area flex flex-wrap gap-4 justify-center bg-slate-100 p-4 rounded-xl">
-              {expandedLabels.map((it, idx) => (
+            <div className="print-area flex flex-wrap gap-4 justify-center bg-slate-100 p-4 rounded-xl overflow-auto max-h-[calc(100vh-270px)] print:overflow-visible print:max-h-none print:block print:p-0 print:bg-white">
+            {!isPrinting && expandedLabels.length > 6 && (
+              <div className="w-full text-center text-xs font-medium text-slate-600 bg-white/80 border border-slate-200 rounded-lg py-1.5 px-3 print:hidden">
+                Đang xem trước <strong>6</strong> / <strong>{expandedLabels.length}</strong> tem đầu theo bộ lọc (đổi <em>From Carton</em> để xem vị trí khác — khi bấm <strong>Print / Export PDF</strong> sẽ tự động xuất đủ <strong>{expandedLabels.length}</strong> tem).
+              </div>
+            )}
+            
+              {(isPrinting ? expandedLabels : expandedLabels.slice(0, 6)).map((it, idx) => (
                 <LabelCard key={`${it.id}-${idx}`} item={it} totalCartons={items.filter((x) => x.po_number === it.po_number).length} codeType={codeType} />
               ))}
             </div>
           )}
 
           {!showPrintPreview && (
-            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-auto max-h-[calc(100vh-270px)]">
               <table className="w-full min-w-[1650px] text-xs whitespace-nowrap">
-              <thead className="bg-slate-800 text-white">
+              <thead className="bg-slate-800 text-white sticky top-0 z-20">
                 <tr>
                   <th className="px-3 py-2 text-left">PO Number</th>
                   <th className="px-3 py-2 text-left">Factory PO</th>
@@ -1079,9 +1253,9 @@ export default function CartonInOutPage() {
           </div>
 
           {/* Recent Logs Table */}
-          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+          <div className="bg-white rounded-xl border border-slate-200 overflow-auto max-h-[calc(100vh-270px)]">
             <table className="w-full text-sm">
-              <thead className="bg-slate-800 text-white text-xs">
+              <thead className="bg-slate-800 text-white text-xs sticky top-0 z-20">
                 <tr>
                   <th className="py-2.5 px-3 text-left">Scan Time</th>
                   <th className="py-2.5 px-3 text-center">Carton</th>
