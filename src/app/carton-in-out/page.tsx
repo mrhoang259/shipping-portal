@@ -460,6 +460,13 @@ export default function CartonInOutPage() {
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState<string>('');
 
+  // Tu dong an dong thong bao sau 10 giay
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(''), 10000);
+    return () => clearTimeout(timer);
+  }, [message]);
+
   // Label filters
   const [selectedPO, setSelectedPO] = useState<string>('');
   const [codeType, setCodeType] = useState<'QR' | 'BARCODE'>('QR');
@@ -525,7 +532,7 @@ export default function CartonInOutPage() {
 
   // Cac dong khop voi danh sach PO da nhap/dan (ho tro ca po_number lan factory_po_number)
   const matchedPOItems = useMemo(() => {
-    if (parsedPOs.length === 0) return items;
+    if (parsedPOs.length === 0) return [];
     return items.filter((i) => {
       const po = (i.po_number || '').trim().toUpperCase();
       const fpo = (i.factory_po_number || '').trim().toUpperCase();
@@ -537,7 +544,7 @@ export default function CartonInOutPage() {
   useEffect(() => {
     if (items.length === 0) return;
     if (parsedPOs.length === 0) {
-      setToCarton(String(items.length));
+      setToCarton('0');
       return;
     }
     if (parsedPOs.length === 1) {
@@ -982,8 +989,8 @@ export default function CartonInOutPage() {
                   rows={1}
                   value={selectedPO}
                   onChange={(e) => setSelectedPO(e.target.value)}
-                  placeholder="Nhập/dán 1 hoặc nhiều PO (trống = tất cả)"
-                  className="border border-slate-300 rounded-lg px-2.5 py-1 min-w-[240px] max-w-[320px] h-7 text-xs resize-none leading-tight focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  placeholder="Nhập/dán 1 hoặc nhiều PO..."
+                  className="border border-slate-300 rounded-lg px-2.5 py-1 min-w-[230px] max-w-[320px] h-7 text-xs resize-none overflow-hidden whitespace-nowrap leading-[18px] focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
                 {selectedPO && (
                   <button
@@ -1049,6 +1056,14 @@ export default function CartonInOutPage() {
               </button>
               <button
                 onClick={() => {
+                  if (parsedPOs.length === 0) {
+                    alert('Vui lòng nhập hoặc dán ít nhất 1 số PO trước khi in!');
+                    return;
+                  }
+                  if (matchedPOItems.length === 0) {
+                    alert('Không tìm thấy thùng nào khớp với số PO đã nhập!');
+                    return;
+                  }
                   setShowPrintPreview(true);
                   setIsPrinting(true);
                   const prevTitle = document.title;
@@ -1077,6 +1092,16 @@ export default function CartonInOutPage() {
 
           {showPrintPreview && (
             <div className="print-area flex flex-wrap gap-4 justify-center bg-slate-100 p-4 rounded-xl overflow-auto max-h-[calc(100vh-270px)] print:overflow-visible print:max-h-none print:block print:p-0 print:bg-white">
+            {!isPrinting && parsedPOs.length === 0 && (
+              <div className="w-full text-center text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-300 rounded-lg py-3 px-4 print:hidden">
+                Vui lòng nhập hoặc dán số PO vào ô <strong>PO Number</strong> để xem trước và in tem.
+              </div>
+            )}
+            {!isPrinting && parsedPOs.length > 0 && matchedPOItems.length === 0 && (
+              <div className="w-full text-center text-xs font-semibold text-red-700 bg-red-50 border border-red-300 rounded-lg py-3 px-4 print:hidden">
+                Không tìm thấy thùng carton nào khớp với PO đã nhập. Vui lòng kiểm tra lại.
+              </div>
+            )}
             {!isPrinting && expandedLabels.length > 6 && (
               <div className="w-full text-center text-xs font-medium text-slate-600 bg-white/80 border border-slate-200 rounded-lg py-1.5 px-3 print:hidden">
                 Đang xem trước <strong>6</strong> / <strong>{expandedLabels.length}</strong> tem đầu theo bộ lọc (đổi <em>From Carton</em> để xem vị trí khác — khi bấm <strong>Print / Export PDF</strong> sẽ tự động xuất đủ <strong>{expandedLabels.length}</strong> tem).
@@ -1114,14 +1139,14 @@ export default function CartonInOutPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 bg-white">
-                {labelItems.length === 0 ? (
+                {(parsedPOs.length === 0 ? items : matchedPOItems).length === 0 ? (
                   <tr>
                     <td colSpan={17} className="px-4 py-8 text-center text-slate-500">
                       Chưa có dữ liệu. Bấm &quot;Import Packing List&quot; để bắt đầu.
                     </td>
                   </tr>
                 ) : (
-                  labelItems.map((it) => (
+                  (parsedPOs.length === 0 ? items : matchedPOItems).map((it) => (
                     <tr key={it.id} className="hover:bg-slate-50">
                       <td className="px-3 py-2 font-medium">{it.po_number}</td>
                       <td className="px-3 py-2">{it.factory_po_number}</td>
