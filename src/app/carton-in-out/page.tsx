@@ -448,6 +448,9 @@ function LabelCard({
           </div>
         </div>
       </div>
+
+
+      
     </div>
   );
 }
@@ -476,6 +479,242 @@ export default function CartonInOutPage() {
   const [showPrintPreview, setShowPrintPreview] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
 
+  // Modal Import Data tu trang Packing List
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [selectedViewPO, setSelectedViewPO] = useState<string | null>(null);
+
+  // Gom nhom danh sach QR thanh tung PO (giong trang Packing List)
+  const poSummaryList = useMemo(() => {
+    const map = new Map<string, {
+      factory_po_number: string;
+      po_number: string;
+      buyer_item_number: string;
+      color: string;
+      total_cartons: number;
+      total_pairs: number;
+      scanned_out: number;
+    }>();
+
+    for (const it of items) {
+      const fpo = String(it.factory_po_number || '').trim();
+      if (!fpo) continue;
+      if (!map.has(fpo)) {
+        map.set(fpo, {
+          factory_po_number: fpo,
+          po_number: String(it.po_number || '').trim(),
+          buyer_item_number: String(it.buyer_item_number || '-').trim(),
+          color: String(it.color || '-').trim(),
+          total_cartons: 0,
+          total_pairs: 0,
+          scanned_out: 0,
+        });
+      }
+      const g = map.get(fpo)!;
+      g.total_cartons += 1;
+      g.total_pairs += Number(it.qty_pairs || 0);
+      if (it.scan_out_status && it.scan_out_status !== 'PENDING') {
+        g.scanned_out += 1;
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) =>
+      b.factory_po_number.localeCompare(a.factory_po_number)
+    );
+  }, [items]);
+  const [importCustomer, setImportCustomer] = useState<'ASP' | 'ON' | 'OTHER'>('ASP');
+  const [importMonth, setImportMonth] = useState<string>('ALL');
+  const [plRows, setPlRows] = useState<Array<{
+    id: string;
+    factory_po_number: string;
+    buyer_item_number?: string | null;
+    color?: string | null;
+    order_type?: string | null;
+    ship_window_end_date?: string | null;
+    file_name?: string | null;
+    file_path?: string | null;
+    uploaded_at?: string | null;
+    ctns?: number | null;
+    qty?: number | null;
+  }>>([]);
+  const [plLoading, setPlLoading] = useState(false);
+  const [selectedPlIds, setSelectedPlIds] = useState<string[]>([]);
+  const [dupModalData, setDupModalData] = useState<{
+    duplicates: Array<{
+      id: string;
+      factory_po_number: string;
+      existingCtns: number;
+      existingQty: number;
+      newCtns: number;
+      newQty: number;
+      row: any;
+    }>;
+    freshRows: any[];
+  } | null>(null);
+
+  const loadPackingListModalData = async () => {
+    setPlLoading(true);
+    try {
+      const [plRes, ssRes] = await Promise.all([
+        supabase
+          .from('packing_lists')
+          .select('*')
+          .order('uploaded_at', { ascending: false }),
+        supabase
+          .from('shipping_summary')
+          .select('factory_po_number, buyer_item_number, order_type, ship_window_end_date'),
+      ]);
+
+      const ssMap = new Map<string, { buyer_item_number?: string | null; order_type?: string | null; ship_window_end_date?: string | null }>();
+      for (const s of ssRes.data || []) {
+        const key = String(s.factory_po_number ?? '').trim().toLowerCase();
+        if (key && !ssMap.has(key)) {
+          ssMap.set(key, s);
+        }
+      }
+
+      const merged = (plRes.data || []).map((r: any) => {
+        const key = String(r.factory_po_number ?? '').trim().toLowerCase();
+        const ss = ssMap.get(key);
+        return {
+          ...r,
+          buyer_item_number: ss?.buyer_item_number ?? r.buyer_item_number ?? null,
+          order_type: ss?.order_type ?? r.order_type ?? null,
+          ship_window_end_date: ss?.ship_window_end_date ?? null,
+        };
+      });
+      setPlRows(merged);
+    } catch (err) {
+      console.error(err);
+      setMessage('Không tải được danh sách Packing List.');
+    } finally {
+      setPlLoading(false);
+    }
+  };
+
+  const getMonthLabel = (dateStr?: string | null) => {
+    if (!dateStr) return 'No Date';
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return 'No Date';
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return `${months[d.getMonth()]}-${d.getFullYear()}`;
+  };
+
+  const classifyCustomer = (row: { order_type?: string | null; factory_po_number?: string | null; file_name?: string | null }): 'ASP' | 'ON' | 'OTHER' => {
+    const ot = String(row.order_type ?? '').trim().toUpperCase();
+    const fn = String(row.file_name ?? '').trim().toUpperCase();
+    if (ot.includes('ASP') || fn.includes('ASP')) return 'ASP';
+    if (ot === 'ON' || ot.includes('ON ') || ot.includes('ON-') || fn.includes('ON')) return 'ON';
+    return 'OTHER';
+  };
+
+  const plMonthOptions = useMemo(() => {
+    const filteredByCust = plRows.filter((r) => classifyCustomer(r) === importCustomer);
+    const set = new Set<string>();
+    for (const r of filteredByCust) {
+      const m = getMonthLabel(r.ship_window_end_date);
+      if (m !== 'No Date') set.add(m);
+    }
+    return Array.from(set).sort((a, b) => new Date(`01-${b}`).getTime() - new Date(`01-${a}`).getTime());
+  }, [plRows, importCustomer]);
+
+  const filteredPlRows = useMemo(() => {
+    return plRows.filter((r) => {
+      if (classifyCustomer(r) !== importCustomer) return false;
+      if (importMonth !== 'ALL' && getMonthLabel(r.ship_window_end_date) !== importMonth) return false;
+      return true;
+    });
+  }, [plRows, importCustomer, importMonth]);
+
+  const executeImportRows = async (rowsToImport: any[], skippedCount: number, overwroteCount: number) => {
+    setDupModalData(null);
+    if (rowsToImport.length === 0) {
+      setShowImportModal(false);
+      setSelectedPlIds([]);
+      setMessage(`Đã bỏ qua ${skippedCount} PO trùng. Không có PO mới nào được import.`);
+      return;
+    }
+
+    setImporting(true);
+    setMessage('');
+    try {
+      let importedCount = 0;
+      for (const row of rowsToImport) {
+        if (!row.file_path) continue;
+        const { data: fileBlob, error: dlErr } = await supabase.storage
+          .from('packing-lists')
+          .download(row.file_path);
+        if (dlErr || !fileBlob) continue;
+        const fakeFile = new File([fileBlob], row.file_name || 'packing-list.xlsx', {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        });
+        const fakeEvent = {
+          target: { files: [fakeFile], value: '' },
+        } as unknown as React.ChangeEvent<HTMLInputElement>;
+        await handleImportFile(fakeEvent);
+        importedCount++;
+      }
+      setShowImportModal(false);
+      setSelectedPlIds([]);
+      if (importedCount > 0) {
+        const parts: string[] = [`Đã import ${importedCount} Packing List`];
+        if (overwroteCount > 0) parts.push(`ghi đè ${overwroteCount} PO trùng`);
+        if (skippedCount > 0) parts.push(`bỏ qua ${skippedCount} PO trùng`);
+        setMessage(parts.join(' (') + (parts.length > 1 ? ').' : '!'));
+      } else {
+        setMessage('Không tìm thấy file Excel gốc trên Storage của các dòng đã chọn (có thể dùng nút Upload Excel lẻ bên trong modal).');
+      }
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleImportSelectedPLs = async () => {
+    if (selectedPlIds.length === 0) {
+      setMessage('Vui lòng chọn ít nhất 1 Packing List để import!');
+      return;
+    }
+
+    const chosenAll = plRows.filter((r) => selectedPlIds.includes(r.id));
+    const duplicates: Array<{
+      id: string;
+      factory_po_number: string;
+      existingCtns: number;
+      existingQty: number;
+      newCtns: number;
+      newQty: number;
+      row: any;
+    }> = [];
+    const freshRows: any[] = [];
+
+    for (const row of chosenAll) {
+      const fpoKey = String(row.factory_po_number ?? '').trim().toUpperCase();
+      const existing = items.filter(
+        (it) => String(it.factory_po_number ?? '').trim().toUpperCase() === fpoKey
+      );
+      if (existing.length > 0) {
+        const existingQty = existing.reduce((sum, it) => sum + Number(it.qty_pairs ?? 0), 0);
+        duplicates.push({
+          id: row.id,
+          factory_po_number: row.factory_po_number,
+          existingCtns: existing.length,
+          existingQty,
+          newCtns: Number(row.ctns ?? 0),
+          newQty: Number(row.qty ?? 0),
+          row,
+        });
+      } else {
+        freshRows.push(row);
+      }
+    }
+
+    if (duplicates.length > 0) {
+      setDupModalData({ duplicates, freshRows });
+      return;
+    }
+
+    await executeImportRows(freshRows, 0, 0);
+  };
+
   // Scan Out state
   const [scanPO, setScanPO] = useState<string>('ALL');
   const [operator, setOperator] = useState<string>('admin');
@@ -491,13 +730,33 @@ export default function CartonInOutPage() {
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from('carton_items')
-      .select('*')
-      .order('po_number', { ascending: true })
-      .order('carton_no', { ascending: true });
-    if (!error && data) {
-      setItems(data as CartonItem[]);
+    const pageSize = 1000;
+    let from = 0;
+    let allRows: CartonItem[] = [];
+    let hasError = false;
+
+    while (true) {
+      const { data, error } = await supabase
+        .from('carton_items')
+        .select('*')
+        .order('po_number', { ascending: true })
+        .order('carton_no', { ascending: true })
+        .range(from, from + pageSize - 1);
+
+      if (error) {
+        console.error('Load carton_items error:', error);
+        hasError = true;
+        break;
+      }
+      if (!data || data.length === 0) break;
+
+      allRows = allRows.concat(data as CartonItem[]);
+      if (data.length < pageSize) break;
+      from += pageSize;
+    }
+
+    if (!hasError) {
+      setItems(allRows);
     }
     const { data: logData } = await supabase
       .from('carton_scan_logs')
@@ -671,16 +930,27 @@ export default function CartonInOutPage() {
           if (isSizeHeader(aoa[hdrRow][c])) sizeCols.push(c);
         }
 
+        let lastPo = '';
+        let lastFactory = '';
         for (let r = hdrRow + 1; r < aoa.length; r++) {
           const row = aoa[r];
-          const first = Number(row[map.first]);
-          const last = Number(row[map.last]);
+          if (!row) continue;
+          const firstRaw = String(row[map.first] ?? '').trim();
+          const lastRaw = String(row[map.last] ?? '').trim();
+          if (!firstRaw || !lastRaw) continue;
+          const first = Number(firstRaw);
+          const last = Number(lastRaw);
           if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first || last > 9999) {
             continue;
           }
-          const po = String(row[map.po] ?? '').trim();
-          const factory = String(row[map.factory] ?? '').trim();
-          if (!po || !factory) continue;
+          const po = String(row[map.po] ?? '').trim() || lastPo;
+          const factory = String(row[map.factory] ?? '').trim() || lastFactory;
+          if (!po || !factory) {
+            console.warn('Skipped row due to missing PO/Factory:', r + 1, { first, last, po, factory });
+            continue;
+          }
+          lastPo = po;
+          lastFactory = factory;
           const item = map.item !== undefined ? String(row[map.item] ?? '').trim() : '';
           const color = map.color !== undefined ? String(row[map.color] ?? '').trim() : '';
           const qty = Number(row[map.qty]) || 0;
@@ -933,10 +1203,18 @@ export default function CartonInOutPage() {
           <h1 className="text-2xl font-bold text-slate-900">Carton Label &amp; In-Out Scan</h1>
         </div>
         <div className="flex items-center gap-2">
-          <label className="cursor-pointer rounded-lg inline-flex items-center justify-center h-7 px-3 text-xs font-semibold rounded-lg inline-flex items-center justify-center bg-sky-600 hover:bg-sky-700 text-white ">
-            {importing ? 'Đang import...' : 'Import Packing List'}
-            <input type="file" accept=".xlsx,.xlsm,.xls" className="hidden" onChange={handleImportFile} disabled={importing} />
-          </label>
+          <button
+            type="button"
+            onClick={() => {
+              setShowImportModal(true);
+              setSelectedPlIds([]);
+              loadPackingListModalData();
+            }}
+            disabled={importing}
+            className="rounded-lg inline-flex items-center justify-center h-8 px-3 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60"
+          >
+            {importing ? 'Đang import...' : 'Import Data'}
+          </button>
           <button
             onClick={loadData}
             className="px-3 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-semibold"
@@ -982,7 +1260,7 @@ export default function CartonInOutPage() {
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-end gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">
-                PO Number <span className="font-normal text-slate-400">({matchedPOItems.length} cartons)</span>
+                PO Number <span className="font-normal text-slate-400">({matchedPOItems.length}/{matchedPOItems.length})</span>
               </label>
               <div className="flex items-center gap-1">
                 <textarea
@@ -1115,7 +1393,106 @@ export default function CartonInOutPage() {
           )}
 
           {!showPrintPreview && (
-            <div className="bg-white rounded-xl border border-slate-200 overflow-auto max-h-[calc(100vh-270px)]">
+              <>
+            {/* Bang 1: Danh sach PO (gon nhe giong trang Packing List) */}
+              {!selectedViewPO && (
+                <div className="mb-3">
+                  <div className="flex items-center justify-between px-3 py-2 bg-slate-100 border border-slate-200 rounded-t-lg">
+                    <span className="text-xs font-bold text-slate-700">
+                      Danh sách PO ({poSummaryList.length} PO — Tổng {items.length.toLocaleString()} thùng)
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      Bấm vào số <strong>Factory PO</strong> để mở bảng QR chi tiết
+                    </span>
+                  </div>
+                  <div className="overflow-auto max-h-[calc(100vh-290px)] min-h-[520px] border border-t-0 border-slate-200 rounded-b-lg bg-white">
+                    <table className="w-full text-xs border-collapse">
+                      <thead className="sticky top-0 bg-slate-800 text-white text-left">
+                        <tr>
+                          <th className="p-2.5">Factory PO</th>
+                          <th className="p-2.5">PO Number</th>
+                          <th className="p-2.5">Buyer Item</th>
+                          <th className="p-2.5">Color</th>
+                          <th className="p-2.5 text-right">Cartons</th>
+                          <th className="p-2.5 text-right">Pairs</th>
+                          <th className="p-2.5 text-center">Scan Out</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {poSummaryList.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="p-6 text-center text-slate-500">
+                              Chưa có dữ liệu PO nào. Bấm &quot;Import Data&quot; để bắt đầu.
+                            </td>
+                          </tr>
+                        ) : (
+                          poSummaryList.map((po) => (
+                            <tr key={po.factory_po_number} className="border-b border-slate-200 hover:bg-blue-50/60">
+                              <td className="p-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedViewPO(po.factory_po_number);
+                                    setSelectedPO(po.factory_po_number);
+                                    setFromCarton('1');
+                                  }}
+                                  className="font-bold text-blue-600 hover:text-blue-800 hover:underline"
+                                >
+                                  {po.factory_po_number}
+                                </button>
+                              </td>
+                              <td className="p-2.5 text-slate-700">{po.po_number || '-'}</td>
+                              <td className="p-2.5 text-slate-700">{po.buyer_item_number}</td>
+                              <td className="p-2.5 text-slate-700">{po.color}</td>
+                              <td className="p-2.5 text-right font-semibold text-slate-800">
+                                {po.total_cartons.toLocaleString()}
+                              </td>
+                              <td className="p-2.5 text-right text-slate-700">
+                                {po.total_pairs.toLocaleString()}
+                              </td>
+                              <td className="p-2.5 text-center">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                    po.scanned_out === po.total_cartons && po.total_cartons > 0
+                                      ? 'bg-emerald-100 text-emerald-700'
+                                      : po.scanned_out > 0
+                                      ? 'bg-amber-100 text-amber-700'
+                                      : 'bg-slate-100 text-slate-600'
+                                  }`}
+                                >
+                                  {po.scanned_out} / {po.total_cartons}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Thanh quay lai khi dang xem bang QR chi tiet cua 1 PO */}
+              {selectedViewPO && (
+                <div className="flex items-center justify-between px-3 py-2 mb-2 bg-blue-50 border border-blue-200 rounded-lg">
+                  <div className="text-xs text-blue-900">
+                    Đang xem danh sách QR của PO: <strong className="text-sm">{selectedViewPO}</strong>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedViewPO(null);
+                      setSelectedPO('');
+                      setFromCarton('1');
+                    }}
+                    className="h-7 px-3 rounded-lg text-xs font-semibold bg-white border border-blue-300 text-blue-700 hover:bg-blue-100"
+                  >
+                    ← Quay lại danh sách PO
+                  </button>
+                </div>
+              )}
+              {selectedViewPO && (
+              <div className="bg-white rounded-xl border border-slate-200 overflow-auto max-h-[calc(100vh-270px)]">
               <table className="w-full min-w-[1650px] text-xs whitespace-nowrap">
               <thead className="bg-slate-800 text-white sticky top-0 z-20">
                 <tr>
@@ -1183,7 +1560,10 @@ export default function CartonInOutPage() {
               </tbody>
             </table>
             </div>
-          )}
+              )}
+          
+              </>
+            )}
         </div>
       )}
 
@@ -1372,6 +1752,249 @@ export default function CartonInOutPage() {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Import Data tu trang Packing List */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 print:hidden">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
+            {/* Header */}
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50">
+              <div>
+                <h2 className="text-sm font-bold text-slate-800">Import Data từ trang Packing List</h2>
+                <p className="text-xs text-slate-500">Chọn khách hàng, lọc theo Ship Window End Date và tích chọn Packing List</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowImportModal(false)}
+                className="h-7 px-2.5 text-xs rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+              >
+                Đóng
+              </button>
+            </div>
+
+            {/* Bo loc Khach hang + Thang (Ship Window End Date) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 bg-white">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-600">Khách hàng:</span>
+                <select
+                  value={importCustomer}
+                  onChange={(e) => {
+                    setImportCustomer(e.target.value as 'ASP' | 'ON' | 'OTHER');
+                    setImportMonth('ALL');
+                    setSelectedPlIds([]);
+                  }}
+                  className="border border-slate-300 rounded-lg px-2.5 h-7 text-xs bg-white font-medium text-slate-700"
+                >
+                  <option value="ASP">ASP</option>
+                  <option value="ON">ON</option>
+                  <option value="OTHER">Other customer</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-600">Ship Window End Date:</span>
+                <select
+                  value={importMonth}
+                  onChange={(e) => {
+                    setImportMonth(e.target.value);
+                    setSelectedPlIds([]);
+                  }}
+                  className="border border-slate-300 rounded-lg px-2.5 h-7 text-xs bg-white"
+                >
+                  <option value="ALL">Tất cả các tháng</option>
+                  {plMonthOptions.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Rolling box danh sach Packing List (moi nhat o tren) */}
+            <div className="flex-1 overflow-auto min-h-[260px] max-h-[420px]">
+              {plLoading ? (
+                <div className="py-12 text-center text-xs text-slate-500">Đang tải danh sách Packing List...</div>
+              ) : filteredPlRows.length === 0 ? (
+                <div className="py-12 text-center text-xs text-slate-500">
+                  Không có Packing List nào của <strong>{importCustomer === 'OTHER' ? 'Other customer' : importCustomer}</strong>
+                  {importMonth !== 'ALL' ? ` trong tháng ${importMonth}` : ''}.
+                </div>
+              ) : (
+                <table className="w-full text-xs border-collapse">
+                  <thead className="sticky top-0 bg-slate-800 text-white text-left">
+                    <tr>
+                      <th className="p-2 w-8 text-center">
+                        <input
+                          type="checkbox"
+                          checked={selectedPlIds.length > 0 && selectedPlIds.length === filteredPlRows.length}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedPlIds(filteredPlRows.map((r) => r.id));
+                            } else {
+                              setSelectedPlIds([]);
+                            }
+                          }}
+                        />
+                      </th>
+                      <th className="p-2">Factory PO</th>
+                      <th className="p-2">Buyer Item</th>
+                      <th className="p-2">Color</th>
+                      <th className="p-2 text-center">Order Type</th>
+                      <th className="p-2 text-right">CTNS</th>
+                      <th className="p-2">Ship Window End Date</th>
+                      <th className="p-2">File Name</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredPlRows.map((r) => {
+                      const checked = selectedPlIds.includes(r.id);
+                      return (
+                        <tr
+                          key={r.id}
+                          onClick={() => {
+                            setSelectedPlIds((prev) =>
+                              prev.includes(r.id) ? prev.filter((id) => id !== r.id) : [...prev, r.id]
+                            );
+                          }}
+                          className={`border-b border-slate-200 cursor-pointer ${checked ? 'bg-blue-50' : 'hover:bg-slate-50'}`}
+                        >
+                          <td className="p-2 text-center">
+                            <input type="checkbox" checked={checked} onChange={() => {}} />
+                          </td>
+                          <td className="p-2 font-semibold text-slate-800">{r.factory_po_number}</td>
+                          <td className="p-2">{r.buyer_item_number || '-'}</td>
+                          <td className="p-2">{r.color || '-'}</td>
+                          <td className="p-2 text-center">{r.order_type || '-'}</td>
+                          <td className="p-2 text-right">{r.ctns ?? '-'}</td>
+                          <td className="p-2">{getMonthLabel(r.ship_window_end_date)}</td>
+                          <td className="p-2 text-slate-600 truncate max-w-[200px]" title={r.file_name || ''}>{r.file_name || '-'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-between px-4 py-3 border-t border-slate-200 bg-slate-50">
+              <label className="cursor-pointer inline-flex items-center h-8 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700">
+                Hoặc upload file Excel lẻ từ máy
+                <input
+                  type="file"
+                  accept=".xlsx,.xlsm,.xls"
+                  className="hidden"
+                  onChange={(e) => {
+                    setShowImportModal(false);
+                    handleImportFile(e);
+                  }}
+                  disabled={importing}
+                />
+              </label>
+
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-600">
+                  Đã chọn: <strong>{selectedPlIds.length}</strong> Packing List
+                </span>
+                <button
+                  type="button"
+                  onClick={handleImportSelectedPLs}
+                  disabled={importing || selectedPlIds.length === 0}
+                  className="h-8 px-4 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50"
+                >
+                  {importing ? 'Đang import...' : 'Import đã chọn'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal danh sach PO trung - cho chon Ghi de hoac Bo qua */}
+      {dupModalData && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 print:hidden">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-amber-200 bg-amber-50">
+              <div>
+                <h3 className="text-sm font-bold text-amber-900">
+                  Phát hiện {dupModalData.duplicates.length} PO đã tồn tại trong hệ thống
+                </h3>
+                <p className="text-xs text-amber-700">
+                  Chọn <strong>Bỏ qua</strong> để giữ nguyên data cũ hoặc <strong>Ghi đè</strong> để cập nhật lại từ Packing List mới
+                  {dupModalData.freshRows.length > 0 ? ` (cùng ${dupModalData.freshRows.length} PO mới chưa có data)` : ''}.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDupModalData(null)}
+                className="h-7 px-2.5 text-xs rounded-lg border border-amber-300 bg-white hover:bg-amber-100 text-amber-900"
+              >
+                Đóng
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-auto max-h-[360px]">
+              <table className="w-full text-xs border-collapse">
+                <thead className="sticky top-0 bg-slate-800 text-white text-left">
+                  <tr>
+                    <th className="p-2.5">Factory PO</th>
+                    <th className="p-2.5 text-right">Đang có (Thùng / Đôi)</th>
+                    <th className="p-2.5 text-right">PL mới chọn (Thùng / Đôi)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dupModalData.duplicates.map((d) => (
+                    <tr key={d.id} className="border-b border-slate-200 hover:bg-slate-50">
+                      <td className="p-2.5 font-semibold text-slate-800">{d.factory_po_number}</td>
+                      <td className="p-2.5 text-right text-slate-700">
+                        {d.existingCtns} thùng / {d.existingQty.toLocaleString()} đôi
+                      </td>
+                      <td className="p-2.5 text-right font-semibold text-blue-700">
+                        {d.newCtns} thùng / {d.newQty.toLocaleString()} đôi
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-3 border-t border-slate-200 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => setDupModalData(null)}
+                className="h-8 px-3 rounded-lg text-xs font-medium border border-slate-300 bg-white hover:bg-slate-100 text-slate-700"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  executeImportRows(
+                    dupModalData.freshRows,
+                    dupModalData.duplicates.length,
+                    0
+                  )
+                }
+                className="h-8 px-3.5 rounded-lg text-xs font-semibold border border-slate-400 bg-white hover:bg-slate-100 text-slate-800"
+              >
+                Bỏ qua PO trùng{dupModalData.freshRows.length > 0 ? ` (nhập ${dupModalData.freshRows.length} PO mới)` : ''}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  executeImportRows(
+                    [...dupModalData.freshRows, ...dupModalData.duplicates.map((d) => d.row)],
+                    0,
+                    dupModalData.duplicates.length
+                  )
+                }
+                className="h-8 px-4 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white"
+              >
+                Ghi đè PO trùng{dupModalData.freshRows.length > 0 ? ` + nhập ${dupModalData.freshRows.length} PO mới` : ''}
+              </button>
+            </div>
           </div>
         </div>
       )}
