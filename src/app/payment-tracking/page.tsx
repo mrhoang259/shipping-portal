@@ -139,7 +139,7 @@ export default function PaymentTrackingPage() {
   const { locale } = useLanguage();
   const isVi = locale === 'vi';
   const [rows, setRows] = useState<SummaryRow[]>([]);
-  const [aspShippedMap, setAspShippedMap] = useState(() => new Map<string, { qty: number; lastDate: string }>());
+  const [aspShippedMap, setAspShippedMap] = useState(() => new Map<string, { qty: number; lastDate: string; entries: Array<{ date: string; qty: number }> }>());
   const [selectedWeeks, setSelectedWeeks] = useState<string[] | null>(null);
   const [showWeekFilter, setShowWeekFilter] = useState(false);
   const [draftWeeks, setDraftWeeks] = useState<string[] | null>(null);
@@ -260,16 +260,17 @@ export default function PaymentTrackingPage() {
       for (const dn of (dnRes.data || []) as Array<{ id: string; delivery_date?: string | null }>) {
         if (dn.id) dnDateById.set(dn.id, String(dn.delivery_date || '').trim());
       }
-      const map = new Map<string, { qty: number; lastDate: string }>();
+      const map = new Map<string, { qty: number; lastDate: string; entries: Array<{ date: string; qty: number }> }>();
       for (const it of (dniRes.data || []) as Array<Record<string, unknown>>) {
         const fpo = String(it.factory_po_number ?? it.fpo ?? it.factory_po ?? it['Factory PO Number'] ?? '').trim().toLowerCase();
         if (!fpo) continue;
         const q = Number(it.quantity_prs ?? it.quantity_prs ?? it.qty ?? it.shipped_qty ?? it.total_prs ?? 0) || 0;
         const d = dnDateById.get(String(it.dn_id || '')) || '';
-        const prev = map.get(fpo) || { qty: 0, lastDate: '' };
+        const prev = map.get(fpo) || { qty: 0, lastDate: '', entries: [] };
         map.set(fpo, {
           qty: prev.qty + q,
           lastDate: d && (!prev.lastDate || d > prev.lastDate) ? d : prev.lastDate,
+          entries: q > 0 ? [...prev.entries, { date: d || prev.lastDate, qty: q }] : prev.entries,
         });
       }
       setAspShippedMap(map);
@@ -485,20 +486,43 @@ export default function PaymentTrackingPage() {
         cb.shippedQty += effectiveShippedQty;
         cb.shippedRev += effectiveShippedRev;
 
-        const shipDate = parseDate(aspInfo?.lastDate || r.actual_ship_date || r.invoice_date);
-        if (shipDate) {
-          const sInfo = getISOWeekInfo(shipDate);
-          if (sInfo.key === currentWeekInfo.key) {
-            shippedThisWeekQty += effectiveShippedQty;
-            shippedThisWeekRev += effectiveShippedRev;
-            cb.shippedWeekQty += effectiveShippedQty;
-            cb.shippedWeekRev += effectiveShippedRev;
+        if (aspInfo && aspInfo.entries.length > 0) {
+          const ratio = qty > 0 && effectiveShippedQty > 0 ? effectiveShippedQty / aspInfo.qty : 1;
+          for (const e of aspInfo.entries) {
+            const eQty = e.qty * ratio;
+            const eRev = qty > 0 ? rev * (eQty / qty) : 0;
+            const eDate = parseDate(e.date || r.actual_ship_date || r.invoice_date);
+            if (!eDate) continue;
+            const sInfo = getISOWeekInfo(eDate);
+            if (sInfo.key === currentWeekInfo.key) {
+              shippedThisWeekQty += eQty;
+              shippedThisWeekRev += eRev;
+              cb.shippedWeekQty += eQty;
+              cb.shippedWeekRev += eRev;
+            }
+            if (selectedYears.includes(String(sInfo.year))) {
+              const wb = ensureWeek(sInfo);
+              wb.shippedQty += eQty;
+              wb.shippedRev += eRev;
+              if (r.invoice_no) wb.invoices.add(String(r.invoice_no));
+            }
           }
-          if (selectedYears.includes(String(sInfo.year))) {
-            const wb = ensureWeek(sInfo);
-            wb.shippedQty += effectiveShippedQty;
-            wb.shippedRev += effectiveShippedRev;
-            if (r.invoice_no) wb.invoices.add(String(r.invoice_no));
+        } else {
+          const shipDate = parseDate(aspInfo?.lastDate || r.actual_ship_date || r.invoice_date);
+          if (shipDate) {
+            const sInfo = getISOWeekInfo(shipDate);
+            if (sInfo.key === currentWeekInfo.key) {
+              shippedThisWeekQty += effectiveShippedQty;
+              shippedThisWeekRev += effectiveShippedRev;
+              cb.shippedWeekQty += effectiveShippedQty;
+              cb.shippedWeekRev += effectiveShippedRev;
+            }
+            if (selectedYears.includes(String(sInfo.year))) {
+              const wb = ensureWeek(sInfo);
+              wb.shippedQty += effectiveShippedQty;
+              wb.shippedRev += effectiveShippedRev;
+              if (r.invoice_no) wb.invoices.add(String(r.invoice_no));
+            }
           }
         }
       }
